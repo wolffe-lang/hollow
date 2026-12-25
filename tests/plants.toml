@@ -29,7 +29,7 @@ red = ["width.family", "width.mark", "width.selector.grows"]
 [[plant]]
 name = "erase in the usual background"
 file = "vt/screen.lu"
-within = "fn blank("
+within = "fn back("
 edits = [["t.pen_ink / BEHIND_AT * BEHIND_AT", "0"]]
 family = "vt"
 red = ["erase.background", "erase.background.scroll"]
