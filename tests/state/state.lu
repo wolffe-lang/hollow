@@ -1,0 +1,174 @@
+//! state: a terminal's whole state as the lines that tests/cases describes.
+
+use vt
+
+fn named(colour: int) -> str {
+    if colour < vt.DIRECT {
+        return "{colour - vt.INDEXED}"
+    }
+    hex(colour - vt.DIRECT)
+}
+
+fn hex(value: int) -> str {
+    let digits = "0123456789abcdef"
+    var s = "#"
+    var at = 1048576
+    while at > 0 {
+        let d = value / at % 16
+        s = s + digits[d..d + 1]
+        at = at / 16
+    }
+    s
+}
+
+fn style(c: vt.Cell) -> str {
+    let a = vt.attributes(c)
+    var s = ""
+    if a & vt.BOLD != 0 { s = s + " bold" }
+    if a & vt.DIM != 0 { s = s + " dim" }
+    if a & vt.ITALIC != 0 { s = s + " italic" }
+    if a & vt.UNDER_ALL != 0 { s = s + " under{(a & vt.UNDER_ALL) / vt.UNDER}" }
+    if a & vt.BLINK != 0 { s = s + " blink" }
+    if a & vt.REVERSE != 0 { s = s + " reverse" }
+    if a & vt.CONCEAL != 0 { s = s + " conceal" }
+    if a & vt.STRIKE != 0 { s = s + " strike" }
+    if a & vt.OVER != 0 { s = s + " over" }
+    if vt.foreground(c) != vt.DEFAULT { s = s + " fg" + named(vt.foreground(c)) }
+    if vt.background(c) != vt.DEFAULT { s = s + " bg" + named(vt.background(c)) }
+    if vt.line_colour(c) != vt.DEFAULT { s = s + " ul" + named(vt.line_colour(c)) }
+    s
+}
+
+fn letter(i: int) -> str {
+    let letters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    if i < letters.len then letters[i..i + 1] else "?"
+}
+
+/// Bytes as the case files write them.
+pub fn written(b: List[byte]) -> str {
+    let digits = "0123456789ABCDEF"
+    var out = List[byte]()
+    for x in b {
+        let c = x as int
+        let short = match c {
+            27 => "\\e",
+            7 => "\\a",
+            13 => "\\r",
+            10 => "\\n",
+            9 => "\\t",
+            8 => "\\b",
+            32 => "\\s",
+            92 => "\\\\",
+            _ => "",
+        }
+        if short != "" {
+            for y in short.bytes() { (mut out).push(y) }
+        } else if c < 32 || c == 127 {
+            for y in ("\\x" + digits[c / 16..c / 16 + 1] + digits[c % 16..c % 16 + 1]).bytes() {
+                (mut out).push(y)
+            }
+        } else {
+            (mut out).push(x)
+        }
+    }
+    str_from_utf8(out) else "(not text)"
+}
+
+/// The lines, each ended by a line feed. `replies` is what was answered so far.
+pub fn lines(mut t: vt.Vt, replies: List[byte]) -> str {
+    let rows = vt.rows(mut t)
+    let cols = vt.cols(mut t)
+    var out = ""
+    var legend = List[str]()
+    var map = ""
+    for r in 0..rows {
+        var line = "|"
+        var marks = ":"
+        for c in 0..cols {
+            let cell = vt.cell(mut t, r, c)
+            if vt.width(cell) != 0 { line = line + vt.cell_text(mut t, cell) }
+            let s = style(cell)
+            if s == "" {
+                marks = marks + "."
+            } else {
+                var k = 0
+                while k < legend.len && legend[k] != s { k += 1 }
+                if k == legend.len { (mut legend).push(s) }
+                marks = marks + letter(k)
+            }
+        }
+        out = out + line + "|\n"
+        map = map + marks + ":\n"
+    }
+    if legend.len != 0 { out = out + map }
+    var k = 0
+    for s in legend {
+        out = out + letter(k) + " =" + s + "\n"
+        k += 1
+    }
+    let at = vt.cursor(mut t)
+    out = out + "cursor {at.row + 1} {at.col + 1}"
+    if at.waiting { out = out + " wrap" }
+    if !at.visible { out = out + " hidden" }
+    if at.shape != 0 { out = out + " shape {at.shape}" }
+    out = out + "\n"
+    let m = vt.modes(mut t)
+    var on = ""
+    if m.alternate { on = on + " alt" }
+    if m.cursor_keys { on = on + " appcursor" }
+    if m.keypad { on = on + " keypad" }
+    if m.reverse { on = on + " reverse" }
+    if m.origin { on = on + " origin" }
+    if !m.wrap { on = on + " nowrap" }
+    if m.insert { on = on + " insert" }
+    if m.focus { on = on + " focus" }
+    if m.paste { on = on + " paste" }
+    if m.sync { on = on + " sync" }
+    if m.keys != 0 { on = on + " keys={m.keys}" }
+    if on != "" { out = out + "modes" + on + "\n" }
+    let title = vt.title(mut t)
+    if title != "" { out = out + "title " + title + "\n" }
+    if vt.colour_changed(mut t, vt.FOREGROUND) {
+        out = out + "colour fg " + hex(vt.colour(mut t, vt.FOREGROUND)) + "\n"
+    }
+    if vt.colour_changed(mut t, vt.BACKGROUND) {
+        out = out + "colour bg " + hex(vt.colour(mut t, vt.BACKGROUND)) + "\n"
+    }
+    if vt.colour_changed(mut t, vt.CURSOR) {
+        out = out + "colour cursor " + hex(vt.colour(mut t, vt.CURSOR)) + "\n"
+    }
+    for i in 0..256 {
+        if vt.colour_changed(mut t, i) {
+            out = out + "colour {i} " + hex(vt.colour(mut t, i)) + "\n"
+        }
+    }
+    if replies.len != 0 { out = out + "reply " + written(replies) + "\n" }
+    out
+}
+
+/// The colours the tests use: the usual sixteen, grey on black.
+pub fn theme() -> vt.Theme {
+    vt.Theme {
+        foreground: 0xe5e5e5,
+        background: 0,
+        cursor: 0xffffff,
+        sixteen: [
+            0,
+            0xcd0000,
+            0x00cd00,
+            0xcdcd00,
+            0x0000ee,
+            0xcd00cd,
+            0x00cdcd,
+            0xe5e5e5,
+            0x7f7f7f,
+            0xff0000,
+            0x00ff00,
+            0xffff00,
+            0x5c5cff,
+            0xff00ff,
+            0x00ffff,
+            0xffffff,
+        ],
+    }
+}
