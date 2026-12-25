@@ -1,0 +1,78 @@
+#!/usr/bin/env python3
+"""Rules about the tree that no row can hold.
+
+    python3 -I tools/check-source
+
+    - LICENSE and LICENSE-TRAINING-DATA are the organization's, byte for byte.
+    - The files in unicode/ are the ones unicode/PIN names, unchanged.
+    - hollow's own files contain no `unsafe`, `extern` or `import c`.
+    - vt/ and keys/ import nothing but each other and the character tables: no clock, file or environment.
+    - Every public item of hollow's own modules has a `///` comment.
+    - Every file of our own is formatted as `wolf fmt` would.
+"""
+import hashlib
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+WOLF = (ROOT / ".wolf-bin" / "bin" / "wolf").resolve()
+LICENCES = {
+    "LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+    "LICENSE-TRAINING-DATA": "39d16667f8215642b3e1f6b65c5169dc4ca288c5cef87b17f2c16a0be5a74da3",
+}
+COPIED = "unicode"
+PURE = {"vt": {"unicode"}, "keys": set()}
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def code_of(line):
+    """The line without its comment and without what its strings say."""
+    return re.sub(r'"(\\.|[^"\\])*"', '""', line).split("//")[0]
+
+
+def main():
+    bad = []
+    for name, want in LICENCES.items():
+        if digest(ROOT / name) != want:
+            bad.append(f"{name} is not the organization's text")
+    pins = dict(reversed(x.split()) for x in (ROOT / COPIED / "PIN").read_text().splitlines()
+                if x.endswith(".lu"))
+    there = {p.name for p in (ROOT / COPIED).glob("*.lu")}
+    for name in sorted(there | set(pins)):
+        if name not in there or pins.get(name) != digest(ROOT / COPIED / name):
+            bad.append(f"{COPIED}/{name} is not the file {COPIED}/PIN names")
+    own = [f for f in sorted(ROOT.rglob("*.lu"))
+           if not {".work", ".wolf-bin", COPIED} & set(f.relative_to(ROOT).parts)]
+    for f in own:
+        where = f.relative_to(ROOT)
+        lines = f.read_text().split("\n")
+        for n, line in enumerate(lines, 1):
+            code = code_of(line)
+            if re.search(r"\bunsafe\b|\bextern\b|\bimport\s+c\b", code):
+                bad.append(f"{where}:{n}: raw memory or a foreign call")
+            used = re.match(r"\s*use\s+(\S+)", code)
+            if used and where.parts[0] in PURE and used[1] not in PURE[where.parts[0]]:
+                bad.append(f"{where}:{n}: {where.parts[0]}/ may not use {used[1]}")
+            if where.parts[0] != "tests" and re.match(r"pub (fn|struct|const|error)", code):
+                k = n - 2
+                while k >= 0 and lines[k].startswith("#["):
+                    k -= 1
+                if not lines[k].startswith("///"):
+                    bad.append(f"{where}:{n}: a public item without a comment")
+    if own:
+        got = subprocess.run([WOLF, "fmt", "--check", *own], cwd=ROOT, capture_output=True, text=True)
+        if got.returncode != 0:
+            bad.append("wolf fmt --check: " + (got.stdout + got.stderr).strip()[:2000])
+    for line in bad:
+        print("FAIL", line)
+    print("RED source" if bad else f"GREEN source: {len(own)} files of our own, {len(pins)} copied")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
