@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run the rows and compare the engines.
 
-    python3 -I tools/check-rows [--engine native|checked|lupin] [--family NAME] [--file NAME] [--editor PATH] [--editor-source DIR] [--quiet]
+    python3 -I tools/check-rows [--engine native|checked|lupin] [--family NAME] [--file NAME] [--editor PATH] [--editor-source DIR] [--take DIR] [--quiet]
 
 Every family under tests/ is one program. It is built in a staging directory that holds it and links to the
 modules it uses, which is the form all three engines accept.
@@ -19,7 +19,8 @@ the editor given with --editor, in a scratch home, and compares every state with
 the saved file with tests/session/saved. The bytes the editor wrote then go through the games' terminal model,
 which must agree on every row without wide characters and on the cursor. The family `decoder` reads the key table
 back with the editor's own decoder, from its source tree given with --editor-source. Without its option, each of
-the two says that it was not run. Any difference between what two engines print is a failure.
+the two says that it was not run. With --take the session is not compared: it is played twice, both must see the
+same, and the states and the saved file go to that directory, for a person to look at before they become the golden. Any difference between what two engines print is a failure.
 """
 import argparse
 import collections
@@ -168,11 +169,10 @@ def second(home, states, failures):
         failures.append(f"second: only {compared} rows could be compared")
 
 
-def session(editor, failures):
-    """Plays the editor's script; returns how many states were compared."""
-    home = stage("session")
-    build(home)
+def play(home, editor, failures):
+    """One play of the editor's script, in a fresh scratch home; answers what was printed."""
     for name in ("home", "tmp", "work"):
+        shutil.rmtree(home / name, ignore_errors=True)
         (home / name).mkdir()
     here = ROOT / "tests" / "session"
     shutil.copy(here / "notes.txt", home / "work" / "notes.txt")
@@ -183,12 +183,32 @@ def session(editor, failures):
     (home / "states").write_text(got.stdout)
     if got.returncode != 0 or "STUCK" in got.stdout or "FAIL" in got.stdout or "DONE session" not in got.stdout:
         failures.append(f"session: did not finish, exit {got.returncode} {got.stderr[-600:]}; see {home}/states")
-    second(home, got.stdout, failures)
+    return got.stdout
+
+
+def session(editor, take, failures):
+    """Plays the editor's script; returns how many states were compared."""
+    home = stage("session")
+    build(home)
+    here = ROOT / "tests" / "session"
+    seen = play(home, editor, failures)
+    second(home, seen, failures)
+    if take:
+        first = (home / "work" / "notes.txt").read_bytes()
+        if play(home, editor, failures) != seen or (home / "work" / "notes.txt").read_bytes() != first:
+            failures.append(f"session: two plays differ; the last is in {home}/states")
+        take.mkdir(parents=True, exist_ok=True)
+        (take / "editor.golden").write_text(seen)
+        (take / "saved").write_bytes(first)
+        for name in ("record", "record.marks", "second"):
+            shutil.copy(home / name, take / name)
+        print(f"NOTE session was taken to {take}, not compared")
+        return seen.count("STATE ")
     parts = lambda text: dict(x.split("\n", 1) for x in text.replace("DONE session\n", "").split("STATE ")[1:])
     if not (here / "editor.golden").exists():
         failures.append(f"session: there is no tests/session/editor.golden to compare {home}/states with")
         return 0
-    want, have = parts((here / "editor.golden").read_text()), parts(got.stdout)
+    want, have = parts((here / "editor.golden").read_text()), parts(seen)
     for name in sorted(set(want) | set(have)):
         if want.get(name) != have.get(name):
             failures.append(f"session: state {name} is not the golden's (got)")
@@ -241,6 +261,7 @@ def main():
     p.add_argument("--file")
     p.add_argument("--editor", type=Path)
     p.add_argument("--editor-source", type=Path)
+    p.add_argument("--take", type=Path)
     p.add_argument("--quiet", action="store_true")
     a = p.parse_args()
     engines = a.engine or ENGINES
@@ -271,7 +292,7 @@ def main():
             print("NOTE child was not run: only a native program can fork")
     if a.family in (None, "session"):
         if a.editor and "native" in engines:
-            checked += session(a.editor, failures)
+            checked += session(a.editor, a.take, failures)
         else:
             print("NOTE session was not run: it needs the native engine and --editor PATH")
     if a.family in (None, "decoder"):
