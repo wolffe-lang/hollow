@@ -22,7 +22,9 @@ Every sequence in `tests/cases/SET` must be named by a case, and `tools/check-ro
 
 - `vt/` turns bytes into cells. It reads no clock, no file and no environment, and it knows nothing about pixels.
 - `unicode/` is copied from [yew](https://github.com/wolffe-lang/yew), so that the terminal and the editor agree on how wide a
-  character is. Change it there. `tools/check-source` compares it with the digests in `unicode/PIN`.
+  character is. Change it there. `tools/check-source` compares copied files with the digests in the `PIN` beside them.
+- `horizon/` is copied from [horizon](https://github.com/wolffe-lang/horizon): the generated client of the display protocol and
+  its socket. hollow never reads or writes the protocol's bytes itself.
 - hollow's own files contain no `unsafe`, no `extern` and no `import c`.
 
 ## Style
