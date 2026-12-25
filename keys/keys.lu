@@ -36,6 +36,15 @@ pub const PRESSED: int = 1
 /// In `press`: the key is being held.
 pub const REPEATED: int = 2
 
+// The flags of the keyboard protocol.
+const APART: int = 1
+
+const EVENTS: int = 2
+
+const OTHERS: int = 4
+
+const EVERY: int = 8
+
 /// One event of one key.
 pub struct Key {
     pub number: int,
@@ -64,15 +73,304 @@ pub fn typist() -> Typist {
 /// The bytes for a key event. Nothing when the key types text, which comes as an
 /// event of its own, and nothing for the desktop's own key.
 pub fn key(mut y: Typist, serial: int, k: Key, a: Asked) -> List[byte] {
-    List[byte]()
+    if k.modifiers & SUPER != 0 {
+        y.sent = serial
+        return List[byte]()
+    }
+    if types(k, a) { return List[byte]() }
+    y.sent = serial
+    if k.press == RELEASED && a.flags & EVENTS == 0 { return List[byte]() }
+    encode(k, a)
 }
 
 /// The bytes for text; `cause` is the serial of the key it came from, or 0.
 pub fn text(mut y: Typist, cause: int, s: str) -> List[byte] {
-    List[byte]()
+    var out = List[byte]()
+    if cause != 0 && cause == y.sent { return out }
+    for x in s.bytes() { (mut out).push(x) }
+    out
 }
 
 /// The bytes for the window gaining or losing the keyboard, when mode 1004 is on.
 pub fn focus(gained: bool) -> List[byte] {
-    List[byte]()
+    bytes(if gained then "\x1b[I" else "\x1b[O")
+}
+
+// Whether the key's text says it all. A release of such a key says nothing.
+fn types(k: Key, a: Asked) -> bool {
+    k.symbol < NAMED && k.modifiers & CTRL + ALT == 0 && a.flags & EVERY == 0
+}
+
+fn bytes(s: str) -> List[byte] {
+    var out = List[byte]()
+    for x in s.bytes() { (mut out).push(x) }
+    out
+}
+
+fn encode(k: Key, a: Asked) -> List[byte] {
+    let new = a.flags & APART + EVERY != 0
+    if k.symbol < NAMED {
+        if new { return bytes(report(k, a, keypad_code(k.number, k.symbol))) }
+        if k.press == RELEASED { return List[byte]() }
+        return character(k)
+    }
+    let own = k.symbol - NAMED
+    // The keypad's keys without Num Lock, and its Enter, are the ordinary ones,
+    // unless a program wants to tell them apart.
+    let far = pad_named(own)
+    if far != 0 && new { return bytes(report(k, a, far)) }
+    let n = if far != 0 then near(own) else own
+    if n >= 0x28 && n <= 0x2b { return simple(k, a, n) }
+    let letter = letter_of(n)
+    let number = number_of(n)
+    if letter != "" && !(new && n == 0x3c) {
+        let tail = suffix(k, a)
+        if tail != "" { return bytes("\x1b[1" + tail + letter) }
+        let ss3 = if n >= 0x3a && n <= 0x3d then !new else a.cursor_keys && !new
+        return bytes((if ss3 then "\x1bO" else "\x1b[") + letter)
+    }
+    if number != 0 { return bytes("\x1b[{number}" + suffix(k, a) + "~") }
+    let code = private_code(n)
+    if n == 0x65 && !new { return bytes("\x1b[29" + suffix(k, a) + "~") }
+    if code == 0 || !new { return List[byte]() }
+    // Shift, Control and the like, and the locks, only when every key is wanted.
+    if (code >= 57441 || code < 57361) && a.flags & EVERY == 0 { return List[byte]() }
+    bytes(report(k, a, code))
+}
+
+// Enter, Escape, Backspace and Tab.
+fn simple(k: Key, a: Asked, n: int) -> List[byte] {
+    let code = match n {
+        0x28 => 13,
+        0x29 => 27,
+        0x2a => 127,
+        _ => 9,
+    }
+    let held = k.modifiers & SHIFT + CTRL + ALT != 0
+    if a.flags & EVERY != 0 || a.flags & APART != 0 && (held || n == 0x29) {
+        // Without every key asked for, only Escape among these reports a release.
+        if k.press == RELEASED && a.flags & EVERY == 0 && n != 0x29 { return List[byte]() }
+        return bytes(report(k, a, code))
+    }
+    if k.press == RELEASED { return List[byte]() }
+    var out = List[byte]()
+    if k.modifiers & ALT != 0 { (mut out).push(27 as byte) }
+    if n == 0x2b && k.modifiers & SHIFT != 0 {
+        for x in "\x1b[Z".bytes() { (mut out).push(x) }
+        return out
+    }
+    let c = if n == 0x2a && k.modifiers & CTRL != 0 then 8 else code
+    (mut out).push(c as byte)
+    out
+}
+
+// A key with Control or Alt, the old way.
+fn character(k: Key) -> List[byte] {
+    let shift = k.modifiers & SHIFT != 0
+    var c = if shift then k.shifted else k.symbol
+    if k.modifiers & CTRL == 0 && k.symbol >= 97 && k.symbol <= 122 && k.modifiers & CAPS != 0 {
+        c = if shift then k.symbol else k.symbol - 32
+    }
+    if k.modifiers & CTRL != 0 {
+        if k.symbol > 127 { c = usual(k.number) }
+        if c >= 65 && c <= 90 { c += 32 }
+        c = controlled(c)
+    }
+    var out = List[byte]()
+    if k.modifiers & ALT != 0 { (mut out).push(27 as byte) }
+    put(mut out, c)
+    out
+}
+
+// What Control makes of a character: a control character, or itself.
+fn controlled(c: int) -> int {
+    if c >= 97 && c <= 122 { return c - 96 }
+    if c >= 91 && c <= 95 { return c - 64 }
+    if c >= 51 && c <= 55 { return c - 24 }
+    match c {
+        32 | 50 | 64 => 0,
+        47 => 31,
+        56 | 63 => 127,
+        126 => 30,
+        _ => c,
+    }
+}
+
+fn put(mut out: List[byte], c: int) {
+    if c < 128 {
+        (mut out).push(c as byte)
+    } else if c < 2048 {
+        (mut out).push((192 + c / 64) as byte)
+        (mut out).push((128 + c % 64) as byte)
+    } else if c < 65536 {
+        (mut out).push((224 + c / 4096) as byte)
+        (mut out).push((128 + c / 64 % 64) as byte)
+        (mut out).push((128 + c % 64) as byte)
+    } else {
+        (mut out).push((240 + c / 262144) as byte)
+        (mut out).push((128 + c / 4096 % 64) as byte)
+        (mut out).push((128 + c / 64 % 64) as byte)
+        (mut out).push((128 + c % 64) as byte)
+    }
+}
+
+// `;m`, or `;m:e` for a repeat or a release that was asked for; nothing when there
+// is nothing to say.
+fn suffix(k: Key, a: Asked) -> str {
+    var m = 1
+    if k.modifiers & SHIFT != 0 { m += 1 }
+    if k.modifiers & ALT != 0 { m += 2 }
+    if k.modifiers & CTRL != 0 { m += 4 }
+    if a.flags & EVERY != 0 {
+        if k.modifiers & CAPS != 0 { m += 64 }
+        if k.modifiers & NUM != 0 { m += 128 }
+    }
+    if a.flags & EVENTS != 0 && k.press != PRESSED {
+        let event = if k.press == REPEATED then 2 else 3
+        return ";{m}:{event}"
+    }
+    if m == 1 then "" else ";{m}"
+}
+
+// The new form: `CSI code : shifted : usual ; modifiers : event u`.
+fn report(k: Key, a: Asked, code: int) -> str {
+    var s = "\x1b[{code}"
+    if a.flags & OTHERS != 0 && code == k.symbol {
+        let other = k.modifiers & SHIFT != 0 && k.shifted < NAMED && k.shifted != code
+        let us = usual(k.number)
+        if other { s = s + ":{k.shifted}" }
+        if us != 0 && us != code { s = s + (if other then ":{us}" else "::{us}") }
+    }
+    s + suffix(k, a) + "u"
+}
+
+// What a key types on a US keyboard, without Shift; 0 for the others.
+fn usual(n: int) -> int {
+    if n >= 0x04 && n <= 0x1d { return n + 93 }
+    if n >= 0x1e && n <= 0x26 { return n + 19 }
+    match n {
+        0x27 => 48,
+        0x2c => 32,
+        0x2d => 45,
+        0x2e => 61,
+        0x2f => 91,
+        0x30 => 93,
+        0x31 => 92,
+        0x33 => 59,
+        0x34 => 39,
+        0x35 => 96,
+        0x36 => 44,
+        0x37 => 46,
+        0x38 => 47,
+        _ => 0,
+    }
+}
+
+// The code of a keypad key that types something; `other` for all other keys.
+fn keypad_code(n: int, other: int) -> int {
+    if n >= 0x59 && n <= 0x61 { return n + 57311 }
+    match n {
+        0x54 => 57410,
+        0x55 => 57411,
+        0x56 => 57412,
+        0x57 => 57413,
+        0x62 => 57399,
+        0x63 => 57409,
+        0x67 => 57415,
+        _ => other,
+    }
+}
+
+// The code of a keypad key that types nothing; 0 for all other keys.
+fn pad_named(n: int) -> int {
+    match n {
+        0x58 => 57414,
+        0x59 => 57424,
+        0x5a => 57420,
+        0x5b => 57422,
+        0x5c => 57417,
+        0x5d => 57427,
+        0x5e => 57418,
+        0x5f => 57423,
+        0x60 => 57419,
+        0x61 => 57421,
+        0x62 => 57425,
+        0x63 => 57426,
+        _ => 0,
+    }
+}
+
+// The ordinary key a keypad key stands for; 0 when there is none.
+fn near(n: int) -> int {
+    match n {
+        0x58 => 0x28,
+        0x59 => 0x4d,
+        0x5a => 0x51,
+        0x5b => 0x4e,
+        0x5c => 0x50,
+        0x5e => 0x4f,
+        0x5f => 0x4a,
+        0x60 => 0x52,
+        0x61 => 0x4b,
+        0x62 => 0x49,
+        0x63 => 0x4c,
+        _ => 0,
+    }
+}
+
+// The last letter of the keys that have one.
+fn letter_of(n: int) -> str {
+    match n {
+        0x3a => "P",
+        0x3b => "Q",
+        0x3c => "R",
+        0x3d => "S",
+        0x4a => "H",
+        0x4d => "F",
+        0x4f => "C",
+        0x50 => "D",
+        0x51 => "B",
+        0x52 => "A",
+        _ => "",
+    }
+}
+
+// The number of the keys that end in `~`.
+fn number_of(n: int) -> int {
+    match n {
+        0x3c => 13,
+        0x3e => 15,
+        0x3f => 17,
+        0x40 => 18,
+        0x41 => 19,
+        0x42 => 20,
+        0x43 => 21,
+        0x44 => 23,
+        0x45 => 24,
+        0x49 => 2,
+        0x4b => 5,
+        0x4c => 3,
+        0x4e => 6,
+        _ => 0,
+    }
+}
+
+// The codes of the keys that have only the new form.
+fn private_code(n: int) -> int {
+    if n >= 0x68 && n <= 0x73 { return n - 0x68 + 57376 }
+    match n {
+        0x39 => 57358,
+        0x47 => 57359,
+        0x53 => 57360,
+        0x46 => 57361,
+        0x48 => 57362,
+        0x65 => 57363,
+        0xe0 => 57442,
+        0xe1 => 57441,
+        0xe2 => 57443,
+        0xe4 => 57448,
+        0xe5 => 57447,
+        0xe6 => 57449,
+        _ => 0,
+    }
 }
