@@ -13,7 +13,8 @@ modules it uses, which is the form all three engines accept.
 The family `vt` runs once for each file in tests/cases, and must print one line for every case the file holds.
 Natively each case is cut in two at every place, on the slower engines at three. Every line of tests/cases/SET
 must be named by a case.
-The family `keys` prints one line for every line of tests/keys/table.txt, and five of its own. Any difference between what two engines print is a failure.
+The family `keys` prints one line for every line of tests/keys/table.txt, and five of its own.
+The family `child` forks, so it runs natively only. Any difference between what two engines print is a failure.
 """
 import argparse
 import collections
@@ -28,7 +29,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / ".wolf-bin" / "bin"
 WORK = ROOT / ".work" / "rows"
-MODULES = ("vt", "unicode", "keys")
+MODULES = ("vt", "unicode", "keys", "child")
 SHARED = ("state",)
 ENGINES = ("native", "checked", "lupin")
 SECONDS = 300
@@ -123,11 +124,16 @@ def whole(family, engines, wanted, quiet, failures):
     return len(wanted)
 
 
+def printed(family):
+    """The rows a family's program names itself."""
+    text = (ROOT / "tests" / family / "main.lu").read_text()
+    return re.findall(r'^ *(?:check|run)\(\s*"([^"]+)"', text, re.M)
+
+
 def keys():
     """The rows of the family `keys`."""
     table = [x for x in (ROOT / "tests/keys/table.txt").read_text().split("\n") if x and x[0] != "#"]
-    own = re.findall(r'^    check\("([^"]+)"', (ROOT / "tests/keys/main.lu").read_text(), re.M)
-    return table + own
+    return table + printed("keys")
 
 
 def cases():
@@ -171,6 +177,11 @@ def main():
             checked += len(wanted)
     if a.family in (None, "keys"):
         checked += whole("keys", engines, keys(), a.quiet, failures)
+    if a.family in (None, "child"):
+        if "native" in engines:
+            checked += whole("child", ["native"], printed("child"), a.quiet, failures)
+        else:
+            print("NOTE child was not run: only a native program can fork")
     if checked == 0:
         failures.append("nothing was checked")
     for line in failures:

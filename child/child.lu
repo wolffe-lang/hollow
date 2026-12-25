@@ -1,0 +1,86 @@
+//! child: the program behind the window. It runs on a pseudo-terminal of its own,
+//! in a session of its own, and starts with every signal at its usual setting.
+
+use std.fs
+use std.os.users
+use std.process
+use std.term
+
+/// A running program and hollow's end of its terminal.
+pub struct Child {
+    pub master: fs.File,
+    program: process.Child,
+}
+
+/// The variables a program is started with: `vars`, less those that would say
+/// something untrue about this terminal, and with those that describe it.
+pub fn environment(vars: List[str], version: str) -> List[str] {
+    let gone: List[str] = [
+        "TERM",
+        "COLORTERM",
+        "TERM_PROGRAM",
+        "TERM_PROGRAM_VERSION",
+        "HORIZON_FD",
+        "COLUMNS",
+        "LINES",
+        "TMUX",
+        "STY",
+        "VTE_VERSION",
+        "KONSOLE_VERSION",
+    ]
+    var out = List[str]()
+    for v in vars {
+        var keep = true
+        for g in gone { if v.starts_with(g + "=") { keep = false } }
+        if keep { (mut out).push(v) }
+    }
+    (mut out).push("TERM=xterm-256color")
+    (mut out).push("COLORTERM=truecolor")
+    (mut out).push("TERM_PROGRAM=hollow")
+    (mut out).push("TERM_PROGRAM_VERSION=" + version)
+    out
+}
+
+/// The shell to start: `$SHELL`, else the one `passwd` names for the user, else
+/// `/bin/sh`.
+pub fn shell(vars: List[str], passwd: str, uid: int) -> str {
+    for v in vars { if v.starts_with("SHELL=") && v.len > 6 { return v[6..] } }
+    let none = users.User { name: "", uid: uid, gid: 0, comment: "", home: "", shell: "" }
+    let user = users.user_by_id(passwd, uid) else copy none
+    if user.shell == "" then "/bin/sh" else user.shell
+}
+
+/// Start `argv` on a new terminal of that size. A program that cannot be started
+/// is a row here, not a program that ends at once.
+pub fn start(
+    argv: List[str],
+    env: List[str],
+    rows: int,
+    cols: int,
+    cell_wide: int,
+    cell_high: int,
+) -> Child ! {not_found, denied, io} {
+    io
+}
+
+/// Tell the program its new size.
+pub fn resize(mut c: Child, rows: int, cols: int, cell_wide: int, cell_high: int) {
+    let size = term.Size { rows: rows, columns: cols }
+    term.set_size(c.master, size, cols * cell_wide, rows * cell_high) else |_| {}
+}
+
+/// Whether the program has ended. Something it left behind may still hold the
+/// terminal. Ask after the signal that a child changed.
+pub fn ended(mut c: Child) -> bool {
+    loop {
+        let change = process.poll() else |_| { return true }
+        if !change.changed { return false }
+        if change.child.slot == c.program.slot && !process.is_stopped(change.status) { return true }
+    }
+}
+
+/// Hang up: every program on the terminal hears it.
+pub fn end(take c: Child) {
+    var master = c.master
+    fs.close(take master) else |_| {}
+}

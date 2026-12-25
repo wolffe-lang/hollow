@@ -1,0 +1,164 @@
+//! The program behind the window: its terminal, size, environment and signals, and
+//! the ways it can end. Every program run here is named in full, and every wait has
+//! an end.
+
+use child
+use std.fs
+use std.signal
+use std.time
+
+const MOST: int = 10000
+
+fn argv(script: str) -> List[str] {
+    ["/bin/sh", "-c", copy script]
+}
+
+struct Heard {
+    text: str,
+    ended: bool,
+}
+
+// Read from the program until `until` was seen, it ended, or time ran out.
+fn hear(mut c: child.Child, until: str) -> Heard {
+    var h = Heard { text: "", ended: false }
+    var all = List[byte]()
+    let start = time.monotonic_ns()
+    var buf = List[byte]()
+    while (time.monotonic_ns() - start) / 1000000 < MOST {
+        var over = false
+        loop {
+            let n = fs.read_into(mut c.master, mut buf, 4096) else |e| {
+                over = match e {
+                    eof => true,
+                    io => false,
+                }
+                0
+            }
+            if n == 0 { break }
+            for x in buf { (mut all).push(x) }
+        }
+        h.text = str_from_utf8(copy all) else "(not text)"
+        if until != "" && h.text.contains(until) { return h }
+        if child.ended(mut c) {
+            h.ended = true
+            // What was written before the end is still to be read.
+            loop {
+                let n = fs.read_into(mut c.master, mut buf, 4096) else |_| 0
+                if n == 0 { break }
+                for x in buf { (mut all).push(x) }
+            }
+            h.text = str_from_utf8(copy all) else "(not text)"
+            return h
+        }
+        time.sleep(time.millis(5))
+    }
+    h.text = h.text + "(time ran out)"
+    h
+}
+
+fn send(mut c: child.Child, s: str) {
+    var b = List[byte]()
+    for x in s.bytes() { (mut b).push(x) }
+    let _n = fs.write_some(mut c.master, b) else |_| 0
+}
+
+fn check(name: str, ok: bool, got: str) {
+    if ok { print("PASS {name}") } else { print("FAIL {name} (got {got})") }
+}
+
+fn begin(script: str) -> child.Child ! {not_found, denied, io} {
+    let vars: List[str] = [
+        "PATH=/usr/bin:/bin",
+        "HOME=/",
+        "TERM=dumb",
+        "HORIZON_FD=7",
+        "TMUX=x",
+        "HORIZON_SOCKET=/s",
+        "LINES=3",
+    ]
+    child.start(argv(script), child.environment(vars, "1.2"), 31, 97, 8, 16)
+}
+
+fn run(name: str, script: str, want: str) -> () ! {not_found, denied, io} {
+    var c = begin(script)?
+    let h = hear(mut c, "")
+    check(name, h.ended && h.text == want, h.text)
+    child.end(take c)
+}
+
+fn main() -> !int {
+    run("child.size", "stty size", "31 97\r\n")?
+    run("child.size.of.another", "stty size; stty size < /dev/tty", "31 97\r\n31 97\r\n")?
+    run("child.terminal.is.its.own", "echo hi > /dev/tty", "hi\r\n")?
+    run(
+        "child.environment.set",
+        "echo $TERM $COLORTERM $TERM_PROGRAM $TERM_PROGRAM_VERSION",
+        "xterm-256color truecolor hollow 1.2\r\n",
+    )?
+    run(
+        "child.environment.removed",
+        "echo [$HORIZON_FD$TMUX] $HORIZON_SOCKET $HOME; env | grep -c ^LINES=",
+        "[] /s /\r\n0\r\n",
+    )?
+    // The signals a parent ignored must not be ignored by the program.
+    signal.ignore(signal.interrupt() + signal.quit())?
+    var c = begin("echo ready; sleep 20; echo survived")?
+    let _ready = hear(mut c, "ready")
+    send(mut c, "\x03")
+    let h = hear(mut c, "")
+    check("child.interrupt", h.ended && !h.text.contains("survived"), h.text)
+    child.end(take c)
+    signal.reset(signal.interrupt() + signal.quit())?
+    // A new size reaches it, with its signal.
+    var w = begin("trap 'stty size; exit' WINCH; echo ready; while :; do sleep 0.05; done")?
+    let _set = hear(mut w, "ready")
+    child.resize(mut w, 12, 34, 8, 16)
+    let sized = hear(mut w, "")
+    check("child.resize", sized.ended && sized.text == "12 34\r\n", sized.text)
+    child.end(take w)
+    // It ends though something it started still holds the terminal.
+    var b = begin("sleep 3 & echo left")?
+    let started = time.monotonic_ns()
+    let left = hear(mut b, "")
+    let took = (time.monotonic_ns() - started) / 1000000
+    check(
+        "child.left.behind",
+        left.ended && left.text == "left\r\n" && took < 2000,
+        "{left.text} after {took} ms",
+    )
+    child.end(take b)
+    // Closing the window hangs up.
+    fs.remove("hung") else |_| {}
+    var g = begin("trap 'echo up > hung; exit' HUP; echo ready; while :; do sleep 0.05; done")?
+    let _there = hear(mut g, "ready")
+    child.end(take g)
+    var said = ""
+    for i in 0..400 {
+        said = fs.read_text("hung") else ""
+        if said != "" { break }
+        time.sleep(time.millis(10))
+    }
+    check("child.hangup", said == "up\n", said)
+    // Programs that cannot start say so.
+    let none: List[str] = ["/nowhere/at/all"]
+    var row = "started"
+    let _a = child.start(none, List[str](), 5, 5, 8, 16) else |e| {
+        row = "{e}"
+        begin("exit 0")?
+    }
+    check("child.not.found", row.contains("not_found"), row)
+    let refused: List[str] = ["/"]
+    row = "started"
+    let _b = child.start(refused, List[str](), 5, 5, 8, 16) else |e| {
+        row = "{e}"
+        begin("exit 0")?
+    }
+    check("child.denied", row.contains("denied"), row)
+    let users = "root:x:0:0:root:/root:/bin/rootsh\nada:x:1000:1000::/home/ada:\nbo:x:1001:1001::/home/bo:/bin/pelt\n"
+    check("child.shell.asked", child.shell(["A=1", "SHELL=/bin/x"], users, 1001) == "/bin/x", "")
+    check("child.shell.of.user", child.shell(["SHELL="], users, 1001) == "/bin/pelt", "")
+    check("child.shell.unnamed", child.shell(["A=1"], users, 1000) == "/bin/sh", "")
+    check("child.shell.unknown.user", child.shell(["A=1"], users, 5) == "/bin/sh", "")
+    print("DONE child")
+    0
+}
