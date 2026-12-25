@@ -1,0 +1,243 @@
+//! vt: answers to a program's questions, colours a program sets, and the title.
+//! No answer holds text a program chose, so printing a file cannot type a command.
+
+use unicode
+
+/// What hollow calls itself when asked.
+pub const VERSION: str = "0.0.0"
+
+/// One cell's width in pixels, as programs are told.
+pub const CELL_WIDE: int = 8
+
+/// One cell's height in pixels.
+pub const CELL_HIGH: int = 16
+
+// The palette, then the text, the background and the cursor.
+const COLOURS: int = 259
+
+// The most bytes of a title.
+const TITLE: int = 1024
+
+fn say(mut t: Vt, s: str) {
+    for x in s.bytes() { (mut t.replies).push(x) }
+}
+
+fn answer_position(mut t: Vt, mark: str) {
+    let row = if t.origin then t.row - t.first else t.row
+    say(mut t, "\x1b[{mark}{row + 1};{t.col + 1}R")
+}
+
+fn answer_mode(mut t: Vt) {
+    if t.params.len != 1 { return }
+    let mode = choice(mut t, 0)
+    let mark = if t.prefix == 63 then "?" else ""
+    let state = mode_state(mut t, mode, t.prefix == 63)
+    say(mut t, "\x1b[{mark}{mode};{state}$y")
+}
+
+fn answer_size(mut t: Vt, what: int) {
+    if what == 14 { say(mut t, "\x1b[4;{t.rows * CELL_HIGH};{t.cols * CELL_WIDE}t") }
+    if what == 16 { say(mut t, "\x1b[6;{CELL_HIGH};{CELL_WIDE}t") }
+    if what == 18 { say(mut t, "\x1b[8;{t.rows};{t.cols}t") }
+}
+
+// The number at `words[at]` and where it ends; -1 when there is none.
+fn number_at(words: List[byte], at: int) -> (int, int) {
+    var i = at
+    var v = -1
+    while i < words.len && words[i] as int >= 48 && words[i] as int < 58 {
+        v = (if v < 0 then 0 else v) * 10 + words[i] as int - 48
+        if v > LARGEST { v = LARGEST }
+        i += 1
+    }
+    (v, i)
+}
+
+// The end of the field that starts at `at`: the next semicolon, or the end.
+fn field_end(words: List[byte], at: int) -> int {
+    var i = at
+    while i < words.len && words[i] as int != 59 { i += 1 }
+    i
+}
+
+fn hex_digit(c: int) -> int {
+    if c >= 48 && c < 58 { return c - 48 }
+    if c >= 65 && c < 71 { return c - 55 }
+    if c >= 97 && c < 103 { return c - 87 }
+    -1
+}
+
+// `#rrggbb`, or `rgb:` and three parts of one to four digits; -1 for anything else.
+fn colour_in(words: List[byte], from: int, to: int) -> int {
+    if to - from == 7 && words[from] as int == 35 {
+        var v = 0
+        for i in from + 1..to {
+            let d = hex_digit(words[i] as int)
+            if d < 0 { return -1 }
+            v = v * 16 + d
+        }
+        return v
+    }
+    if to - from < 9 { return -1 }
+    let mark: List[int] = [114, 103, 98, 58]
+    for i in 0..4 { if words[from + i] as int != mark[i] { return -1 } }
+    var v = 0
+    var i = from + 4
+    for part in 0..3 {
+        var n = 0
+        var most = 0
+        while i < to && words[i] as int != 47 {
+            let d = hex_digit(words[i] as int)
+            if d < 0 || most > 4095 { return -1 }
+            n = n * 16 + d
+            most = most * 16 + 15
+            i += 1
+        }
+        // A slash ends the first two parts, and nothing follows the third.
+        if most == 0 || (i < to) != (part < 2) { return -1 }
+        v = v * 256 + (n * 255 + most / 2) / most
+        i += 1
+    }
+    v
+}
+
+fn four(v: int) -> str {
+    let digits = "0123456789abcdef"
+    let two = digits[v / 16..v / 16 + 1] + digits[v % 16..v % 16 + 1]
+    two + two
+}
+
+fn set_or_say(mut t: Vt, words: List[byte], which: int, name: str, from: int, to: int, bell: bool) {
+    if to - from == 1 && words[from] as int == 63 {
+        let v = colour(mut t, which)
+        let value = four(v / 65536) + "/" + four(v / 256 % 256) + "/" + four(v % 256)
+        say(mut t, "\x1b]" + name + ";rgb:" + value + (if bell then "\x07" else "\x1b\\"))
+        return
+    }
+    let v = colour_in(words, from, to)
+    if v >= 0 {
+        t.palette[which] = v
+        t.redraw = true
+    }
+}
+
+fn forget_colour(mut t: Vt, which: int) {
+    t.palette[which] = -1
+    t.redraw = true
+}
+
+// An operating system command is complete; `bell` when BEL ended it.
+fn commanded(mut t: Vt, bell: bool) {
+    let words = copy t.words
+    let (what, end) = number_at(words, 0)
+    if end < words.len && words[end] as int != 59 { return }
+    let bare = end >= words.len
+    var at = end + 1
+    match what {
+        0 | 2 => { if !bare { t.title = title_from(words, at) } },
+        4 => {
+            while at < words.len {
+                let (which, stop) = number_at(words, at)
+                if stop >= words.len || words[stop] as int != 59 { return }
+                let to = field_end(words, stop + 1)
+                if which >= 0 && which < 256 {
+                    set_or_say(mut t, words, which, "4;{which}", stop + 1, to, bell)
+                }
+                at = to + 1
+            }
+        },
+        10 | 11 | 12 => {
+            var which = what
+            while at < words.len && which <= 12 {
+                let to = field_end(words, at)
+                set_or_say(mut t, words, FOREGROUND + which - 10, "{which}", at, to, bell)
+                at = to + 1
+                which += 1
+            }
+        },
+        104 => {
+            if bare { for i in 0..256 { forget_colour(mut t, i) } }
+            while at < words.len {
+                let (which, stop) = number_at(words, at)
+                if which >= 0 && which < 256 { forget_colour(mut t, which) }
+                at = field_end(words, stop) + 1
+            }
+        },
+        110 | 111 | 112 => forget_colour(mut t, FOREGROUND + what - 110),
+        _ => {},
+    }
+}
+
+// The text after `from`, without control characters, and cut at a whole character.
+fn title_from(words: List[byte], from: int) -> str {
+    var out = List[byte]()
+    var o = opening(0)
+    var i = from
+    while i < words.len {
+        let c = words[i] as int
+        var code = c
+        if o.need > 0 {
+            if c >= o.lowest && c <= o.highest {
+                o = Opening {
+                    code: o.code * 64 + (c & 63),
+                    need: o.need - 1,
+                    lowest: 128,
+                    highest: 191,
+                }
+                i += 1
+                if o.need > 0 { continue }
+                code = o.code
+            } else {
+                o = opening(0)
+                code = REPLACED
+            }
+        } else {
+            i += 1
+            if c > 127 {
+                o = opening(c)
+                if o.need > 0 { continue }
+                code = REPLACED
+            }
+        }
+        if code < 32 || code >= 127 && code < 160 { continue }
+        if out.len + unicode.utf8_len(code) > TITLE { break }
+        let _added = unicode.utf8_encode_into(mut out, code)
+    }
+    if o.need > 0 && out.len + 3 <= TITLE {
+        let _added = unicode.utf8_encode_into(mut out, REPLACED)
+    }
+    str_from_utf8(out) else ""
+}
+
+/// The number for the text colour in `colour`.
+pub const FOREGROUND: int = 256
+
+/// The number for the background in `colour`.
+pub const BACKGROUND: int = 257
+
+/// The number for the cursor in `colour`.
+pub const CURSOR: int = 258
+
+/// What a colour is now, as `0xRRGGBB`: 0 to 255 in the palette, or one of the
+/// three numbers above.
+pub fn colour(mut t: Vt, which: int) -> int {
+    if t.palette[which] >= 0 { return t.palette[which] }
+    if which < 16 { return t.theme.sixteen[which] }
+    if which < 232 {
+        let i = which - 16
+        return level(i / 36) * 65536 + level(i / 6 % 6) * 256 + level(i % 6)
+    }
+    if which < 256 { return (8 + (which - 232) * 10) * 65793 }
+    if which == FOREGROUND { return t.theme.foreground }
+    if which == BACKGROUND { return t.theme.background }
+    t.theme.cursor
+}
+
+fn level(i: int) -> int {
+    if i == 0 then 0 else 55 + i * 40
+}
+
+/// Whether a program has changed that colour.
+pub fn colour_changed(mut t: Vt, which: int) -> bool {
+    t.palette[which] >= 0
+}
