@@ -1,0 +1,31 @@
+# Contributing
+
+## Sources
+
+hollow is written from public knowledge: standards, the published control-sequence references and black-box runs. **Do not
+read the source of another terminal emulator, multiplexer, windowing system, toolkit or font library**, whatever its licence,
+while working on this one. The organization's own repositories may be read. [docs/SOURCES.md](docs/SOURCES.md) lists what was
+used; add to it when you use something new.
+
+## Tests come first
+
+1. Write the row. Run it and see it fail, for the reason you expect.
+2. Commit it failing. Then make it pass, in another commit.
+
+Most rows are cases: text files in `tests/cases/` with a screen size, the bytes a program sends, and the picture that must
+result. [tests/cases/README.md](tests/cases/README.md) has the form. An expected picture is worked out by hand from the
+documents. It is never copied from what hollow drew.
+
+Every sequence in `tests/cases/SET` must be named by a case, and `tools/check-rows` holds that.
+
+## The code
+
+- `vt/` turns bytes into cells. It reads no clock, no file and no environment, and it knows nothing about pixels.
+- `unicode/` is copied from [yew](https://github.com/wolffe-lang/yew), so that the terminal and the editor agree on how wide a
+  character is. Change it there. `tools/check-source` compares it with the digests in `unicode/PIN`.
+- hollow's own files contain no `unsafe`, no `extern` and no `import c`.
+
+## Style
+
+`wolf fmt` decides the layout. Commits are small, imperative and one line. Text here is public: plain words, no private
+names.
