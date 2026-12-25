@@ -1,0 +1,206 @@
+# What keys send. One line: flags of the keyboard protocol (a: cursor-key mode), modifiers, key, bytes.
+# Modifiers: s Shift, c Control, a Alt, l Caps Lock, n Num Lock, w Super; - none. A key is a character, or a name; `^`
+# after a name is its release and `*` its repeat. `cyr` is the key C in a Cyrillic layout, `kp` marks the keypad.
+# `(text)` means that the key sends nothing and its text does; `(none)` that nothing is sent at all.
+
+# Text goes by itself.
+0 - a (text)
+0 s a (text)
+0 - 5 (text)
+1 - a (text)
+1 s a (text)
+2 - a^ (text)
+0 - cyr (text)
+0 w a (none)
+0 wc c (none)
+11 w a (none)
+0 - kp5 (text)
+
+# Control, the old way.
+0 c a \x01
+0 c c \x03
+0 c i \t
+0 c m \r
+0 c z \x1a
+0 cs z \x1a
+0 cl c \x03
+0 c space \x00
+0 c 2 \x00
+0 cs 2 \x00
+0 c [ \e
+0 c \\ \x1c
+0 c ] \x1d
+0 cs 6 \x1e
+0 cs - \x1f
+0 c / \x1f
+0 cs / \x7f
+0 c 8 \x7f
+0 c 3 \e
+0 c 9 9
+0 c ; ;
+0 c cyr \x03
+0 c c^ (none)
+0 c c* \x03
+
+# Alt puts an escape in front.
+0 a a \ea
+0 as a \eA
+0 al a \eA
+0 asl a \ea
+0 a 4 \e4
+0 as 4 \e$
+0 a space \e\s
+0 ca c \e\x03
+0 a cyr \e\xd1\x81
+
+# The four with bytes of their own.
+0 - enter \r
+0 c enter \r
+0 s enter \r
+0 a enter \e\r
+0 - escape \e
+0 a escape \e\e
+0 - backspace \x7f
+0 s backspace \x7f
+0 c backspace \b
+0 a backspace \e\x7f
+0 ca backspace \e\b
+0 - tab \t
+0 s tab \e[Z
+0 a tab \e\t
+0 as tab \e\e[Z
+0 - enter^ (none)
+
+# Keys that move.
+0 - up \e[A
+0 - down \e[B
+0 - right \e[C
+0 - left \e[D
+0 - home \e[H
+0 - end \e[F
+a0 - up \eOA
+a0 - down \eOB
+a0 - right \eOC
+a0 - left \eOD
+a0 - home \eOH
+a0 - end \eOF
+0 s up \e[1;2A
+a0 s up \e[1;2A
+0 a left \e[1;3D
+0 c right \e[1;5C
+0 ca down \e[1;7B
+0 csa end \e[1;8F
+0 ln up \e[A
+0 - insert \e[2~
+0 - delete \e[3~
+0 - pageup \e[5~
+0 - pagedown \e[6~
+0 c delete \e[3;5~
+0 s pageup \e[5;2~
+
+# Function keys.
+0 - f1 \eOP
+0 - f2 \eOQ
+0 - f3 \eOR
+0 - f4 \eOS
+0 - f5 \e[15~
+0 - f6 \e[17~
+0 - f7 \e[18~
+0 - f8 \e[19~
+0 - f9 \e[20~
+0 - f10 \e[21~
+0 - f11 \e[23~
+0 - f12 \e[24~
+0 s f1 \e[1;2P
+0 s f3 \e[1;2R
+0 c f12 \e[24;5~
+0 - menu \e[29~
+0 - shift (none)
+0 - capslock (none)
+0 - pause (none)
+
+# The keypad without Num Lock is the ordinary keys.
+0 - kpenter \r
+0 - kpup \e[A
+a0 - kpleft \eOD
+0 - kpdelete \e[3~
+0 - kpbegin (none)
+
+# Flag 1: told apart.
+1 c c \e[99;5u
+1 cs c \e[99;6u
+1 c i \e[105;5u
+1 a a \e[97;3u
+1 as a \e[97;4u
+1 ca a \e[97;7u
+1 cl c \e[99;5u
+1 c cyr \e[1089;5u
+1 - escape \e[27u
+1 s escape \e[27;2u
+1 - enter \r
+1 - tab \t
+1 - backspace \x7f
+1 s enter \e[13;2u
+1 s tab \e[9;2u
+1 c backspace \e[127;5u
+1 - up \e[A
+a1 - up \e[A
+1 s up \e[1;2A
+1 - f1 \e[P
+1 - f3 \e[13~
+1 s f3 \e[13;2~
+1 - f4 \e[S
+1 - f5 \e[15~
+1 - menu \e[57363u
+1 - pause \e[57362u
+1 - kpenter \e[57414u
+1 - kpup \e[57419u
+1 - kpbegin \e[57427u
+1 - kp5 (text)
+1 - shift (none)
+1 - capslock (none)
+1 c c^ (none)
+
+# Flag 4: the other meanings. Flags 5 are what the editor gets.
+5 c z \e[122;5u
+5 cs z \e[122:90;6u
+5 as / \e[47:63;4u
+5 c cyr \e[1089::99;5u
+5 cs cyr \e[1089:1057:99;6u
+5 - escape \e[27u
+5 s left \e[1;2D
+5 s tab \e[9;2u
+
+# Flag 2: repeats and releases.
+3 c c* \e[99;5:2u
+3 c c^ \e[99;5:3u
+3 - up* \e[1;1:2A
+3 - up^ \e[1;1:3A
+3 s f5^ \e[15;2:3~
+3 - escape^ \e[27;1:3u
+3 - enter^ (none)
+3 s enter^ (none)
+3 - a^ (text)
+2 - up^ \e[1;1:3A
+
+# Flag 8: every key.
+8 - a \e[97u
+8 s a \e[97;2u
+8 l a \e[97;65u
+8 n a \e[97;129u
+8 - enter \e[13u
+8 - tab \e[9u
+8 - backspace \e[127u
+8 - space \e[32u
+8 - kp5 \e[57404u
+8 - kp/ \e[57410u
+8 s shift \e[57441;2u
+8 l capslock \e[57358;65u
+8 - up \e[A
+11 - a \e[97u
+11 - a* \e[97;1:2u
+11 - a^ \e[97;1:3u
+11 - enter^ \e[13;1:3u
+11 - shift^ \e[57441;1:3u
+15 s a \e[97:65;2u
+15 - cyr \e[1089::99u

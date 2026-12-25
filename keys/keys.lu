@@ -1,0 +1,78 @@
+//! keys: what a key press sends to the program. Two encodings: the one terminals
+//! always had, whose strings are those of the `xterm-256color` entry, and the kitty
+//! keyboard protocol's, which a program asks for with flags.
+//!
+//! A key is named by its number on the keyboard page of the USB HID Usage Tables,
+//! and `symbol` and `shifted` say what it means in the user's layout: a Unicode
+//! value, or `NAMED` plus the number for a key that types nothing.
+
+/// Added to a key's number in `symbol`: the key types nothing.
+pub const NAMED: int = 1114112
+
+/// In `modifiers`: Shift.
+pub const SHIFT: int = 1
+
+/// In `modifiers`: Control.
+pub const CTRL: int = 2
+
+/// In `modifiers`: Alt.
+pub const ALT: int = 4
+
+/// In `modifiers`: Super, the desktop's own key.
+pub const SUPER: int = 8
+
+/// In `modifiers`: Caps Lock is on.
+pub const CAPS: int = 32
+
+/// In `modifiers`: Num Lock is on.
+pub const NUM: int = 64
+
+/// In `press`: the key went up.
+pub const RELEASED: int = 0
+
+/// In `press`: the key went down.
+pub const PRESSED: int = 1
+
+/// In `press`: the key is being held.
+pub const REPEATED: int = 2
+
+/// One event of one key.
+pub struct Key {
+    pub number: int,
+    pub symbol: int,
+    pub shifted: int,
+    pub press: int,
+    pub modifiers: int,
+}
+
+/// What the program has asked for.
+pub struct Asked {
+    pub cursor_keys: bool,
+    pub flags: int,
+}
+
+/// Remembers which key has already been sent, so that its text is not sent again.
+pub struct Typist {
+    sent: int,
+}
+
+/// Nothing typed yet.
+pub fn typist() -> Typist {
+    Typist { sent: 0 }
+}
+
+/// The bytes for a key event. Nothing when the key types text, which comes as an
+/// event of its own, and nothing for the desktop's own key.
+pub fn key(mut y: Typist, serial: int, k: Key, a: Asked) -> List[byte] {
+    List[byte]()
+}
+
+/// The bytes for text; `cause` is the serial of the key it came from, or 0.
+pub fn text(mut y: Typist, cause: int, s: str) -> List[byte] {
+    List[byte]()
+}
+
+/// The bytes for the window gaining or losing the keyboard, when mode 1004 is on.
+pub fn focus(gained: bool) -> List[byte] {
+    List[byte]()
+}
