@@ -1,0 +1,107 @@
+# Planted faults. tools/check-plants puts each into a copy of the tree and demands
+# that the named rows fail. `within` limits an edit to one function. A plant whose
+# text is no longer found is itself a failure.
+
+[[plant]]
+name = "take a private sequence for the plain one"
+file = "vt/parse.lu"
+within = "fn controlled("
+edits = [["extended(mut t, c)", "ordinary(mut t, c)"]]
+family = "vt"
+red = ["strings.private.forms.do.nothing"]
+
+[[plant]]
+name = "wrap at once"
+file = "vt/print.lu"
+within = "fn advance("
+edits = [["        t.waiting = t.wrap\n", "        if t.wrap { next_line(mut t) }\n"]]
+family = "vt"
+red = ["text.wrap.waits", "text.wrap.cr", "cursor.move.ends.wrap"]
+
+[[plant]]
+name = "measure each code point alone"
+file = "vt/print.lu"
+within = "fn print_code("
+edits = [["if !starts && t.joins", "if false && !starts && t.joins"]]
+family = "vt"
+red = ["width.family", "width.mark", "width.selector.grows"]
+
+[[plant]]
+name = "erase in the usual background"
+file = "vt/screen.lu"
+within = "fn blank("
+edits = [["t.pen_ink / BEHIND_AT * BEHIND_AT", "0"]]
+family = "vt"
+red = ["erase.background", "erase.background.scroll"]
+
+[[plant]]
+name = "forget a half-read character between reads"
+file = "vt/parse.lu"
+within = "pub fn feed("
+edits = [["    var i = 0\n", "    var i = 0\n    t.need = 0\n"]]
+family = "vt"
+red = ["text.utf8", "width.wide"]
+
+[[plant]]
+name = "leave half of a wide character"
+file = "vt/screen.lu"
+within = "fn split("
+edits = [["if b > 0 &&", "if false && b > 0 &&"]]
+family = "hostile"
+red = ["hostile.whole"]
+
+[[plant]]
+name = "hold an answer back while an update is open"
+file = "vt/answers.lu"
+within = "fn say("
+edits = [["    for x in", "    if t.sync { return }\n    for x in"]]
+family = "vt"
+red = ["answers.modes"]
+
+[[plant]]
+name = "put the title into an answer"
+file = "vt/answers.lu"
+within = "fn answer_size("
+edits = [["    if what == 14", "    let title = copy t.title\n    if what == 21 { say(mut t, \"\\x1b]l\" + title + \"\\x1b\\\\\") }\n    if what == 14"]]
+family = "vt"
+red = ["strings.title.not.told"]
+
+[[plant]]
+name = "send a key's text as well as the key"
+file = "keys/keys.lu"
+within = "pub fn text("
+edits = [["if cause != 0 && cause == y.sent { return out }", ""]]
+family = "keys"
+red = ["text of a sent key is not", "8 - a \\e[97u"]
+
+[[plant]]
+name = "keep a flag that is not served"
+file = "vt/modes.lu"
+within = "fn push_keys("
+edits = [["flags & FLAGS", "flags"]]
+family = "vt"
+red = ["answers.keyboard", "answers.editor.start"]
+
+[[plant]]
+name = "let the program inherit ignored signals"
+file = "child/child.lu"
+within = "fn become("
+edits = [["signal.reset(1048575)", "signal.reset(256)"]]
+family = "child"
+red = ["child.interrupt"]
+
+[[plant]]
+name = "wait for the terminal to close, not for the program to end"
+file = "child/child.lu"
+within = "pub fn ended("
+edits = [["change.child.slot == c.program.slot", "false"]]
+family = "child"
+red = ["child.left.behind"]
+
+[[plant]]
+name = "tell the program its size after it has started"
+file = "child/child.lu"
+within = "pub fn start("
+edits = [["term.set_size(pty.master, size, cols * cell_wide, rows * cell_high)", "term.set_size(pty.master, term.Size { rows: 0, columns: 0 }, 0, 0)"]]
+family = "child"
+red = ["child.size"]

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run the rows and compare the engines.
 
-    python3 -I tools/check-rows [--engine native|checked|lupin] [--family NAME] [--file NAME] [--quiet]
+    python3 -I tools/check-rows [--engine native|checked|lupin] [--family NAME] [--file NAME] [--editor PATH] [--quiet]
 
 Every family under tests/ is one program. It is built in a staging directory that holds it and links to the
 modules it uses, which is the form all three engines accept.
@@ -14,7 +14,9 @@ The family `vt` runs once for each file in tests/cases, and must print one line 
 Natively each case is cut in two at every place, on the slower engines at three. Every line of tests/cases/SET
 must be named by a case.
 The family `keys` prints one line for every line of tests/keys/table.txt, and five of its own.
-The family `child` forks, so it runs natively only. Any difference between what two engines print is a failure.
+The family `child` forks, so it runs natively only. The family `session` plays tests/session/editor.txt against
+the editor given with --editor, in a scratch home, and compares every state with tests/session/editor.golden and
+the saved file with tests/session/saved; without --editor it says that it was not run. Any difference between what two engines print is a failure.
 """
 import argparse
 import collections
@@ -30,7 +32,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / ".wolf-bin" / "bin"
 WORK = ROOT / ".work" / "rows"
 MODULES = ("vt", "unicode", "keys", "child")
-SHARED = ("state",)
+SHARED = ("state", "typed")
 ENGINES = ("native", "checked", "lupin")
 SECONDS = 300
 
@@ -97,7 +99,7 @@ def judge(label, out, end, wanted, quiet, failures):
         if line.startswith("PASS "):
             seen[line[5:]] += 1
         elif line.startswith("FAIL "):
-            seen[line[5:].split(" (")[0]] += 1
+            seen[re.split(r" \((?=cut |got )", line[5:])[0]] += 1
             failures.append(f"{label}: {line[5:]}")
     for name in wanted:
         if seen[name] != 1:
@@ -133,6 +135,34 @@ def printed(family):
     return re.findall(r'^ *(?:check|run)\(\s*"([^"]+)"', text, re.M)
 
 
+def session(editor, failures):
+    """Plays the editor's script; returns how many states were compared."""
+    home = stage("session")
+    build(home)
+    for name in ("home", "tmp", "work"):
+        (home / name).mkdir()
+    here = ROOT / "tests" / "session"
+    shutil.copy(here / "notes.txt", home / "work" / "notes.txt")
+    here_vars = ["PATH=/usr/bin:/bin", f"HOME={home}/home", "SHELL=/bin/sh", "LANG=C.UTF-8", f"TMPDIR={home}/tmp",
+                 f"XDG_CONFIG_HOME={home}/home/c", f"XDG_STATE_HOME={home}/home/s", f"XDG_CACHE_HOME={home}/home/k"]
+    got = run([home / "main.bin", home / "editor.txt", home / "record", *here_vars, "--", editor.resolve(),
+               "notes.txt"], home / "work")
+    (home / "states").write_text(got.stdout)
+    if got.returncode != 0 or "STUCK" in got.stdout or "FAIL" in got.stdout or "DONE session" not in got.stdout:
+        failures.append(f"session: did not finish, exit {got.returncode} {got.stderr[-600:]}; see {home}/states")
+    parts = lambda text: dict(x.split("\n", 1) for x in text.replace("DONE session\n", "").split("STATE ")[1:])
+    if not (here / "editor.golden").exists():
+        failures.append(f"session: there is no tests/session/editor.golden to compare {home}/states with")
+        return 0
+    want, have = parts((here / "editor.golden").read_text()), parts(got.stdout)
+    for name in sorted(set(want) | set(have)):
+        if want.get(name) != have.get(name):
+            failures.append(f"session: state {name} is not the golden's (got)")
+    if (home / "work" / "notes.txt").read_bytes() != (here / "saved").read_bytes():
+        failures.append("session: the saved file is not tests/session/saved")
+    return len(want)
+
+
 def keys():
     """The rows of the family `keys`."""
     table = [x for x in (ROOT / "tests/keys/table.txt").read_text().split("\n") if x and x[0] != "#"]
@@ -159,6 +189,7 @@ def main():
     p.add_argument("--engine", action="append", choices=ENGINES)
     p.add_argument("--family")
     p.add_argument("--file")
+    p.add_argument("--editor", type=Path)
     p.add_argument("--quiet", action="store_true")
     a = p.parse_args()
     engines = a.engine or ENGINES
@@ -187,6 +218,11 @@ def main():
             checked += whole("child", ["native"], printed("child"), a.quiet, failures)
         else:
             print("NOTE child was not run: only a native program can fork")
+    if a.family in (None, "session"):
+        if a.editor and "native" in engines:
+            checked += session(a.editor, failures)
+        else:
+            print("NOTE session was not run: it needs the native engine and --editor PATH")
     if checked == 0:
         failures.append("nothing was checked")
     for line in failures:

@@ -2,164 +2,7 @@
 //! rules about text that no table can hold.
 
 use keys
-
-struct Shape {
-    number: int,
-    symbol: int,
-    shifted: int,
-}
-
-fn fields(s: str, mark: int) -> List[str] {
-    var out = List[str]()
-    var from = 0
-    var i = 0
-    for x in s.bytes() {
-        if x as int == mark {
-            (mut out).push(s[from..i])
-            from = i + 1
-        }
-        i += 1
-    }
-    (mut out).push(s[from..])
-    out
-}
-
-fn has(s: str, c: int) -> bool {
-    for x in s.bytes() { if x as int == c { return true } }
-    false
-}
-
-fn named(n: int) -> Shape {
-    Shape { number: n, symbol: keys.NAMED + n, shifted: keys.NAMED + n }
-}
-
-// A key of a US keyboard by its character or name.
-fn shape(name: str) -> Shape {
-    let names: List[str] = [
-        "enter",
-        "escape",
-        "backspace",
-        "tab",
-        "capslock",
-        "f1",
-        "f2",
-        "f3",
-        "f4",
-        "f5",
-        "f6",
-        "f7",
-        "f8",
-        "f9",
-        "f10",
-        "f11",
-        "f12",
-        "pause",
-        "insert",
-        "home",
-        "pageup",
-        "delete",
-        "end",
-        "pagedown",
-        "right",
-        "left",
-        "down",
-        "up",
-        "menu",
-        "shift",
-        "kpenter",
-        "kpup",
-        "kpleft",
-        "kpdelete",
-        "kpbegin",
-    ]
-    let numbers: List[int] = [
-        0x28,
-        0x29,
-        0x2a,
-        0x2b,
-        0x39,
-        0x3a,
-        0x3b,
-        0x3c,
-        0x3d,
-        0x3e,
-        0x3f,
-        0x40,
-        0x41,
-        0x42,
-        0x43,
-        0x44,
-        0x45,
-        0x48,
-        0x49,
-        0x4a,
-        0x4b,
-        0x4c,
-        0x4d,
-        0x4e,
-        0x4f,
-        0x50,
-        0x51,
-        0x52,
-        0x65,
-        0xe1,
-        0x58,
-        0x60,
-        0x5c,
-        0x63,
-        0x5d,
-    ]
-    for i in 0..names.len { if names[i] == name { return named(numbers[i]) } }
-    if name == "space" { return Shape { number: 0x2c, symbol: 32, shifted: 32 } }
-    if name == "cyr" { return Shape { number: 0x06, symbol: 1089, shifted: 1057 } }
-    if name == "kp5" { return Shape { number: 0x5d, symbol: 53, shifted: 53 } }
-    if name == "kp/" { return Shape { number: 0x54, symbol: 47, shifted: 47 } }
-    let c = name.bytes()[0] as int
-    if c >= 97 && c <= 122 { return Shape { number: c - 93, symbol: c, shifted: c - 32 } }
-    let plain = "1234567890-=[]\\;'`,./"
-    let above = "!@#$%^&*()_+{{}}|:\"~<>?"
-    let places: List[int] = [
-        0x1e,
-        0x1f,
-        0x20,
-        0x21,
-        0x22,
-        0x23,
-        0x24,
-        0x25,
-        0x26,
-        0x27,
-        0x2d,
-        0x2e,
-        0x2f,
-        0x30,
-        0x31,
-        0x33,
-        0x34,
-        0x35,
-        0x36,
-        0x37,
-        0x38,
-    ]
-    for i in 0..places.len {
-        if plain.bytes()[i] as int == c {
-            return Shape { number: places[i], symbol: c, shifted: above.bytes()[i] as int }
-        }
-    }
-    print("FAIL no key is called {name}")
-    named(0)
-}
-
-fn modifiers(s: str) -> int {
-    var m = 0
-    if has(s, 115) { m += keys.SHIFT }
-    if has(s, 99) { m += keys.CTRL }
-    if has(s, 97) { m += keys.ALT }
-    if has(s, 119) { m += keys.SUPER }
-    if has(s, 108) { m += keys.CAPS }
-    if has(s, 110) { m += keys.NUM }
-    m
-}
+use typed
 
 fn written(b: List[byte]) -> str {
     let digits = "0123456789abcdef"
@@ -186,25 +29,25 @@ fn written(b: List[byte]) -> str {
 }
 
 fn row(line: str) {
-    let f = fields(line, 32)
+    let f = typed.fields(line, 32)
     if f.len != 4 {
         print("FAIL a line without four parts: {line}")
         return
     }
-    let app = has(f[0], 97)
+    let app = typed.has(f[0], 97)
     var flags = 0
     for x in f[0].bytes() { if x as int != 97 { flags = flags * 10 + x as int - 48 } }
     let last = f[2].bytes()[f[2].len - 1] as int
     let mark = f[2].len > 1 && (last == 94 || last == 42)
     let name = if mark { f[2][0..f[2].len - 1] } else if f[2] == "\\\\" { "\\" } else { copy f[2] }
-    let s = shape(name)
+    let s = typed.shape(name)
     let press = if !mark then keys.PRESSED else if last == 94 then keys.RELEASED else keys.REPEATED
     let k = keys.Key {
         number: s.number,
         symbol: s.symbol,
         shifted: s.shifted,
         press: press,
-        modifiers: modifiers(f[1]),
+        modifiers: typed.modifiers(f[1]),
     }
     var y = keys.typist()
     let sent = keys.key(mut y, 7, k, keys.Asked { cursor_keys: app, flags: flags })
@@ -219,11 +62,11 @@ fn row(line: str) {
 }
 
 fn check(name: str, ok: bool) {
-    print((if ok then "PASS " else "FAIL ") + name)
+    if ok { print("PASS {name}") } else { print("FAIL {name} (got something else)") }
 }
 
 fn main() -> !int {
-    for line in fields(fs_read_text("table.txt")?, 10) {
+    for line in typed.fields(fs_read_text("table.txt")?, 10) {
         if line != "" && !line.starts_with("#") { row(line) }
     }
     var y = keys.typist()
