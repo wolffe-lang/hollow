@@ -1,6 +1,644 @@
 //! hollow: a terminal in a window.
+//!
+//! ```text
+//! hollow                          the user's shell
+//! hollow -e PROGRAM ARGUMENT...   that program instead
+//! hollow --version
+//! ```
+//!
+//! One wait serves the display server, the program and the program's end, and each turn after
+//! it is bounded. The exit status is 0 when the window was closed, by the program's end, by the
+//! user or by the end of the session, and 1 when something went wrong, which standard error says.
+//!
+//! The window's picture is plain background so far: the cells are not drawn yet.
+
+use child
+use horizon
+use keys
+use pace
+use std.env
+use std.fs
+use std.poll
+use std.signal
+use std.time
+use vt
+
+/// The most bytes read from the program in one turn.
+const PIECE: int = 65536
+
+/// With this many bytes waiting for a program that does not read, its output waits too.
+const BACKLOG: int = 65536
+
+/// A pool is filled in pieces of this many pixels, and holds a whole number of them.
+const TILE: int = 65536
+
+const NOBODY: int = -1
+
+/// A place for one picture in the pool. `width` is 0 before it has a buffer.
+struct Slot {
+    buffer: horizon.BufferId,
+    width: int,
+    height: int,
+    held: bool,
+}
+
+struct Hollow {
+    // The window.
+    k: horizon.Connection,
+    surface: horizon.SurfaceId,
+    window: horizon.WindowId,
+    fit: pace.Fit,
+    // The size asked for last, while the server waits for an answer to it.
+    asked: pace.Fit,
+    serial: u64,
+    sized: bool,
+    // The pictures: two in a pool, each with `room` bytes. While a pool is awaited, `pooled` is false.
+    pool: horizon.PoolId,
+    pooled: bool,
+    waits_for_pool: bool,
+    bytes: int,
+    room: int,
+    slots: List[Slot],
+    p: pace.Pace,
+    // The rows that the next picture must draw, and the cursor of the last one.
+    changed: List[bool],
+    cursor: vt.Cursor,
+    // The program.
+    argv: List[str],
+    c: child.Child,
+    started: bool,
+    t: vt.Vt,
+    y: keys.Typist,
+    title: List[byte],
+    out: List[byte],
+    sent: int,
+    buf: List[byte],
+    // The wait. The program's key is -1 when nothing more is read from it.
+    w: poll.Waiter,
+    waits: bool,
+    display: int,
+    display_for: int,
+    program: int,
+    program_for: int,
+    readable: bool,
+    ended: bool,
+    // The end.
+    over: bool,
+    wrong: List[byte],
+}
+
+/// Until the desktop has one theme, these are the colours.
+fn theme() -> vt.Theme {
+    vt.Theme {
+        foreground: 0xd0d0d0,
+        background: 0x101418,
+        cursor: 0xd0d0d0,
+        sixteen: [
+            0x1c2024,
+            0xd05050,
+            0x60a860,
+            0xc09040,
+            0x5080c8,
+            0xa060b0,
+            0x40a0a0,
+            0xc0c0c0,
+            0x606870,
+            0xf07070,
+            0x80d080,
+            0xe8c060,
+            0x70a0f0,
+            0xc880d8,
+            0x60c8c8,
+            0xf0f0f0,
+        ],
+    }
+}
+
+fn complain(text: str) {
+    var err = fs.stderr()
+    fs.write(mut err, "hollow: {text}\n") else |_| {}
+}
+
+fn fail(mut h: Hollow, text: str) {
+    if h.over { return }
+    for x in text.bytes() { (mut h.wrong).push(x) }
+    h.over = true
+}
+
+// A line of hollow's own, on the terminal.
+fn tell(mut h: Hollow, text: str) {
+    let b = "hollow: {text}\r\n".bytes()
+    vt.feed(mut h.t, b, b.len)
+    note(mut h)
+}
+
+// ---- the program
+
+fn send(mut h: Hollow, b: List[byte]) {
+    if !h.started { return }
+    for x in b { (mut h.out).push(x) }
+}
+
+// Give the program what it takes now.
+fn type_out(mut h: Hollow) {
+    while h.sent < h.out.len {
+        let n = fs.write_some(mut h.c.master, h.out[h.sent..]) else |e| match e {
+            busy => { return },
+            _ => h.out.len - h.sent,
+        }
+        h.sent += n
+    }
+    (mut h.out).reset()
+    h.sent = 0
+}
+
+fn begin(mut h: Hollow) {
+    let size = copy h.fit
+    let vars = child.environment(env.vars(), vt.VERSION)
+    h.c = child.start(h.argv, vars, size.rows, size.cols, vt.CELL_WIDE, vt.CELL_HIGH) else |e| {
+        let why = match e {
+            not_found => "there is no such program",
+            denied => "it may not be run",
+            io => "the system refused",
+        }
+        tell(mut h, "cannot start {h.argv[0]}: {why}")
+        return
+    }
+    h.started = true
+    h.program = poll.add_file(mut h.w, h.c.master, poll.READ) else |_| {
+        fail(mut h, "cannot wait for the program")
+        return
+    }
+    h.program_for = poll.READ
+}
+
+// What the terminal holds has moved on: remember what a picture must draw.
+fn note(mut h: Hollow) {
+    let m = vt.modes(mut h.t)
+    pace.update(mut h.p, m.sync)
+    var some = false
+    for r in vt.take_changed(mut h.t) {
+        h.changed[r] = true
+        some = true
+    }
+    let c = vt.cursor(mut h.t)
+    let was = copy h.cursor
+    if c.row != was.row || c.col != was.col || c.visible != was.visible || c.shape != was.shape {
+        some = true
+    }
+    if some { pace.touch(mut h.p) }
+}
+
+fn same(a: List[byte], b: List[byte]) -> bool {
+    if a.len != b.len { return false }
+    for i in 0..a.len { if a[i] != b[i] { return false } }
+    true
+}
+
+fn retitle(mut h: Hollow) {
+    let set = vt.title(mut h.t)
+    let now = if set == "" then "hollow" else set
+    let b = now.bytes()
+    if same(b, h.title) { return }
+    (mut h.title).reset()
+    for x in b { (mut h.title).push(x) }
+    let _sent = horizon.window_title(mut h.k.client, h.window, now)
+}
+
+// Read once from the program. Answers whether there was anything.
+fn hear(mut h: Hollow) -> bool {
+    if h.program < 0 { return false }
+    let n = fs.read_into(mut h.c.master, mut h.buf, PIECE) else |_| {
+        // The end is an end of file on one system and an error on another.
+        poll.remove(mut h.w, h.program) else |_| {}
+        h.program = NOBODY
+        return false
+    }
+    var at = 0
+    while at < n {
+        at = vt.feed_update(mut h.t, h.buf, at, n)
+        note(mut h)
+        if at < n { draw(mut h) }
+    }
+    let answers = vt.take_replies(mut h.t)
+    send(mut h, answers)
+    retitle(mut h)
+    n > 0
+}
+
+// ---- the window
+
+fn picture_bytes(f: pace.Fit) -> int {
+    (f.width * f.height * 4 + 63) / 64 * 64
+}
+
+fn forget_pool(mut h: Hollow) {
+    for i in 0..2 {
+        if h.slots[i].width != 0 {
+            let _gone = horizon.buffer_end(mut h.k.client, h.slots[i].buffer)
+        }
+        h.slots[i].width = 0
+        h.slots[i].held = false
+    }
+    let _ended = horizon.pool_end(mut h.k.client, h.pool)
+    h.pooled = false
+    h.room = 0
+}
+
+// See that there is room for two pictures of the size asked for, and a quarter more, so that a
+// window that grows under the mouse does not ask at every step.
+fn make_room(mut h: Hollow) {
+    let need = picture_bytes(h.asked)
+    if h.waits_for_pool || need <= h.room { return }
+    if h.pooled { forget_pool(mut h) }
+    let tile = TILE * 4
+    let bytes = (need * 5 / 2 + tile - 1) / tile * tile
+    h.pool = horizon.desk_make_pool(mut h.k.client, horizon.root_desk(h.k.client), bytes)
+    h.bytes = bytes
+    h.waits_for_pool = true
+}
+
+fn pool_ready(mut h: Hollow, m: horizon.Memory) {
+    h.waits_for_pool = false
+    h.pooled = true
+    var file = horizon.open_memory(m, h.bytes) else |_| {
+        fail(mut h, "cannot open the memory for pictures")
+        return
+    }
+    let behind = vt.colour(mut h.t, vt.BACKGROUND)
+    var pixels = List[u32]()
+    for i in 0..TILE { (mut pixels).push((0xff000000 + behind) as u32) }
+    for i in 0..h.bytes / (TILE * 4) {
+        let to = horizon.Image {
+            offset: i * TILE * 4,
+            stride: 1024,
+            width: 256,
+            height: TILE / 256,
+        }
+        horizon.write_pixels(mut file, to, pixels, 0, 0, to.width, to.height) else |_| {
+            fail(mut h, "cannot write a picture")
+        }
+    }
+    horizon.close_memory(take file)
+    let _opened = horizon.pool_opened(mut h.k.client, h.pool)
+    h.room = h.bytes / 2 / 64 * 64
+}
+
+fn configured(mut h: Hollow, m: horizon.SurfaceConfigure) {
+    let f = pace.fit(m.width, m.height, m.round_top, m.round_bottom)
+    if f.left != h.asked.left || f.top != h.asked.top || h.serial == 0 as u64 {
+        let least = pace.least(m.round_top, m.round_bottom)
+        let _told = horizon.window_limits(mut h.k.client, h.window, least.width, least.height, 0, 0)
+    }
+    h.asked = copy f
+    h.serial = m.serial
+    h.sized = true
+    if !h.started && h.waits && h.fit.width == 0 {
+        // The program starts now, so that its first look at the size is right.
+        settle(mut h)
+        begin(mut h)
+    }
+}
+
+// Take the size asked for as the size there is.
+fn settle(mut h: Hollow) {
+    let was = copy h.fit
+    h.fit = copy h.asked
+    if was.rows == h.fit.rows && was.cols == h.fit.cols { return }
+    vt.resize(mut h.t, h.fit.rows, h.fit.cols)
+    (mut h.changed).reset()
+    for r in 0..h.fit.rows { (mut h.changed).push(true) }
+    if h.started { child.resize(mut h.c, h.fit.rows, h.fit.cols, vt.CELL_WIDE, vt.CELL_HIGH) }
+}
+
+// The part of the window that rows `first` to before `last` cover.
+fn band(f: pace.Fit, first: int, last: int) -> horizon.Rect {
+    let from = f.top + first * vt.CELL_HIGH
+    let to = f.top + last * vt.CELL_HIGH
+    let stop = if to > f.height then f.height else to
+    horizon.Rect { x: 0, y: from, width: f.width, height: stop - from }
+}
+
+// Where the next picture differs from the last, in at most 64 pieces.
+fn damage(mut h: Hollow) -> List[horizon.Rect] {
+    let whole: List[horizon.Rect] = [
+        horizon.Rect { x: 0, y: 0, width: h.fit.width, height: h.fit.height },
+    ]
+    if h.sized { return whole }
+    var out = List[horizon.Rect]()
+    var r = 0
+    while r < h.changed.len {
+        if h.changed[r] {
+            let first = r
+            while r < h.changed.len && h.changed[r] { r += 1 }
+            let part = band(h.fit, first, r)
+            if part.height > 0 { (mut out).push(part) }
+        }
+        r += 1
+    }
+    if out.len > 64 then whole else out
+}
+
+// Draw and send a picture, if one is due.
+fn draw(mut h: Hollow) {
+    if h.over { return }
+    if h.sized { make_room(mut h) }
+    var which = -1
+    if h.pooled && h.room > 0 {
+        for i in 0..2 { if !h.slots[i].held { which = i } }
+    }
+    let now = time.monotonic_ns()
+    if !pace.due(mut h.p, now, which >= 0, h.sized) { return }
+    if h.sized { settle(mut h) }
+    let c = vt.cursor(mut h.t)
+    // The cursor leaves one row and is drawn on another.
+    if h.cursor.row < h.changed.len { h.changed[h.cursor.row] = true }
+    h.changed[c.row] = true
+    h.cursor = c
+    let f = copy h.fit
+    if h.slots[which].width != f.width || h.slots[which].height != f.height {
+        if h.slots[which].width != 0 {
+            let _old = horizon.buffer_end(mut h.k.client, h.slots[which].buffer)
+        }
+        h.slots[which].buffer = horizon.pool_make_buffer(
+            mut h.k.client,
+            h.pool,
+            which * h.room,
+            f.width,
+            f.height,
+            f.width * 4,
+            horizon.FORMAT_BGRX,
+        )
+        h.slots[which].width = f.width
+        h.slots[which].height = f.height
+    }
+    let parts = damage(mut h)
+    if h.sized {
+        let _accepted = horizon.surface_accept(mut h.k.client, h.surface, h.serial)
+        let _opaque = horizon.surface_opaque(mut h.k.client, h.surface, parts)
+        h.sized = false
+    }
+    let _next = horizon.surface_attach(mut h.k.client, h.surface, h.slots[which].buffer)
+    let _where = horizon.surface_damage(mut h.k.client, h.surface, parts)
+    let _wanted = horizon.surface_want_frame(mut h.k.client, h.surface)
+    if !horizon.surface_commit(mut h.k.client, h.surface) {
+        fail(mut h, "a picture could not be sent")
+        return
+    }
+    h.slots[which].held = true
+    for r in 0..h.changed.len { h.changed[r] = false }
+    pace.drawn(mut h.p)
+}
+
+// ---- what the server says
+
+fn pressed(mut h: Hollow, m: horizon.KeyboardKey) {
+    let on = vt.modes(mut h.t)
+    let key = keys.Key {
+        number: m.key,
+        symbol: m.symbol,
+        shifted: m.shifted,
+        press: m.press,
+        modifiers: m.modifiers,
+    }
+    let asked = keys.Asked { cursor_keys: on.cursor_keys, flags: on.keys }
+    let b = keys.key(mut h.y, m.serial as int, key, asked)
+    send(mut h, b)
+}
+
+fn focused(mut h: Hollow, gained: bool) {
+    let on = vt.modes(mut h.t)
+    if on.focus { send(mut h, keys.focus(gained)) }
+}
+
+fn heed(mut h: Hollow, e: horizon.Event) {
+    if e.kind == horizon.SURFACE_CONFIGURE {
+        let m = horizon.as_surface_configure(e) else return
+        configured(mut h, m)
+    } else if e.kind == horizon.SURFACE_FRAME {
+        pace.frame(mut h.p)
+    } else if e.kind == horizon.BUFFER_RELEASE {
+        for i in 0..2 { if h.slots[i].buffer.id == e.object { h.slots[i].held = false } }
+    } else if e.kind == horizon.POOL_READY {
+        let m = horizon.as_pool_ready(e) else return
+        pool_ready(mut h, m.memory)
+    } else if e.kind == horizon.POOL_REFUSED {
+        fail(mut h, "the display server has no memory for a picture of this size")
+    } else if e.kind == horizon.KEYBOARD_KEY {
+        let m = horizon.as_keyboard_key(e) else return
+        pressed(mut h, m)
+    } else if e.kind == horizon.KEYBOARD_TEXT {
+        let m = horizon.as_keyboard_text(e) else return
+        let b = keys.text(mut h.y, m.cause as int, m.text)
+        send(mut h, b)
+    } else if e.kind == horizon.KEYBOARD_ENTER {
+        focused(mut h, true)
+    } else if e.kind == horizon.KEYBOARD_LEAVE {
+        focused(mut h, false)
+    } else if e.kind == horizon.WINDOW_CLOSE_WANTED || e.kind == horizon.LINK_GOODBYE {
+        h.over = true
+    } else if e.kind == horizon.LINK_FAULT {
+        let m = horizon.as_link_fault(e) else return
+        fail(mut h, "the display server ended the connection: {m.text}")
+    } else if e.kind == horizon.BROKEN {
+        fail(mut h, "the display server said something that hollow does not understand")
+    }
+}
+
+// Everything that has arrived. An event left here would wake nobody.
+fn events(mut h: Hollow) {
+    while !h.over {
+        let e = horizon.next(mut h.k.client)
+        if e.kind == horizon.NOTHING { break }
+        heed(mut h, e)
+    }
+    if !h.over && !horizon.is_open(h.k) { fail(mut h, "the display server is gone") }
+}
+
+// ---- the loop
+
+fn listen_for(mut h: Hollow) {
+    let display = poll.READ + (if horizon.wants_write(h.k) then poll.WRITE else 0)
+    if display != h.display_for {
+        poll.modify(mut h.w, h.display, display) else |_| fail(
+            mut h,
+            "cannot wait for the display server",
+        )
+        h.display_for = display
+    }
+    if h.program < 0 { return }
+    let behind = h.out.len - h.sent
+    let program = (if behind < BACKLOG then poll.READ else 0) +
+        (if behind > 0 then poll.WRITE else 0)
+    if program != h.program_for {
+        poll.modify(mut h.w, h.program, program) else |_| fail(mut h, "cannot wait for the program")
+        h.program_for = program
+    }
+}
+
+// Sleep until something happens.
+fn rest(mut h: Hollow) {
+    if !h.waits {
+        // Without a wait of its own hollow can only show why, until the user closes it.
+        let e = horizon.next_event(mut h.k) else |_| {
+            fail(mut h, "the display server is gone")
+            return
+        }
+        heed(mut h, e)
+        return
+    }
+    listen_for(mut h)
+    if h.over { return }
+    let most = pace.wait(mut h.p, time.monotonic_ns())
+    let came = poll.wait(mut h.w, signal.child(), most) else |_| {
+        fail(mut h, "the system refused to wait")
+        return
+    }
+    for r in came.ready {
+        if r.key == h.display {
+            horizon.read_ready(mut h.k)
+        } else if r.key == h.program && h.program_for & poll.READ != 0 {
+            h.readable = true
+        }
+    }
+    if came.meaning == signal.child() && h.started && child.ended(mut h.c) { h.ended = true }
+}
+
+fn turn(mut h: Hollow) {
+    events(mut h)
+    if h.started { type_out(mut h) }
+    if h.ended {
+        // The program has gone; what it left behind may go on, but nobody waits for that.
+        for i in 0..64 { if !hear(mut h) { break } }
+        h.over = true
+        return
+    }
+    if h.readable {
+        h.readable = false
+        let _some = hear(mut h)
+        type_out(mut h)
+    }
+    draw(mut h)
+    horizon.write_ready(mut h.k)
+    if !h.over { rest(mut h) }
+}
+
+fn open_window(mut h: Hollow) {
+    let desk = horizon.root_desk(h.k.client)
+    h.surface = horizon.desk_make_surface(mut h.k.client, desk)
+    h.window = horizon.desk_make_window(mut h.k.client, desk, h.surface)
+    let _title = horizon.window_title(mut h.k.client, h.window, "hollow")
+    let _id = horizon.window_app_id(mut h.k.client, h.window, "hollow")
+    let _behind = horizon.window_background(mut h.k.client, h.window, theme().background)
+    let _open = horizon.window_open(mut h.k.client, h.window)
+}
+
+fn close_window(mut h: Hollow) {
+    let _window = horizon.window_end(mut h.k.client, h.window)
+    let _surface = horizon.surface_end(mut h.k.client, h.surface)
+    horizon.write_ready(mut h.k)
+}
+
+fn no_size() -> pace.Fit {
+    pace.Fit { width: 0, height: 0, left: 0, top: 0, rows: 1, cols: 1 }
+}
+
+fn show(take argv: List[str]) -> int {
+    let k = horizon.connect("hollow", ["core"]) else |e| {
+        let why = match e {
+            no_server => "there is no display server",
+            denied => "the display server is another user's",
+            closed => "the display server closed the connection",
+            turned_away => "the display server takes no more windows",
+            broken => "hollow and the display server do not understand each other",
+            inherited => "hollow cannot take over a connection that it was started with",
+            unsupported => "this system has no display server",
+        }
+        complain(why)
+        return 1
+    }
+    var w = poll.open() else |_| {
+        complain("the system refused to wait")
+        return 1
+    }
+    var waits = true
+    signal.listen(signal.child()) else |_| { waits = false }
+    let display = poll.add_socket(mut w, k.line, poll.READ) else |_| {
+        waits = false
+        NOBODY
+    }
+    let empty = Slot { buffer: horizon.BufferId { id: 0 }, width: 0, height: 0, held: false }
+    var t = vt.new(1, 1, theme())
+    let cursor = vt.cursor(mut t)
+    var h = Hollow {
+        k: k,
+        surface: horizon.SurfaceId { id: 0 },
+        window: horizon.WindowId { id: 0 },
+        fit: no_size(),
+        asked: no_size(),
+        serial: 0,
+        sized: false,
+        pool: horizon.PoolId { id: 0 },
+        pooled: false,
+        waits_for_pool: false,
+        bytes: 0,
+        room: 0,
+        slots: [copy empty, empty],
+        p: pace.new(),
+        changed: [true],
+        cursor: cursor,
+        argv: argv,
+        c: child.nobody(),
+        started: false,
+        t: t,
+        y: keys.typist(),
+        title: "hollow".bytes(),
+        out: List[byte](),
+        sent: 0,
+        buf: List[byte](),
+        w: w,
+        waits: waits,
+        display: display,
+        display_for: poll.READ,
+        program: NOBODY,
+        program_for: 0,
+        readable: false,
+        ended: false,
+        over: false,
+        wrong: List[byte](),
+    }
+    open_window(mut h)
+    if !waits { tell(mut h, "the system refused to wait for more than one thing") }
+    // Memory taken in a turn goes with it, so a window that runs for weeks does not grow.
+    while !h.over { region one { turn(mut h) } }
+    close_window(mut h)
+    let wrong = str_from_utf8(copy h.wrong) else "?"
+    if wrong != "" { complain(wrong) }
+    let code = if wrong == "" then 0 else 1
+    // Closing the terminal hangs up whatever still runs in it.
+    child.end(take h.c)
+    horizon.close(take h.k)
+    code
+}
 
 fn main() -> int {
-    print("hollow: there is no window yet")
-    1
+    let args = env.args()
+    if args.len == 1 && args[0] == "--version" {
+        print("hollow {vt.VERSION}")
+        return 0
+    }
+    if args.len > 1 && args[0] == "-e" {
+        var asked = List[str]()
+        for i in 1..args.len { (mut asked).push(copy args[i]) }
+        return show(take asked)
+    }
+    if args.len > 0 {
+        complain("usage: hollow [-e PROGRAM ARGUMENT...]")
+        return 2
+    }
+    let accounts = fs.read_text("/etc/passwd") else |_| ""
+    let uid = os_uid() else 0
+    var shell = List[str]()
+    (mut shell).push(child.shell(env.vars(), accounts, uid))
+    show(take shell)
 }

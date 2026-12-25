@@ -13,6 +13,11 @@ pub struct Child {
     program: process.Child,
 }
 
+/// No program: the place of one that has not started.
+pub fn nobody() -> Child {
+    Child { master: fs.File { fd: -1 }, program: process.Child { slot: -1 } }
+}
+
 /// The variables a program is started with: `vars`, less those that would say
 /// something untrue about this terminal, and with those that describe it.
 pub fn environment(vars: List[str], version: str) -> List[str] {
