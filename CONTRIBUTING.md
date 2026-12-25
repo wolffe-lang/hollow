@@ -12,6 +12,9 @@ used; add to it when you use something new.
 1. Write the row. Run it and see it fail, for the reason you expect.
 2. Commit it failing. Then make it pass, in another commit.
 
+A test that has never failed proves nothing, so every kind of mistake we guard against also has a planted fault in
+`tests/plants.toml`, and `tools/check-plants` demands that the named rows catch it.
+
 Most rows are cases: text files in `tests/cases/` with a screen size, the bytes a program sends, and the picture that must
 result. [tests/cases/README.md](tests/cases/README.md) has the form. An expected picture is worked out by hand from the
 documents. It is never copied from what hollow drew.

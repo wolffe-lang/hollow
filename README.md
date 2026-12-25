@@ -26,6 +26,7 @@ There are no tabs and no splits, and there will be none: the desktop arranges wi
 python3 -I tools/fetch-toolchain     # the pinned wolf and lupin, into .wolf-bin/
 python3 -I tools/check-source        # licences, copied files, formatting, no raw memory
 python3 -I tools/check-rows          # every row, on every engine that can run it
+python3 -I tools/check-plants        # each planted fault turns its own rows red
 ```
 
 Python 3.11 or later. [CONTRIBUTING.md](CONTRIBUTING.md) has the rules, among them which sources may be read.
