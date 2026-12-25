@@ -1,0 +1,4 @@
+# Copied unchanged from github.com/wolffe-lang/lair, src/grid, at the commit on the next line. For the tests only.
+commit 51d740d5dbab197ca1ec31bc1844687e5aca81ce
+62feec2e37252341303462c1d80c7decbb39b606a7c879ea6dde34e9206926df  grid.lu
+7738d6b2ab3c82f2dde68345bb231aef497bfe10c089bee23fb975ab015961f2  model.lu
