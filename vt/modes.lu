@@ -1,0 +1,281 @@
+//! vt: modes, the two screens, saved cursors, the stacks of keyboard flags, resets
+//! and a change of size.
+
+// The keyboard flags that can be asked for: keys told apart, repeats and releases,
+// other meanings of a key, and every key as a sequence.
+const FLAGS: int = 15
+
+// How many sets of flags a screen remembers.
+const DEEPEST: int = 16
+
+fn screen(mut t: Vt) -> int {
+    if t.alternate then 1 else 0
+}
+
+fn save(mut t: Vt) {
+    let s = screen(mut t)
+    t.saved[s] = Saved {
+        row: t.row,
+        col: t.col,
+        waiting: t.waiting,
+        pen_text: t.pen_text,
+        pen_ink: t.pen_ink,
+        drawing0: t.drawing0,
+        drawing1: t.drawing1,
+        shift: t.shift,
+        origin: t.origin,
+    }
+}
+
+fn restore(mut t: Vt) {
+    let s = copy t.saved[screen(mut t)]
+    t.origin = s.origin
+    go(mut t, s.row, s.col)
+    t.waiting = s.waiting && t.col == t.cols - 1
+    t.pen_text = s.pen_text
+    t.pen_ink = s.pen_ink
+    t.drawing0 = s.drawing0
+    t.drawing1 = s.drawing1
+    t.shift = s.shift
+}
+
+fn unsaved() -> Saved {
+    Saved {
+        row: 0,
+        col: 0,
+        waiting: false,
+        pen_text: 0,
+        pen_ink: 0,
+        drawing0: false,
+        drawing1: false,
+        shift: 0,
+        origin: false,
+    }
+}
+
+fn show_screen(mut t: Vt, alternate: bool) {
+    if t.alternate == alternate { return }
+    t.alternate = alternate
+    t.base = if alternate then t.rows * t.cols else 0
+    let top = t.top
+    t.top = t.other_top
+    t.other_top = top
+    for r in 0..t.rows { t.dirty[r] = true }
+}
+
+fn wipe_all(mut t: Vt) {
+    for r in 0..t.rows { wipe(mut t, r) }
+}
+
+fn private_mode(mut t: Vt, mode: int, on: bool) {
+    match mode {
+        1 => { t.cursor_keys = on },
+        5 => {
+            t.reverse = on
+            t.redraw = true
+        },
+        6 => {
+            t.origin = on
+            place_cursor(mut t, 0, 0)
+        },
+        7 => {
+            t.wrap = on
+            if !on { t.waiting = false }
+        },
+        25 => { t.visible = on },
+        47 => show_screen(mut t, on),
+        66 => { t.keypad = on },
+        1004 => { t.focus = on },
+        1047 => {
+            if !on && t.alternate { wipe_all(mut t) }
+            show_screen(mut t, on)
+        },
+        1048 => { if on { save(mut t) } else { restore(mut t) } },
+        1049 => {
+            if on && !t.alternate {
+                save(mut t)
+                show_screen(mut t, true)
+                wipe_all(mut t)
+            } else if !on && t.alternate {
+                show_screen(mut t, false)
+                restore(mut t)
+            }
+        },
+        2004 => { t.paste = on },
+        2026 => { t.sync = on },
+        _ => {},
+    }
+}
+
+// 1 on, 2 off, 4 always off, 0 not known.
+fn mode_state(mut t: Vt, mode: int, private: bool) -> int {
+    if !private { return if mode != 4 then 0 else if t.insert then 1 else 2 }
+    if mode == 12 { return 4 }
+    let known: List[int] = [1, 5, 6, 7, 25, 47, 66, 1004, 1047, 1048, 1049, 2004, 2026]
+    var listed = false
+    for m in known { if m == mode { listed = true } }
+    if !listed { return 0 }
+    let on = match mode {
+        1 => t.cursor_keys,
+        5 => t.reverse,
+        6 => t.origin,
+        7 => t.wrap,
+        25 => t.visible,
+        66 => t.keypad,
+        1004 => t.focus,
+        1048 => true,
+        2004 => t.paste,
+        2026 => t.sync,
+        _ => t.alternate,
+    }
+    if on then 1 else 2
+}
+
+fn key_flags(mut t: Vt) -> int {
+    let s = screen(mut t)
+    t.keys[s * (DEEPEST + 1) + t.depths[s]]
+}
+
+fn push_keys(mut t: Vt, flags: int) {
+    let s = screen(mut t)
+    let at = s * (DEEPEST + 1)
+    if t.depths[s] == DEEPEST {
+        for i in 0..DEEPEST { t.keys[at + i] = t.keys[at + i + 1] }
+    } else {
+        t.depths[s] = t.depths[s] + 1
+    }
+    t.keys[at + t.depths[s]] = flags & FLAGS
+}
+
+fn pop_keys(mut t: Vt, n: int) {
+    let s = screen(mut t)
+    if n > t.depths[s] {
+        t.depths[s] = 0
+        t.keys[s * (DEEPEST + 1)] = 0
+    } else {
+        t.depths[s] = t.depths[s] - n
+    }
+}
+
+fn set_keys(mut t: Vt, flags: int, how: int) {
+    let s = screen(mut t)
+    let at = s * (DEEPEST + 1) + t.depths[s]
+    let f = flags & FLAGS
+    if how == 1 { t.keys[at] = f }
+    if how == 2 { t.keys[at] = t.keys[at] | f }
+    if how == 3 { t.keys[at] = t.keys[at] & !f }
+}
+
+// Everything but what is on the screen, the tabs, the title and the cursor's place.
+fn soft_reset(mut t: Vt) {
+    t.cursor_keys = false
+    t.keypad = false
+    t.reverse = false
+    t.origin = false
+    t.wrap = true
+    t.insert = false
+    t.focus = false
+    t.paste = false
+    t.sync = false
+    t.visible = true
+    t.shape = 0
+    t.pen_text = 0
+    t.pen_ink = 0
+    t.drawing0 = false
+    t.drawing1 = false
+    t.shift = 0
+    t.first = 0
+    t.last = t.rows - 1
+    t.waiting = false
+    for s in 0..2 {
+        t.saved[s] = unsaved()
+        t.depths[s] = 0
+        t.keys[s * (DEEPEST + 1)] = 0
+    }
+    for i in 0..COLOURS { t.palette[i] = -1 }
+    t.redraw = true
+}
+
+fn reset(mut t: Vt) {
+    soft_reset(mut t)
+    show_screen(mut t, true)
+    wipe_all(mut t)
+    show_screen(mut t, false)
+    wipe_all(mut t)
+    go(mut t, 0, 0)
+    t.latest = 0
+    for i in 0..t.cols { t.tabs[i] = i % 8 == 0 }
+}
+
+// Whether a row has never been written, or was erased in the usual colour.
+fn is_blank(mut t: Vt, row: int) -> bool {
+    let s = start(mut t, row)
+    for i in 0..t.cols {
+        let c = copy t.cells[s + i]
+        if c.text != EMPTY || c.ink != 0 { return false }
+    }
+    true
+}
+
+/// Change the size. Nothing is reflowed: columns past the edge are cut. When rows
+/// go, blank ones under the cursor go first, then rows from the top until the
+/// cursor's row is the first, then rows from the bottom.
+pub fn resize(mut t: Vt, rows: int, cols: int) {
+    assert(rows >= 1 && cols >= 1, "a terminal has at least one cell")
+    if rows == t.rows && cols == t.cols { return }
+    let shown = screen(mut t)
+    var cells = List[Cell]()
+    var wrapped = List[bool]()
+    var lost: List[int] = [0, 0]
+    for s in 0..2 {
+        show_screen(mut t, s == 1)
+        let row = if s == shown then t.row else t.saved[s].row
+        var spare = t.rows - rows
+        var r = t.rows - 1
+        while spare > 0 && r > row && is_blank(mut t, r) {
+            spare -= 1
+            r -= 1
+        }
+        let drop = if spare < 0 then 0 else if spare > row then row else spare
+        lost[s] = drop
+        for q in 0..rows {
+            let from = q + drop
+            let there = from < t.rows
+            let at = if there then start(mut t, from) else 0
+            for i in 0..cols {
+                var c = Cell { text: EMPTY, ink: 0 }
+                if there && i < t.cols { c = copy t.cells[at + i] }
+                if i == cols - 1 && width(c) == 2 { c = Cell { text: EMPTY, ink: c.ink } }
+                (mut cells).push(c)
+            }
+            let r = if there then ring(mut t, from) else 0
+            (mut wrapped).push(there && t.wrapped[s * t.rows + r])
+        }
+    }
+    for i in t.tabs.len..cols { (mut t.tabs).push(i % 8 == 0) }
+    (mut t.dirty).reset()
+    for r in 0..rows { (mut t.dirty).push(true) }
+    if t.waiting && cols > t.cols {
+        t.col += 1
+        t.waiting = false
+    }
+    for s in 0..2 {
+        t.saved[s].row = bounded(t.saved[s].row - lost[s], rows)
+        t.saved[s].col = bounded(t.saved[s].col, cols)
+    }
+    t.row = bounded(t.row - lost[shown], rows)
+    t.col = bounded(t.col, cols)
+    t.cells = cells
+    t.wrapped = wrapped
+    t.rows = rows
+    t.cols = cols
+    t.top = 0
+    t.other_top = 0
+    t.alternate = shown == 1
+    t.base = shown * rows * cols
+    t.first = 0
+    t.last = rows - 1
+    t.joins = false
+    t.sync = false
+    t.redraw = true
+}
