@@ -115,10 +115,11 @@ fn encode(k: Key, a: Asked) -> List[byte] {
         return character(k)
     }
     let own = k.symbol - NAMED
-    // The keypad's keys without Num Lock, and its Enter, are the ordinary ones,
-    // unless a program wants to tell them apart.
+    // The keypad's keys without Num Lock are the ordinary ones, unless a program wants
+    // to tell them apart. Its Enter is Enter until a program asks for every key.
     let far = pad_named(own)
-    if far != 0 && new { return bytes(report(k, a, far)) }
+    let apart = new && (own != 0x58 || a.flags & EVERY != 0)
+    if far != 0 && apart { return bytes(report(k, a, far)) }
     let n = if far != 0 then near(own) else own
     if n >= 0x28 && n <= 0x2b { return simple(k, a, n) }
     let letter = letter_of(n)
