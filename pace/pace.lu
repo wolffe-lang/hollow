@@ -1,0 +1,50 @@
+//! pace: how many cells a window holds, and when its next picture is due.
+//! It reads no clock and no socket: the time is an argument.
+
+/// How the cells lie in a window. Sizes and places are in pixels.
+pub struct Fit {
+    pub width: int,
+    pub height: int,
+    pub left: int,
+    pub top: int,
+    pub rows: int,
+    pub cols: int,
+}
+
+/// How a window of this size is filled, when the server cuts its corners to these radii.
+pub fn fit(width: int, height: int, round_top: int, round_bottom: int) -> Fit {
+    Fit { width: width, height: height, left: 0, top: 0, rows: 1, cols: 1 }
+}
+
+/// What is known about the pictures of one window.
+pub struct Pace {
+    owed: bool,
+}
+
+/// Nothing was drawn and nothing has changed.
+pub fn new() -> Pace {
+    Pace { owed: false }
+}
+
+/// Something that a picture would show has changed.
+pub fn touch(mut p: Pace) {}
+
+/// Whether the program holds its changes back until it is done with them.
+pub fn update(mut p: Pace, open: bool) {}
+
+/// A picture was sent, and the server asked to say when to draw the next.
+pub fn drawn(mut p: Pace) {}
+
+/// The server said so.
+pub fn frame(mut p: Pace) {}
+
+/// Whether to draw now. `free`: there is a buffer to draw in. `sized`: the server waits
+/// for a picture of another size. `now` is in nanoseconds.
+pub fn due(mut p: Pace, now: int, free: bool, sized: bool) -> bool {
+    false
+}
+
+/// For how many milliseconds to wait at most, or -1.
+pub fn wait(mut p: Pace, now: int) -> int {
+    0
+}

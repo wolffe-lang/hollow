@@ -1,0 +1,6 @@
+//! hollow: a terminal in a window.
+
+fn main() -> int {
+    print("hollow: there is no window yet")
+    1
+}

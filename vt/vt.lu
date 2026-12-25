@@ -249,6 +249,12 @@ pub fn title(mut t: Vt) -> str {
     copy t.title
 }
 
+/// The rows that a picture must draw again, counted from 0, and forget them. The cursor is
+/// not among them.
+pub fn take_changed(mut t: Vt) -> List[int] {
+    List[int]()
+}
+
 /// The bytes to send to the program, and forget them.
 pub fn take_replies(mut t: Vt) -> List[byte] {
     let out = copy t.replies

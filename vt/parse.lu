@@ -27,6 +27,14 @@ const KEPT: int = 4096
 /// Take the first `n` bytes of `b`, as a program wrote them.
 pub fn feed(mut t: Vt, b: List[byte], n: int) {
     var i = 0
+    while i < n { i = feed_update(mut t, b, i, n) }
+}
+
+/// Take the bytes from `from` to before `to`, but stop after the end of a synchronized update,
+/// when a picture may be drawn. Answers where it stopped.
+pub fn feed_update(mut t: Vt, b: List[byte], from: int, to: int) -> int {
+    var i = from
+    let n = to
     while i < n {
         let c = b[i] as int
         if t.state == GROUND {
@@ -51,6 +59,7 @@ pub fn feed(mut t: Vt, b: List[byte], n: int) {
         }
         i += 1
     }
+    i
 }
 
 fn ground(mut t: Vt, c: int) {

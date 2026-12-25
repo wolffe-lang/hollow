@@ -1,0 +1,157 @@
+//! The rules between the terminal and its window: how many cells fit, when a picture
+//! is due, where a read stops for one, and which rows a picture must draw again.
+
+use pace
+use vt
+
+fn check(name: str, ok: bool, got: str) {
+    if ok { print("PASS {name}") } else { print("FAIL {name} (got {got})") }
+}
+
+const MS: int = 1000000
+
+fn fits(name: str, asked: List[int], want: str) {
+    let f = pace.fit(asked[0], asked[1], asked[2], asked[3])
+    let got = "{f.width}x{f.height} at {f.left},{f.top} holds {f.rows}x{f.cols}"
+    check(name, got == want, got)
+}
+
+fn list(xs: List[int]) -> str {
+    var s = ""
+    for x in xs { s = s + "{x} " }
+    s
+}
+
+fn bytes(s: str) -> List[byte] {
+    var out = List[byte]()
+    for x in s.bytes() { (mut out).push(x) }
+    out
+}
+
+fn terminal() -> vt.Vt {
+    let grey: List[int] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    vt.new(4, 10, vt.Theme { foreground: 1, background: 2, cursor: 3, sixteen: grey })
+}
+
+fn feed(mut t: vt.Vt, s: str) {
+    let b = bytes(s)
+    vt.feed(mut t, b, b.len)
+}
+
+// The rows that changed after `s`, on a terminal that was drawn before it.
+fn changed(before: str, s: str) -> str {
+    var t = terminal()
+    feed(mut t, before)
+    let _drawn = vt.take_changed(mut t)
+    feed(mut t, s)
+    list(vt.take_changed(mut t))
+}
+
+// Where reads stop: the bytes of `s` taken by each piece.
+fn pieces(s: str) -> str {
+    var t = terminal()
+    let b = bytes(s)
+    var at = 0
+    var out = ""
+    for turn in 0..20 {
+        if at < b.len {
+            let to = vt.feed_update(mut t, b, at, b.len)
+            out = out + "{to - at}" + (if vt.modes(mut t).sync then "+ " else " ")
+            at = to
+        }
+    }
+    out
+}
+
+fn fitting() {
+    fits("fit.usual.size", [0, 0, 0, 0], "640x384 at 0,0 holds 24x80")
+    fits("fit.usual.size.with.corners", [0, 0, 16, 16], "650x394 at 5,5 holds 24x80")
+    fits("fit.exact", [656, 400, 0, 0], "656x400 at 0,0 holds 25x82")
+    fits("fit.spare.pixels", [663, 415, 0, 0], "663x415 at 0,0 holds 25x82")
+    fits("fit.under.a.title.bar", [656, 400, 0, 16], "656x400 at 5,0 holds 24x80")
+    fits("fit.large.corners", [656, 400, 40, 16], "656x400 at 12,12 holds 23x79")
+    fits("fit.tiny", [3, 2, 16, 16], "3x2 at 5,5 holds 1x1")
+    fits("fit.one.side.given", [656, 0, 0, 0], "656x384 at 0,0 holds 24x82")
+}
+
+fn drawing() {
+    var p = pace.new()
+    check("pace.nothing.changed", !pace.due(mut p, 0, true, false), "due")
+    pace.touch(mut p)
+    check("pace.first.change.at.once", pace.due(mut p, 0, true, false), "not due")
+    check("pace.no.free.picture", !pace.due(mut p, 0, false, false), "due")
+    pace.drawn(mut p)
+    pace.touch(mut p)
+    check("pace.waits.for.the.frame", !pace.due(mut p, 0, true, false), "due")
+    check("pace.a.new.size.waits.too", !pace.due(mut p, 0, true, true), "due")
+    pace.frame(mut p)
+    check("pace.frame.with.a.change", pace.due(mut p, 0, true, false), "not due")
+    pace.drawn(mut p)
+    pace.frame(mut p)
+    check("pace.frame.without.one", !pace.due(mut p, 0, true, false), "due")
+    check("pace.a.new.size.alone", pace.due(mut p, 0, true, true), "not due")
+    check("pace.quiet.has.no.deadline", pace.wait(mut p, 0) == -1, "{pace.wait(mut p, 0)}")
+}
+
+fn holding() {
+    var p = pace.new()
+    pace.update(mut p, true)
+    check("pace.open.update.alone", pace.wait(mut p, 5 * MS) == -1, "{pace.wait(mut p, 5 * MS)}")
+    pace.touch(mut p)
+    check("pace.open.update.holds", !pace.due(mut p, 10 * MS, true, false), "due")
+    let first = pace.wait(mut p, 10 * MS)
+    let later = pace.wait(mut p, 50 * MS)
+    check("pace.open.update.deadline", first == 150 && later == 110, "{first} {later}")
+    check("pace.open.update.new.size", pace.due(mut p, 50 * MS, true, true), "not due")
+    check("pace.before.the.deadline", !pace.due(mut p, 159 * MS, true, false), "due")
+    check("pace.after.the.deadline", pace.due(mut p, 160 * MS, true, false), "not due")
+    pace.drawn(mut p)
+    pace.frame(mut p)
+    pace.touch(mut p)
+    check("pace.late.update.holds.no.more", pace.due(mut p, 161 * MS, true, false), "not due")
+    check("pace.deadline.only.once", pace.wait(mut p, 161 * MS) == -1, "{pace.wait(mut p, 0)}")
+    pace.update(mut p, false)
+    pace.update(mut p, true)
+    check("pace.next.update.holds.again", !pace.due(mut p, 162 * MS, true, false), "due")
+    let again = pace.wait(mut p, 162 * MS)
+    check("pace.next.update.has.its.own.time", again == 150, "{again}")
+    pace.update(mut p, false)
+    check("pace.closed.update.is.drawn", pace.due(mut p, 163 * MS, true, false), "not due")
+}
+
+fn reading() {
+    let on = "\x1b[?2026h"
+    let off = "\x1b[?2026l"
+    check("read.plain", pieces("hello") == "5 ", pieces("hello"))
+    let one = pieces("a" + on + "bc" + off + "d")
+    check("read.stops.after.an.update", one == "19 1 ", one)
+    let two = pieces(on + "b" + off + on + "c")
+    check("read.stops.between.updates", two == "17 9+ ", two)
+    let none = pieces("a" + off + "b")
+    check("read.end.of.no.update", none == "10 ", none)
+}
+
+fn rows() {
+    var t = terminal()
+    let all = list(vt.take_changed(mut t))
+    check("rows.first", all == "0 1 2 3 ", all)
+    let quiet = list(vt.take_changed(mut t))
+    check("rows.quiet", quiet == "", quiet)
+    check("rows.text", changed("", "\x1b[3;1Hx") == "2 ", changed("", "\x1b[3;1Hx"))
+    check("rows.move", changed("", "\x1b[3;1H") == "", changed("", "\x1b[3;1H"))
+    let scrolled = changed("a\r\nb", "\r\n\n\n\n")
+    check("rows.scroll", scrolled == "0 1 2 3 ", scrolled)
+    let colours = changed("", "\x1b]11;#102030\x07")
+    check("rows.new.background", colours == "0 1 2 3 ", colours)
+    let other = changed("", "\x1b[?1049h")
+    check("rows.other.screen", other == "0 1 2 3 ", other)
+}
+
+fn main() {
+    fitting()
+    drawing()
+    holding()
+    reading()
+    rows()
+    print("DONE pace")
+}

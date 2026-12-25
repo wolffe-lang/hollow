@@ -3,5 +3,5 @@ pkg {
     version: "0.0.0",
     edition: "1",
 
-    capabilities: [exec, fs, env],
+    capabilities: [env, exec, fs, net],
 }

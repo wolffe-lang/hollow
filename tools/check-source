@@ -6,7 +6,7 @@
     - LICENSE and LICENSE-TRAINING-DATA are the organization's, byte for byte.
     - The files in unicode/, horizon/ and tests/lair/ are the ones the PIN beside them names, unchanged.
     - hollow's own files contain no `unsafe`, `extern` or `import c`.
-    - vt/ and keys/ import nothing but each other and the character tables: no clock, file or environment.
+    - vt/, keys/ and pace/ import nothing but the character tables: no clock, file or environment.
     - Every public item of hollow's own modules has a `///` comment.
     - Every file of our own is formatted as `wolf fmt` would.
 """
@@ -23,7 +23,7 @@ LICENCES = {
     "LICENSE-TRAINING-DATA": "39d16667f8215642b3e1f6b65c5169dc4ca288c5cef87b17f2c16a0be5a74da3",
 }
 COPIED = ("unicode", "horizon", "tests/lair")
-PURE = {"vt": {"unicode"}, "keys": set()}
+PURE = {"vt": {"unicode"}, "keys": set(), "pace": set()}
 
 
 def digest(path):
