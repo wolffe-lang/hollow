@@ -1,0 +1,125 @@
+//! vt: a terminal without a screen. Bytes go in; a grid of cells, a cursor, some
+//! modes and the answers to questions come out. It reads no clock, no file and
+//! no environment, and the same bytes give the same state however they are cut.
+
+/// The colours a terminal starts with, each `0xRRGGBB`.
+pub struct Theme {
+    pub foreground: int,
+    pub background: int,
+    pub cursor: int,
+    pub sixteen: List[int],
+}
+
+/// A terminal. Read it through the functions of this module.
+pub struct Vt {
+    rows: int,
+    cols: int,
+    theme: Theme,
+}
+
+/// Where the cursor is and how it looks.
+pub struct Cursor {
+    pub row: int,
+    pub col: int,
+    pub waiting: bool,
+    pub visible: bool,
+    pub shape: int,
+}
+
+/// What programs have switched on.
+pub struct Modes {
+    pub alternate: bool,
+    pub cursor_keys: bool,
+    pub keypad: bool,
+    pub reverse: bool,
+    pub origin: bool,
+    pub wrap: bool,
+    pub insert: bool,
+    pub focus: bool,
+    pub paste: bool,
+    pub sync: bool,
+    pub keys: int,
+}
+
+/// A blank terminal of `rows` by `cols` cells, each at least 1.
+pub fn new(rows: int, cols: int, theme: Theme) -> Vt {
+    Vt { rows: rows, cols: cols, theme: copy theme }
+}
+
+/// Take the first `n` bytes of `b`, as a program wrote them.
+pub fn feed(mut t: Vt, b: List[byte], n: int) {}
+
+/// Change the size. Nothing is reflowed.
+pub fn resize(mut t: Vt, rows: int, cols: int) {}
+
+/// How many rows there are.
+pub fn rows(mut t: Vt) -> int {
+    t.rows
+}
+
+/// How many columns there are.
+pub fn cols(mut t: Vt) -> int {
+    t.cols
+}
+
+/// The cell at a place, both counted from 0.
+pub fn cell(mut t: Vt, row: int, col: int) -> Cell {
+    Cell { text: 0, ink: 0 }
+}
+
+/// The characters a cell shows: one, or several that belong together.
+pub fn cell_text(mut t: Vt, c: Cell) -> str {
+    " "
+}
+
+/// The cursor.
+pub fn cursor(mut t: Vt) -> Cursor {
+    Cursor { row: 0, col: 0, waiting: false, visible: true, shape: 0 }
+}
+
+/// The modes.
+pub fn modes(mut t: Vt) -> Modes {
+    Modes {
+        alternate: false,
+        cursor_keys: false,
+        keypad: false,
+        reverse: false,
+        origin: false,
+        wrap: true,
+        insert: false,
+        focus: false,
+        paste: false,
+        sync: false,
+        keys: 0,
+    }
+}
+
+/// The title a program set, or nothing.
+pub fn title(mut t: Vt) -> str {
+    ""
+}
+
+/// The number for the text colour in `colour`.
+pub const FOREGROUND: int = 256
+
+/// The number for the background in `colour`.
+pub const BACKGROUND: int = 257
+
+/// The number for the cursor in `colour`.
+pub const CURSOR: int = 258
+
+/// What a colour is now, as `0xRRGGBB`: 0 to 255 in the palette, or one of the
+/// three numbers above.
+pub fn colour(mut t: Vt, which: int) -> int {
+    0
+}
+
+/// Whether a program has changed that colour.
+pub fn colour_changed(mut t: Vt, which: int) -> bool {
+    false
+}
+
+/// The bytes to send to the program, and forget them.
+pub fn take_replies(mut t: Vt) -> List[byte] {
+    List[byte]()
+}

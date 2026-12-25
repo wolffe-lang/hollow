@@ -1,0 +1,97 @@
+//! vt: what one cell holds, packed into two whole numbers, so that comparing
+//! two cells is comparing two pairs of numbers.
+//!
+//! `text`: bits 0 to 20 the code point, or the number of a longer cluster when
+//! bit 21 is set; bits 22 and 23 the width (0 in the second half of a wide
+//! character); bits 24 to 34 the attributes; bits 35 to 60 the colour of the
+//! underline. `ink`: bits 0 to 25 the colour of the text, 26 to 51 that behind it.
+//!
+//! A colour is 26 bits: 24 of value and 2 that say what the value is.
+
+/// One cell of the screen.
+pub struct Cell {
+    pub text: int,
+    pub ink: int,
+}
+
+/// The terminal's own colour.
+pub const DEFAULT: int = 0
+
+/// Added to a number from 0 to 255: a colour of the palette.
+pub const INDEXED: int = 16777216
+
+/// Added to `0xRRGGBB`: that colour.
+pub const DIRECT: int = 33554432
+
+/// Brighter or heavier.
+pub const BOLD: int = 1
+
+/// Fainter.
+pub const DIM: int = 2
+
+/// Slanted.
+pub const ITALIC: int = 4
+
+/// The place of the underline's kind, 0 to 5: none, single, double, curly,
+/// dotted, dashed.
+pub const UNDER: int = 8
+
+/// All kinds of underline.
+pub const UNDER_ALL: int = 56
+
+/// Marked as blinking.
+pub const BLINK: int = 64
+
+/// Text and background exchanged.
+pub const REVERSE: int = 128
+
+/// Not to be seen.
+pub const CONCEAL: int = 256
+
+/// A line through the text.
+pub const STRIKE: int = 512
+
+/// A line above the text.
+pub const OVER: int = 1024
+
+const CODE_ALL: int = 2097151
+
+const CLUSTER: int = 2097152
+
+const WIDTH_AT: int = 4194304
+
+const ATTR_AT: int = 16777216
+
+const ATTR_ALL: int = 2047
+
+const COLOUR_ALL: int = 67108863
+
+const LINE_AT: int = 34359738368
+
+// Everything in `text` that belongs to the style and not to the character.
+const PEN_ALL: int = 2305843009196916736
+
+/// The cell's attributes, `BOLD` to `OVER` added up.
+pub fn attributes(c: Cell) -> int {
+    c.text / ATTR_AT & ATTR_ALL
+}
+
+/// How many columns the character takes; 0 is the right half of a wide one.
+pub fn width(c: Cell) -> int {
+    c.text / WIDTH_AT & 3
+}
+
+/// The colour of the text.
+pub fn foreground(c: Cell) -> int {
+    c.ink & COLOUR_ALL
+}
+
+/// The colour behind the text.
+pub fn background(c: Cell) -> int {
+    c.ink / 67108864
+}
+
+/// The colour of the underline; `DEFAULT` follows the text.
+pub fn line_colour(c: Cell) -> int {
+    c.text / LINE_AT
+}
