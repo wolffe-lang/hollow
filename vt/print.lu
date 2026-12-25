@@ -1,0 +1,200 @@
+//! vt: putting characters on the grid. What belongs together in one cell, and how
+//! wide it is, comes from the editor's own tables, so that both agree.
+
+use unicode
+
+// A cluster longer than this many bytes keeps its beginning.
+const LONGEST: int = 32
+
+// The most different clusters kept at once.
+const CLUSTERS: int = 65536
+
+// The class of characters that join what follows them.
+const PREPENDS: int = 7
+
+fn drawing(mut t: Vt) -> bool {
+    if t.shift == 0 then t.drawing0 else t.drawing1
+}
+
+// Whether a run of printable ASCII can be stored without looking at each one.
+fn plain(mut t: Vt) -> bool {
+    !t.insert && !drawing(mut t) && t.grouping.prev_gcb != PREPENDS
+}
+
+fn next_line(mut t: Vt) {
+    wrap_mark(mut t, t.row, true)
+    t.col = 0
+    down_or_scroll(mut t)
+}
+
+// Store printable ASCII from `b[from]` up to the end of the line; answers where it stopped.
+fn run(mut t: Vt, b: List[byte], from: int, n: int) -> int {
+    if t.waiting { next_line(mut t) }
+    let room = if n - from < t.cols - t.col then n - from else t.cols - t.col
+    var k = 0
+    while k < room {
+        let c = b[from + k] as int
+        if c < 32 || c > 126 { break }
+        k += 1
+    }
+    split(mut t, t.row, t.col, t.col + k)
+    let at = start(mut t, t.row) + t.col
+    let pen = t.pen_text + WIDTH_AT
+    let ink = t.pen_ink
+    for i in 0..k { t.cells[at + i] = Cell { text: pen + b[from + i] as int, ink: ink } }
+    t.dirty[t.row] = true
+    t.grouping = unicode.gb_init()
+    let _starts = unicode.gb_boundary(mut t.grouping, b[from + k - 1] as int)
+    t.joins = true
+    t.last_row = t.row
+    t.last_col = t.col + k - 1
+    t.latest = WIDTH_AT + b[from + k - 1] as int
+    advance(mut t, k)
+    from + k
+}
+
+fn advance(mut t: Vt, n: int) {
+    t.col += n
+    if t.col >= t.cols {
+        t.col = t.cols - 1
+        t.waiting = t.wrap
+    }
+}
+
+// Print one code point.
+fn print_code(mut t: Vt, code: int) {
+    let c = if code >= 95 && code < 127 && drawing(mut t) then drawn(code) else code
+    let starts = unicode.gb_boundary(mut t.grouping, c)
+    if !starts && t.joins {
+        join(mut t, c)
+        return
+    }
+    if !starts {
+        t.grouping = unicode.gb_init()
+        let _first = unicode.gb_boundary(mut t.grouping, c)
+    }
+    let w = unicode.cp_width(c)
+    if w == 0 {
+        t.joins = false
+        return
+    }
+    put(mut t, (if w > 1 then 2 else 1) * WIDTH_AT + c)
+}
+
+// The line-drawing character for a code from `_` to `~`.
+fn drawn(code: int) -> int {
+    let set = " ◆▒␉␌␍␊°±␤␋┘┐┌└┼⎺⎻─⎼⎽├┤┴┬│≤≥π≠£·"
+    var i = 95
+    for x in set.chars() {
+        if i == code { return x as int }
+        i += 1
+    }
+    code
+}
+
+// Put a character, given with its width, where the cursor is.
+fn put(mut t: Vt, what: int) {
+    let w = what / WIDTH_AT
+    t.joins = false
+    if w > t.cols { return }
+    if t.waiting { next_line(mut t) }
+    if t.col + w > t.cols {
+        if t.wrap {
+            erase(mut t, t.row, t.col, t.cols)
+            next_line(mut t)
+        } else {
+            t.col = t.cols - w
+        }
+    }
+    if t.insert { insert_cells(mut t, w) }
+    split(mut t, t.row, t.col, t.col + w)
+    let at = start(mut t, t.row) + t.col
+    t.cells[at] = Cell { text: t.pen_text + what, ink: t.pen_ink }
+    if w == 2 { t.cells[at + 1] = Cell { text: t.pen_text, ink: t.pen_ink } }
+    t.dirty[t.row] = true
+    t.joins = true
+    t.last_row = t.row
+    t.last_col = t.col
+    t.latest = what
+    advance(mut t, w)
+}
+
+// Add a code point to the character printed last. It may grow to two columns.
+fn join(mut t: Vt, c: int) {
+    let at = start(mut t, t.last_row) + t.last_col
+    let old = copy t.cells[at]
+    var b = List[byte]()
+    for x in cell_text(mut t, old).bytes() { (mut b).push(x) }
+    let _added = unicode.utf8_encode_into(mut b, c)
+    if b.len > LONGEST { return }
+    let whole = str_from_utf8(b) else "\u{fffd}"
+    let grown = wide(whole) && width(old) == 1 && t.last_col + 1 < t.cols
+    let w = if grown then 2 else width(old)
+    let number = cluster(mut t, whole)
+    t.latest = w * WIDTH_AT + number
+    let pen = old.text / ATTR_AT * ATTR_AT
+    if grown {
+        split(mut t, t.last_row, t.last_col + 1, t.last_col + 2)
+        t.cells[at + 1] = Cell { text: pen, ink: old.ink }
+        if t.row == t.last_row && t.col == t.last_col + 1 { advance(mut t, 1) }
+    }
+    t.cells[at] = Cell { text: pen + t.latest, ink: old.ink }
+    t.dirty[t.last_row] = true
+}
+
+// Whether a cluster takes two columns.
+fn wide(s: str) -> bool {
+    var w = unicode.cluster_width_init()
+    for x in s.chars() { unicode.cluster_width_push(mut w, x as int) }
+    unicode.cluster_width_finish(w) > 1
+}
+
+// The number of a cluster, with the mark that says it is one.
+fn cluster(mut t: Vt, s: str) -> int {
+    let known = t.numbers[s] else -1
+    if known >= 0 { return CLUSTER + known }
+    if t.clusters.len >= CLUSTERS && t.unused.len == 0 { collect(mut t) }
+    if t.unused.len != 0 {
+        let k = (mut t.unused).pop() else 0
+        t.clusters[k] = s
+        t.numbers[s] = k
+        return CLUSTER + k
+    }
+    if t.clusters.len >= CLUSTERS { return 65533 }
+    let k = t.clusters.len
+    (mut t.clusters).push(s)
+    t.numbers[s] = k
+    CLUSTER + k
+}
+
+// Find the clusters no cell uses. Their numbers will mean something else, so
+// everything has to be drawn again.
+fn collect(mut t: Vt) {
+    var used = List[bool]()
+    for i in 0..t.clusters.len { (mut used).push(false) }
+    for i in 0..t.cells.len {
+        let text = t.cells[i].text
+        if text & CLUSTER != 0 { used[text & CODE_ALL] = true }
+    }
+    if t.latest & CLUSTER != 0 { used[t.latest & CODE_ALL] = true }
+    var numbers = Map[str, int]()
+    for i in 0..used.len {
+        if used[i] { numbers[t.clusters[i]] = i } else { (mut t.unused).push(i) }
+    }
+    t.numbers = numbers
+    t.redraw = true
+}
+
+/// The characters a cell shows: one, or several that belong together.
+pub fn cell_text(mut t: Vt, c: Cell) -> str {
+    let code = c.text & CODE_ALL
+    if c.text & CLUSTER != 0 { return t.clusters[code] }
+    str_from_utf8(unicode.utf8_encode(code)) else "\u{fffd}"
+}
+
+fn repeat(mut t: Vt, n: int) {
+    if t.latest == 0 { return }
+    let most = t.rows * t.cols
+    let k = if n > most then most else n
+    for i in 0..k { put(mut t, t.latest) }
+}
