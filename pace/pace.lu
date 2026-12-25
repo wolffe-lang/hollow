@@ -1,6 +1,15 @@
 //! pace: how many cells a window holds, and when its next picture is due.
 //! It reads no clock and no socket: the time is an argument.
 
+const CELL_WIDE: int = 8
+
+const CELL_HIGH: int = 16
+
+/// A program that holds an update open longer than this has forgotten it.
+const LONGEST: int = 150000000
+
+const MS: int = 1000000
+
 /// How the cells lie in a window. Sizes and places are in pixels.
 pub struct Fit {
     pub width: int,
@@ -11,40 +20,97 @@ pub struct Fit {
     pub cols: int,
 }
 
-/// How a window of this size is filled, when the server cuts its corners to these radii.
+// How far from the corner of a square a circle of this radius cuts, rounded up.
+fn margin(radius: int) -> int {
+    (75 * radius + 255) / 256
+}
+
+/// How a window of this size is filled, when the server cuts its corners to these radii. A side
+/// of 0 is hollow's to choose. No cell lies where a corner is cut.
 pub fn fit(width: int, height: int, round_top: int, round_bottom: int) -> Fit {
-    Fit { width: width, height: height, left: 0, top: 0, rows: 1, cols: 1 }
+    let top = margin(round_top)
+    let bottom = margin(round_bottom)
+    let side = if top > bottom then top else bottom
+    let w = if width > 0 then width else 80 * CELL_WIDE + 2 * side
+    let h = if height > 0 then height else 24 * CELL_HIGH + top + bottom
+    let cols = (w - 2 * side) / CELL_WIDE
+    let rows = (h - top - bottom) / CELL_HIGH
+    Fit {
+        width: w,
+        height: h,
+        left: side,
+        top: top,
+        rows: if rows < 1 then 1 else rows,
+        cols: if cols < 1 then 1 else cols,
+    }
+}
+
+/// The smallest window with a whole cell in it.
+pub fn least(round_top: int, round_bottom: int) -> Fit {
+    let f = fit(0, 0, round_top, round_bottom)
+    fit(f.width - 79 * CELL_WIDE, f.height - 23 * CELL_HIGH, round_top, round_bottom)
 }
 
 /// What is known about the pictures of one window.
 pub struct Pace {
+    // The server was asked to say when to draw again, and has not said it.
     owed: bool,
+    changed: bool,
+    // The program holds an update open; `since` is when a change first waited for its end, or
+    // -1; `late` once that took too long.
+    open: bool,
+    since: int,
+    late: bool,
 }
 
 /// Nothing was drawn and nothing has changed.
 pub fn new() -> Pace {
-    Pace { owed: false }
+    Pace { owed: false, changed: false, open: false, since: -1, late: false }
 }
 
 /// Something that a picture would show has changed.
-pub fn touch(mut p: Pace) {}
+pub fn touch(mut p: Pace) {
+    p.changed = true
+}
 
 /// Whether the program holds its changes back until it is done with them.
-pub fn update(mut p: Pace, open: bool) {}
+pub fn update(mut p: Pace, open: bool) {
+    p.open = open
+    if !open {
+        p.since = -1
+        p.late = false
+    }
+}
 
 /// A picture was sent, and the server asked to say when to draw the next.
-pub fn drawn(mut p: Pace) {}
+pub fn drawn(mut p: Pace) {
+    p.owed = true
+    p.changed = false
+    p.since = -1
+}
 
 /// The server said so.
-pub fn frame(mut p: Pace) {}
+pub fn frame(mut p: Pace) {
+    p.owed = false
+}
+
+// Whether a change waits for the program, which begins the time it may take.
+fn held(mut p: Pace, now: int) -> bool {
+    if !p.open || p.late || !p.changed { return false }
+    if p.since < 0 { p.since = now }
+    if now - p.since >= LONGEST { p.late = true }
+    !p.late
+}
 
 /// Whether to draw now. `free`: there is a buffer to draw in. `sized`: the server waits
 /// for a picture of another size. `now` is in nanoseconds.
 pub fn due(mut p: Pace, now: int, free: bool, sized: bool) -> bool {
-    false
+    let waits = held(mut p, now)
+    !p.owed && free && (sized || p.changed && !waits)
 }
 
 /// For how many milliseconds to wait at most, or -1.
 pub fn wait(mut p: Pace, now: int) -> int {
-    0
+    if !held(mut p, now) { return -1 }
+    (p.since + LONGEST - now + MS - 1) / MS
 }

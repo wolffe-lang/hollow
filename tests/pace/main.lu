@@ -71,6 +71,9 @@ fn fitting() {
     fits("fit.under.a.title.bar", [656, 400, 0, 16], "656x400 at 5,0 holds 24x80")
     fits("fit.large.corners", [656, 400, 40, 16], "656x400 at 12,12 holds 23x79")
     fits("fit.tiny", [3, 2, 16, 16], "3x2 at 5,5 holds 1x1")
+    let least = pace.least(0, 16)
+    let small = "{least.width}x{least.height} holds {least.rows}x{least.cols}"
+    check("fit.least", small == "18x21 holds 1x1", small)
     fits("fit.one.side.given", [656, 0, 0, 0], "656x384 at 0,0 holds 24x82")
 }
 
