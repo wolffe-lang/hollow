@@ -1,0 +1,47 @@
+#!/usr/bin/env python3
+"""Build the display server that the window rows run against, at the commit horizon/PIN names.
+
+    python3 -I tools/build-server [--from REPOSITORY]
+
+It has no screen: a file of steps is the user's hands. The result is .work/server/horizon-headless, built with this
+repository's own pinned compiler. The client files in horizon/ must be the same commit's, byte for byte.
+"""
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+WOLF = (ROOT / ".wolf-bin" / "bin" / "wolf").resolve()
+HOME = ROOT / ".work" / "server"
+COPIES = {"app.lu": "gen/client/app.lu", "conn.lu": "client/conn.lu", "memory.lu": "client/memory.lu"}
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--from", dest="source", default="https://github.com/wolffe-lang/horizon")
+    source = p.parse_args().source
+    if Path(source).exists():
+        source = str(Path(source).resolve())
+    commit = next(x.split()[1] for x in (ROOT / "horizon/PIN").read_text().splitlines() if x.startswith("commit "))
+    tree = HOME / "horizon"
+    shutil.rmtree(HOME, ignore_errors=True)
+    HOME.mkdir(parents=True)
+    subprocess.run(["git", "clone", "-q", "--no-checkout", source, tree], check=True)
+    subprocess.run(["git", "-c", "advice.detachedHead=false", "checkout", "-q", commit], cwd=tree, check=True)
+    for ours, theirs in COPIES.items():
+        if (ROOT / "horizon" / ours).read_bytes() != (tree / theirs).read_bytes():
+            raise SystemExit(f"FAIL horizon/{ours} is not {theirs} of {commit}")
+    env = {**os.environ, "WOLF_STD": str(WOLF.parent / "std")}
+    got = subprocess.run([WOLF, "build", "--release", "server/headless.lu", "-o", HOME / "horizon-headless"], cwd=tree, env=env,
+                         capture_output=True, text=True)
+    if got.returncode != 0:
+        print((got.stdout + got.stderr)[-4000:])
+        raise SystemExit("FAIL the server does not build")
+    print(f"PASS the server at {commit[:12]}: {HOME / 'horizon-headless'}")
+
+
+if __name__ == "__main__":
+    sys.exit(main())
