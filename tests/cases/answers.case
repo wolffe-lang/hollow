@@ -1,0 +1,197 @@
+# Questions and what hollow answers.
+
+case answers.identity
+covers CSI c
+covers CSI >c
+in \e[c\e[0c\e[>c\e[1c
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+reply \e[?62;22c\e[?62;22c\e[>1;0;0c
+end
+
+case answers.status
+covers CSI n
+in \e[5n
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+reply \e[0n
+end
+
+case answers.position
+covers CSI n
+covers CSI ?n
+in \e[3;4H\e[6n\e[?6n
+want
+|          |
+|          |
+|          |
+|          |
+cursor 3 4
+reply \e[3;4R\e[?3;4R
+end
+
+case answers.position.origin
+covers CSI n
+in \e[2;4r\e[?6h\e[2;2H\e[6n
+want
+|          |
+|          |
+|          |
+|          |
+cursor 3 2
+modes origin
+reply \e[2;2R
+end
+
+case answers.position.while.waiting
+covers CSI n
+in 0123456789\e[6n
+want
+|0123456789|
+|          |
+|          |
+|          |
+cursor 1 10 wrap
+reply \e[1;10R
+end
+
+case answers.modes
+covers CSI ?$p
+covers CSI $p
+in \e[?2026$p\e[?25$p\e[?2026h\e[?2026$p\e[?12$p\e[?1000$p\e[4$p\e[20$p
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+modes sync
+reply \e[?2026;2$y\e[?25;1$y\e[?2026;1$y\e[?12;4$y\e[?1000;0$y\e[4;2$y\e[20;0$y
+end
+
+case answers.sizes
+covers CSI t
+size 3 7
+in \e[14t\e[16t\e[18t\e[21t\e[8;9;9t
+want
+|       |
+|       |
+|       |
+cursor 1 1
+reply \e[4;48;56t\e[6;16;8t\e[8;3;7t
+end
+
+case answers.keyboard
+covers CSI ?u
+covers CSI >u
+covers CSI <u
+covers CSI =u
+in \e[?u\e[>1u\e[?u\e[>21u\e[?u\e[=2;2u\e[?u\e[=1;3u\e[?u\e[=8u\e[?u\e[<u\e[?u\e[<9u\e[?u
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+reply \e[?0u\e[?1u\e[?5u\e[?7u\e[?6u\e[?8u\e[?1u\e[?0u
+end
+
+case answers.keyboard.each.screen
+in \e[>1u\e[?1049h\e[?u\e[>4u\e[?1049l\e[?u
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+modes keys=1
+reply \e[?0u\e[?1u
+end
+
+case answers.colours
+covers OSC 10
+covers OSC 11
+covers OSC 12
+covers OSC 4
+in \e]11;#102030\a\e]11;?\a\e]10;rgb:f/80/fff\e\\\e]10;?\e\\\e]4;1;rgb:ff/00/80;2;?\a\e]12;#010203\a
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+colour fg #ff80ff
+colour bg #102030
+colour cursor #010203
+colour 1 #ff0080
+reply \e]11;rgb:1010/2020/3030\a\e]10;rgb:ffff/8080/ffff\e\\\e]4;2;rgb:0000/cdcd/0000\a
+end
+
+case answers.colours.reset
+covers OSC 104
+covers OSC 110
+covers OSC 111
+covers OSC 112
+in \e]4;1;#010101;2;#020202;3;#030303\a\e]10;#010101;#020202;#030303\a\e]104;1\a\e]110\a\e]111\a\e]112\a
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+colour 2 #020202
+colour 3 #030303
+end
+
+case answers.colours.reset.all
+covers OSC 104
+in \e]4;1;#010101;2;#020202\a\e]104\a
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+end
+
+case answers.colours.bad
+in \e]11;red\a\e]11;#12\a\e]11;rgb:1/2\a\e]4;300;#010101\a\e]4;1\a\e]4\a\e]11\a
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+end
+
+case answers.version
+covers CSI >q
+in \e[>q\e[>0q
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+reply \eP>|hollow 0.0.0\e\\\eP>|hollow 0.0.0\e\\
+end
+
+case answers.editor.start
+in \e[?u\e[?2026$p\e[c\e]11;?\a\e7\e[?1049h\e[?2004h\e[?1002h\e[?1006h\e[?1004h\e[>21u\e[>1s
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+modes alt focus paste keys=5
+reply \e[?0u\e[?2026;2$y\e[?62;22c\e]11;rgb:0000/0000/0000\a
+end

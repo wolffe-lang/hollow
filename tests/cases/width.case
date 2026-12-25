@@ -1,0 +1,259 @@
+# Wide characters, marks and clusters.
+
+case width.wide
+in 中a
+want
+|中a       |
+|          |
+|          |
+|          |
+cursor 1 4
+end
+
+case width.wide.does.not.fit
+size 3 5
+in abcd中e
+want
+|abcd |
+|中e  |
+|     |
+cursor 2 4
+end
+
+case width.wide.fits.exactly
+size 2 4
+in ab中
+want
+|ab中|
+|    |
+cursor 1 4 wrap
+end
+
+case width.wide.no.wrap
+size 2 5
+in \e[?7labcd中
+want
+|abc中|
+|     |
+cursor 1 5
+modes nowrap
+end
+
+case width.left.half.overwritten
+in 中\e[1Gx
+want
+|x         |
+|          |
+|          |
+|          |
+cursor 1 2
+end
+
+case width.right.half.overwritten
+in 中\e[2Gx
+want
+| x        |
+|          |
+|          |
+|          |
+cursor 1 3
+end
+
+case width.wide.over.wide
+in 中文\e[2G字
+want
+| 字       |
+|          |
+|          |
+|          |
+cursor 1 4
+end
+
+case width.erase.half
+in 中文x\e[2G\e[X\e[4G\e[K
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 4
+end
+
+case width.insert.splits
+in 中文\e[2G\e[@
+want
+|   文     |
+|          |
+|          |
+|          |
+cursor 1 2
+end
+
+case width.delete.splits
+in 中文x\e[2G\e[P
+want
+| 文x      |
+|          |
+|          |
+|          |
+cursor 1 2
+end
+
+case width.insert.pushes.off.half
+size 2 5
+in abc中\e[1G\e[@
+want
+| abc |
+|     |
+cursor 1 1
+end
+
+case width.mark
+in e\xcc\x81x
+want
+|éx        |
+|          |
+|          |
+|          |
+cursor 1 3
+end
+
+case width.mark.alone
+in \xcc\x81x
+want
+|x         |
+|          |
+|          |
+|          |
+cursor 1 2
+end
+
+case width.mark.after.move
+in e\e[1;3H\xcc\x81x
+want
+|e x       |
+|          |
+|          |
+|          |
+cursor 1 4
+end
+
+case width.mark.at.edge
+size 2 3
+in abe\xcc\x81x
+want
+|abé|
+|x  |
+cursor 2 2
+end
+
+case width.family
+in 👨‍👩‍👧x
+want
+|👨‍👩‍👧x       |
+|          |
+|          |
+|          |
+cursor 1 4
+end
+
+case width.flags
+in 🇫🇷🇩🇪x
+want
+|🇫🇷🇩🇪x     |
+|          |
+|          |
+|          |
+cursor 1 6
+end
+
+case width.selector.grows
+in ❤️x
+want
+|❤️x       |
+|          |
+|          |
+|          |
+cursor 1 4
+end
+
+case width.heart.alone.is.narrow
+in ab\e[1G❤\e[1G\e[4hx
+want
+|x❤b       |
+|          |
+|          |
+|          |
+cursor 1 2
+modes insert
+end
+
+case width.selector.grows.over.wide
+in a中\e[1G❤️
+want
+|❤️        |
+|          |
+|          |
+|          |
+cursor 1 3
+end
+
+case width.selector.at.edge
+size 2 3
+in ab❤️x
+want
+|ab❤️|
+|x  |
+cursor 2 2
+end
+
+case width.text.selector
+in 😀︎x
+want
+|😀︎x       |
+|          |
+|          |
+|          |
+cursor 1 4
+end
+
+case width.space.of.no.width
+in a\xe2\x80\x8bb
+want
+|ab        |
+|          |
+|          |
+|          |
+cursor 1 3
+end
+
+case width.hangul.parts
+in 각x
+want
+|각x       |
+|          |
+|          |
+|          |
+cursor 1 4
+end
+
+case width.hangul.jamo
+in \xe1\x84\x80\xe1\x85\xa1\xe1\x86\xa8x
+want
+|각x       |
+|          |
+|          |
+|          |
+cursor 1 4
+end
+
+case width.repeat
+covers CSI b
+in 中\e[2b
+want
+|中中中    |
+|          |
+|          |
+|          |
+cursor 1 7
+end

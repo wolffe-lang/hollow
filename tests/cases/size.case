@@ -1,0 +1,147 @@
+# The window changes size. Nothing is reflowed.
+
+case size.wider
+in 0123456789a
+resize 4 12
+in b
+want
+|0123456789  |
+|ab          |
+|            |
+|            |
+cursor 2 3
+end
+
+case size.narrower
+in 0123456789\r\nabc
+resize 4 5
+in d
+want
+|01234|
+|abcd |
+|     |
+|     |
+cursor 2 5
+end
+
+case size.narrower.cuts.wide
+in 0123中5
+resize 4 5
+want
+|0123 |
+|     |
+|     |
+|     |
+cursor 1 5
+end
+
+case size.wrap.pending
+in 0123456789
+resize 4 12
+in a
+want
+|0123456789a |
+|            |
+|            |
+|            |
+cursor 1 12
+end
+
+case size.shorter.with.room.below
+in 1\r\n2
+resize 2 10
+want
+|1         |
+|2         |
+cursor 2 2
+end
+
+case size.shorter.pushes.up
+in 1\r\n2\r\n3\r\n4
+resize 2 10
+want
+|3         |
+|4         |
+cursor 2 2
+end
+
+case size.shorter.mixed
+in 1\r\n2\r\n3\r\n4\e[3;1H
+resize 2 10
+want
+|3         |
+|4         |
+cursor 1 1
+end
+
+case size.shorter.cursor.on.top
+in 1\r\n2\r\n3\r\n4\e[H
+resize 2 10
+want
+|1         |
+|2         |
+cursor 1 1
+end
+
+case size.taller
+in 1\r\n2\r\n3\r\n4\r\n5
+resize 6 10
+want
+|2         |
+|3         |
+|4         |
+|5         |
+|          |
+|          |
+cursor 4 2
+end
+
+case size.region.is.whole.again
+in \e[1;2r
+resize 3 10
+in \e[3;1Ha\nb
+want
+|          |
+|a         |
+| b        |
+cursor 3 3
+end
+
+case size.closes.update
+in \e[?2026h
+resize 3 10
+want
+|          |
+|          |
+|          |
+cursor 1 1
+end
+
+case size.both.screens
+in 1\r\n2\e[?1049h\e[4;10Hz
+resize 3 8
+in \e[?1049la
+want
+|1       |
+|2a      |
+|        |
+cursor 2 3
+end
+
+case size.tabs.in.new.columns
+size 2 10
+resize 2 20
+in \t\tx
+want
+|                x   |
+|                    |
+cursor 1 18
+end
+
+case size.one.cell
+resize 1 1
+in ab中c
+want
+|c|
+cursor 1 1 wrap
+end

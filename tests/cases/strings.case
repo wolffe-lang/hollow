@@ -1,0 +1,132 @@
+# Titles, and everything that must be swallowed whole.
+
+case strings.title
+covers OSC 0
+covers OSC 2
+in \e]0;one\aa\e]2;two é\e\\b
+want
+|ab        |
+|          |
+|          |
+|          |
+cursor 1 3
+title two é
+end
+
+case strings.title.cleaned
+in \e]2;a\x01\tb\xffc\xc2\x85d\a
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+title ab�cd
+end
+
+case strings.title.semicolons
+in \e]2;a;b;\a\e]1;icon\a
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+title a;b;
+end
+
+case strings.unknown
+in a\e]52;c;aGk=\a\e]777;yew-key;1;2\ab\e]8;;http://x\e\\c\e]133;A\ad
+want
+|abcd      |
+|          |
+|          |
+|          |
+cursor 1 5
+end
+
+case strings.device
+in a\eP1$r0m\e\\b\e_Gi=1\e\\c\e^x\e\\d\eXy\e\\e\ePq\x07\x9c#\e\\f
+want
+|abcdef    |
+|          |
+|          |
+|          |
+cursor 1 7
+end
+
+case strings.ended.by.sequence
+in \e]2;t\e[1mb
+want
+|b         |
+|          |
+|          |
+|          |
+:a.........:
+:..........:
+:..........:
+:..........:
+a = bold
+cursor 1 2
+title t
+end
+
+case strings.private.forms.do.nothing
+in ab\e[>1sc\e[>0sd\e[<ue\e[?6ef\e[>4;2m\e[>1mg\e[?1Kh\e[=1Ji
+want
+|abcdefghi |
+|          |
+|          |
+|          |
+cursor 1 10
+end
+
+case strings.private.and.intermediate
+in ab\e[1\sD\e[1$H\e[1"J\e[5!nc
+want
+|abc       |
+|          |
+|          |
+|          |
+cursor 1 4
+end
+
+case strings.malformed.sequences
+in a\e[1<5H\e[1\s5Hb\e[5:5Hc\e[??25hd
+want
+|abcd      |
+|          |
+|          |
+|          |
+cursor 1 5
+end
+
+case strings.huge.numbers
+in ab\e[99999999999999999999999Dc
+want
+|cb        |
+|          |
+|          |
+|          |
+cursor 1 2
+end
+
+case strings.unknown.escapes
+in a\el\emb\eZc\e\\d\e|e
+want
+|abcde     |
+|          |
+|          |
+|          |
+cursor 1 6
+end
+
+case strings.media.copy
+in a\e[i\e[4i\e[5ib
+want
+|ab        |
+|          |
+|          |
+|          |
+cursor 1 3
+end

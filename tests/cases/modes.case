@@ -1,0 +1,353 @@
+# Modes, regions, the alternate screen and resets.
+
+case modes.insert
+covers MODE 4
+in abc\e[1;2H\e[4hXY\e[4lZ
+want
+|aXYZc     |
+|          |
+|          |
+|          |
+cursor 1 5
+end
+
+case modes.insert.on
+covers MODE 4
+in \e[4ha
+want
+|a         |
+|          |
+|          |
+|          |
+cursor 1 2
+modes insert
+end
+
+case modes.cursor.keys
+covers MODE ?1
+in \e[?1h
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+modes appcursor
+end
+
+case modes.keypad
+covers ESC =
+covers ESC >
+covers MODE ?66
+in \e=\e>\e[?66h
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+modes keypad
+end
+
+case modes.reverse
+covers MODE ?5
+in \e[?5ha
+want
+|a         |
+|          |
+|          |
+|          |
+cursor 1 2
+modes reverse
+end
+
+case modes.origin
+covers MODE ?6
+covers CSI r
+in \e[2;3r\e[?6ha\e[2;2Hb\e[9;1Hc\e[1dd
+want
+|          |
+|ad        |
+|cb        |
+|          |
+cursor 2 3
+modes origin
+end
+
+case modes.origin.off.goes.home
+covers MODE ?6
+in \e[2;3r\e[?6h\e[2;2H\e[?6la
+want
+|a         |
+|          |
+|          |
+|          |
+cursor 1 2
+end
+
+case modes.wrap.off
+covers MODE ?7
+in \e[?7l0123456789ab
+want
+|012345678b|
+|          |
+|          |
+|          |
+cursor 1 10
+modes nowrap
+end
+
+case modes.cursor.hidden
+covers MODE ?25
+in \e[?25l
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1 hidden
+end
+
+case modes.focus.paste.sync
+covers MODE ?1004
+covers MODE ?2004
+covers MODE ?2026
+in \e[?1004;2004;2026h
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+modes focus paste sync
+end
+
+case modes.alternate
+covers MODE ?1049
+in ab\e[1m\e[?1049hcd
+want
+|  cd      |
+|          |
+|          |
+|          |
+:..aa......:
+:..........:
+:..........:
+:..........:
+a = bold
+cursor 1 5
+modes alt
+end
+
+case modes.alternate.back
+covers MODE ?1049
+in ab\e[?1049h\e[4;4H\e[1mcd\e[?1049le
+want
+|abe       |
+|          |
+|          |
+|          |
+cursor 1 4
+end
+
+case modes.alternate.is.cleared
+covers MODE ?1049
+in \e[?1049habc\e[?1049l\e[?1049hd
+want
+|d         |
+|          |
+|          |
+|          |
+cursor 1 2
+modes alt
+end
+
+case modes.alternate.older
+covers MODE ?47
+covers MODE ?1047
+covers MODE ?1048
+in ab\e[?47hc\e[?47ld\e[?1048h\e[?1047he\e[?1047l\e[?1048lf
+want
+|ab df     |
+|          |
+|          |
+|          |
+cursor 1 6
+end
+
+case modes.region.scroll
+covers CSI r
+in 1\r\n2\r\n3\r\n4\e[2;3r\e[3;1H\na
+want
+|1         |
+|3         |
+|a         |
+|4         |
+cursor 3 2
+end
+
+case modes.region.homes
+covers CSI r
+in abc\e[2;3r\e[3;3Hx\e[rd
+want
+|dbc       |
+|          |
+|  x       |
+|          |
+cursor 1 2
+end
+
+case modes.region.reverse.index
+covers CSI r
+covers ESC M
+in 1\r\n2\r\n3\r\n4\e[2;3r\e[2;1H\eMa
+want
+|1         |
+|a         |
+|2         |
+|4         |
+cursor 2 2
+end
+
+case modes.region.bad
+covers CSI r
+in 1\r\n2\e[3;3r\e[4;2r\na
+want
+|1         |
+|2         |
+| a        |
+|          |
+cursor 3 3
+end
+
+case modes.region.outside
+in 1\r\n2\r\n3\r\n4\e[1;2r\e[4;1H\n\na
+want
+|1         |
+|2         |
+|3         |
+|a         |
+cursor 4 2
+end
+
+case modes.region.lines
+covers CSI L
+covers CSI M
+in 1\r\n2\r\n3\r\n4\e[1;3r\e[1;1H\e[L\e[4;1H\e[L\e[M
+want
+|          |
+|1         |
+|2         |
+|4         |
+cursor 4 1
+end
+
+case modes.region.moves
+covers CSI A
+covers CSI B
+in \e[2;3r\e[3;1H\e[9Aa\e[9Bb
+want
+|          |
+|a         |
+| b        |
+|          |
+cursor 3 3
+end
+
+case modes.scroll.up.down
+covers CSI S
+covers CSI T
+in 1\r\n2\r\n3\r\n4\e[2S\e[T
+want
+|          |
+|3         |
+|4         |
+|          |
+cursor 4 2
+end
+
+case modes.scroll.region
+covers CSI S
+in 1\r\n2\r\n3\r\n4\e[2;3r\e[S
+want
+|1         |
+|3         |
+|          |
+|4         |
+cursor 1 1
+end
+
+case modes.scroll.mouse.tracking.form
+in 1\r\n2\e[1;2;3;4;5T
+want
+|1         |
+|2         |
+|          |
+|          |
+cursor 2 2
+end
+
+case modes.shapes
+covers CSI SP q
+in \e[4\sq\e[9\sq
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1 shape 4
+end
+
+case modes.shape.back
+covers CSI SP q
+in \e[6\sq\e[0\sq
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+end
+
+case modes.test.pattern
+size 2 3
+covers ESC #8
+in \e[1ma\e#8
+want
+|EEE|
+|EEE|
+cursor 1 1
+end
+
+case modes.reset.soft
+covers CSI !p
+in \e[?1;6;25;2004h\e[4h\e[?7;25l\e[1;31m\e[2;3r\e[3;2H\e[>5u\e[5\sq\e[!pa
+want
+|          |
+|          |
+| a        |
+|          |
+cursor 3 3
+end
+
+case modes.reset.full
+covers ESC c
+in ab\e[1m\e[3g\e[?1049h\e[?2026h\e[=5u\ec\tx
+want
+|        x |
+|          |
+|          |
+|          |
+cursor 1 10
+end
+
+case modes.ignored
+covers MODE ?12
+in \e[?3h\e[?12h\e[?1000h\e[?1002h\e[?1003h\e[?1006h\e[?1034h\e[?9999h\e[20h\e[2ha
+want
+|a         |
+|          |
+|          |
+|          |
+cursor 1 2
+end

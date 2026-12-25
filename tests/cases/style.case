@@ -1,0 +1,235 @@
+# Attributes and colours.
+
+case style.each
+size 2 20
+covers SGR 0
+covers SGR 1
+covers SGR 2
+covers SGR 3
+covers SGR 4
+covers SGR 5
+covers SGR 7
+covers SGR 8
+covers SGR 9
+covers SGR 53
+in \e[1ma\e[0;2mb\e[;3mc\e[0;4md\e[0;5me\e[0;7mf\e[0;8mg\e[0;9mh\e[0;53mi\e[mj
+want
+|abcdefghij          |
+|                    |
+:abcdefghi...........:
+:....................:
+a = bold
+b = dim
+c = italic
+d = under1
+e = blink
+f = reverse
+g = conceal
+h = strike
+i = over
+cursor 1 11
+end
+
+case style.ends
+covers SGR 22
+covers SGR 23
+covers SGR 24
+covers SGR 25
+covers SGR 27
+covers SGR 28
+covers SGR 29
+covers SGR 55
+in \e[1;2;3;4;5;7;8;9;53ma\e[22mb\e[23;24mc\e[25;27md\e[28;29me\e[55mf
+want
+|abcdef    |
+|          |
+|          |
+|          |
+:abcde.....:
+:..........:
+:..........:
+:..........:
+a = bold dim italic under1 blink reverse conceal strike over
+b = italic under1 blink reverse conceal strike over
+c = blink reverse conceal strike over
+d = conceal strike over
+e = over
+cursor 1 7
+end
+
+case style.underlines
+covers SGR 21
+covers SGR 4:n
+in \e[21ma\e[4:1mb\e[4:2mc\e[4:3md\e[4:4me\e[4:5mf\e[4:0mg\e[4:3m\e[4:9mh
+want
+|abcdefgh  |
+|          |
+|          |
+|          |
+:abacde.c..:
+:..........:
+:..........:
+:..........:
+a = under2
+b = under1
+c = under3
+d = under4
+e = under5
+cursor 1 9
+end
+
+case style.sixteen
+size 2 34
+covers SGR 30-37
+covers SGR 39
+covers SGR 40-47
+covers SGR 49
+covers SGR 90-97
+covers SGR 100-107
+in \e[30ma\e[31mb\e[32mc\e[33md\e[34me\e[35mf\e[36mg\e[37mh\e[90mi\e[97mj\e[39mk\e[40ml\e[47mm\e[100mn\e[107mo\e[49mp
+want
+|abcdefghijklmnop                  |
+|                                  |
+:abcdefghij.klmn...................:
+:..................................:
+a = fg0
+b = fg1
+c = fg2
+d = fg3
+e = fg4
+f = fg5
+g = fg6
+h = fg7
+i = fg8
+j = fg15
+k = bg0
+l = bg7
+m = bg8
+n = bg15
+cursor 1 17
+end
+
+case style.indexed
+covers SGR 38
+covers SGR 48
+in \e[38;5;200ma\e[48;5;17mb\e[0;38:5:3mc\e[0;48:5:255;1md\e[38;5;256me
+want
+|abcde     |
+|          |
+|          |
+|          |
+:abcdd.....:
+:..........:
+:..........:
+:..........:
+a = fg200
+b = fg200 bg17
+c = fg3
+d = bold bg255
+cursor 1 6
+end
+
+case style.direct
+covers SGR 38
+covers SGR 48
+in \e[38;2;1;2;3ma\e[48;2;255;0;16;1mb\e[0;38:2::4:5:6mc\e[0;48:2:7:8:9md\e[38;2;1;2;300me
+want
+|abcde     |
+|          |
+|          |
+|          |
+:abcdd.....:
+:..........:
+:..........:
+:..........:
+a = fg#010203
+b = bold fg#010203 bg#ff0010
+c = fg#040506
+d = bg#070809
+cursor 1 6
+end
+
+case style.underline.colour
+covers SGR 58
+covers SGR 59
+in \e[4;58;2;255;1;2ma\e[58;5;9mb\e[59mc\e[58:2::3:4:5md
+want
+|abcd      |
+|          |
+|          |
+|          |
+:abcd......:
+:..........:
+:..........:
+:..........:
+a = under1 ul#ff0102
+b = under1 ul9
+c = under1
+d = under1 ul#030405
+cursor 1 5
+end
+
+case style.colon.binds
+in \e[38:5m\e[1:2m\e[4;3ma\e[0;38:2:1mb\e[38;5mc
+want
+|abc       |
+|          |
+|          |
+|          |
+:a.........:
+:..........:
+:..........:
+:..........:
+a = italic under1
+cursor 1 4
+end
+
+case style.unknown.skipped
+in \e[10;1;99;4;73ma
+want
+|a         |
+|          |
+|          |
+|          |
+:a.........:
+:..........:
+:..........:
+:..........:
+a = bold under1
+cursor 1 2
+end
+
+case style.editor.line
+size 2 12
+in \e[0;1;4:3;38;2;10;20;30;48;5;236;58;2;250;0;0mab\e[22;24;39;59mc\e[m
+want
+|abc         |
+|            |
+:aab.........:
+:............:
+a = bold under3 fg#0a141e bg236 ul#fa0000
+b = bg236
+cursor 1 4
+end
+
+case style.sixteen.parameters.and.more
+size 2 4
+in \e[0;1;2;3;4;5;7;8;9;53;38;2;1;2;3;48;2;4;5;6;58;2;7;8;9ma\e[m
+want
+|a   |
+|    |
+:a...:
+:....:
+a = bold dim italic under1 blink reverse conceal strike over fg#010203 bg#040506 ul#070809
+cursor 1 2
+end
+
+case style.too.many.parameters
+in \e[1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1ma
+want
+|a         |
+|          |
+|          |
+|          |
+cursor 1 2
+end

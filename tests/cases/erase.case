@@ -1,0 +1,191 @@
+# Erasing, inserting, deleting, repeating. Erased cells take the background in force.
+
+case erase.display.below
+covers CSI J
+in 0123456789abcdefghijABCDEFGHIJ\e[2;4H\e[J
+want
+|0123456789|
+|abc       |
+|          |
+|          |
+cursor 2 4
+end
+
+case erase.display.above
+covers CSI J
+in 0123456789abcdefghijABCDEFGHIJ\e[2;4H\e[1J
+want
+|          |
+|    efghij|
+|ABCDEFGHIJ|
+|          |
+cursor 2 4
+end
+
+case erase.display.all
+covers CSI J
+in abc\r\ndef\e[2J
+want
+|          |
+|          |
+|          |
+|          |
+cursor 2 4
+end
+
+case erase.display.saved.lines
+covers CSI J
+in abc\e[3J\e[7J
+want
+|abc       |
+|          |
+|          |
+|          |
+cursor 1 4
+end
+
+case erase.line.right
+covers CSI K
+in abcdef\e[1;3H\e[K
+want
+|ab        |
+|          |
+|          |
+|          |
+cursor 1 3
+end
+
+case erase.line.left
+covers CSI K
+in abcdef\e[1;3H\e[1K
+want
+|   def    |
+|          |
+|          |
+|          |
+cursor 1 3
+end
+
+case erase.line.all
+covers CSI K
+in abcdef\r\nx\e[A\e[2K
+want
+|          |
+|x         |
+|          |
+|          |
+cursor 1 2
+end
+
+case erase.background
+covers CSI K
+size 2 5
+in \e[1;31;44mab\e[K
+want
+|ab   |
+|     |
+:aabbb:
+:.....:
+a = bold fg1 bg4
+b = bg4
+cursor 1 3
+end
+
+case erase.background.scroll
+size 2 3
+in a\r\nb\e[42m\nc
+want
+|b  |
+| c |
+:...:
+:aaa:
+a = bg2
+cursor 2 3
+end
+
+case erase.characters
+covers CSI X
+in abcdef\e[2G\e[Xx\e[2X\e[1;6H\e[99X
+want
+|ax  e     |
+|          |
+|          |
+|          |
+cursor 1 6
+end
+
+case erase.insert.characters
+covers CSI @
+in 0123456789\e[3G\e[@a\e[2@
+want
+|01a  23456|
+|          |
+|          |
+|          |
+cursor 1 4
+end
+
+case erase.delete.characters
+covers CSI P
+in 0123456789\e[3G\e[P\e[2P
+want
+|0156789   |
+|          |
+|          |
+|          |
+cursor 1 3
+end
+
+case erase.insert.lines
+covers CSI L
+in 1\r\n2\r\n3\r\n4\e[2;2H\e[2Lx
+want
+|1         |
+|x         |
+|          |
+|2         |
+cursor 2 2
+end
+
+case erase.delete.lines
+covers CSI M
+in 1\r\n2\r\n3\r\n4\e[2;2H\e[2Mx
+want
+|1         |
+|x         |
+|          |
+|          |
+cursor 2 2
+end
+
+case erase.repeat
+covers CSI b
+in ab\e[3b
+want
+|abbbb     |
+|          |
+|          |
+|          |
+cursor 1 6
+end
+
+case erase.repeat.wraps
+covers CSI b
+size 2 4
+in x\e[5b
+want
+|xxxx|
+|xx  |
+cursor 2 3
+end
+
+case erase.repeat.nothing
+covers CSI b
+in \e[3ba
+want
+|a         |
+|          |
+|          |
+|          |
+cursor 1 2
+end
