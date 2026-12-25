@@ -1,0 +1,243 @@
+//! vt: the grid. Each screen is a ring of rows, so scrolling all of it moves one
+//! number. Rows and columns are counted from 0 here.
+
+const BEHIND_AT: int = 67108864
+
+// A cell that has never been written: a space.
+const EMPTY: int = 4194336
+
+fn blank(mut t: Vt) -> Cell {
+    Cell { text: EMPTY, ink: t.pen_ink / BEHIND_AT * BEHIND_AT }
+}
+
+// Which row of the ring a row of the screen is.
+fn ring(mut t: Vt, row: int) -> int {
+    let r = t.top + row
+    if r >= t.rows then r - t.rows else r
+}
+
+// Where a row begins in `cells`.
+fn start(mut t: Vt, row: int) -> int {
+    t.base + ring(mut t, row) * t.cols
+}
+
+fn wrap_mark(mut t: Vt, row: int, on: bool) {
+    let r = ring(mut t, row)
+    t.wrapped[(if t.alternate then t.rows else 0) + r] = on
+}
+
+// Writing or erasing the columns from `a` up to `b` leaves no half of a wide
+// character at either edge.
+fn split(mut t: Vt, row: int, a: int, b: int) {
+    let s = start(mut t, row)
+    if a > 0 && a < t.cols && width(t.cells[s + a]) == 0 { halve(mut t, s + a - 1) }
+    if b > 0 && b < t.cols && width(t.cells[s + b]) == 0 { halve(mut t, s + b - 1) }
+}
+
+fn halve(mut t: Vt, at: int) {
+    let ink = t.cells[at].ink
+    t.cells[at] = Cell { text: EMPTY, ink: ink }
+    t.cells[at + 1] = Cell { text: EMPTY, ink: ink }
+}
+
+fn erase(mut t: Vt, row: int, from: int, to: int) {
+    let b = if to > t.cols then t.cols else to
+    if from >= b { return }
+    split(mut t, row, from, b)
+    let s = start(mut t, row)
+    let c = blank(mut t)
+    for i in from..b { t.cells[s + i] = copy c }
+    if b == t.cols { wrap_mark(mut t, row, false) }
+    t.waiting = false
+    t.dirty[row] = true
+}
+
+fn erase_screen(mut t: Vt, which: int) {
+    if which > 2 { return }
+    let row = t.row
+    if which == 0 { erase(mut t, row, t.col, t.cols) }
+    if which == 1 { erase(mut t, row, 0, t.col + 1) }
+    let a = if which == 0 then row + 1 else 0
+    let b = if which == 1 then row else t.rows
+    for r in a..b { erase(mut t, r, 0, t.cols) }
+}
+
+fn erase_line(mut t: Vt, which: int) {
+    if which == 0 { erase(mut t, t.row, t.col, t.cols) }
+    if which == 1 { erase(mut t, t.row, 0, t.col + 1) }
+    if which == 2 { erase(mut t, t.row, 0, t.cols) }
+}
+
+fn copy_row(mut t: Vt, from: int, to: int) {
+    let a = start(mut t, from)
+    let b = start(mut t, to)
+    for i in 0..t.cols { t.cells[b + i] = t.cells[a + i] }
+    wrap_mark(mut t, to, false)
+    t.dirty[to] = true
+}
+
+fn wipe(mut t: Vt, row: int) {
+    let s = start(mut t, row)
+    let c = blank(mut t)
+    for i in 0..t.cols { t.cells[s + i] = copy c }
+    wrap_mark(mut t, row, false)
+    t.dirty[row] = true
+}
+
+// The scroll region up by `n`, or down when it is negative.
+fn scroll_region(mut t: Vt, n: int) {
+    let a = t.first
+    let b = t.last
+    if n > 0 { scroll_up(mut t, a, b, n) } else { scroll_down(mut t, a, b, -n) }
+}
+
+// Rows `a` to `b`, both included, go up by `n`; blank ones follow.
+fn scroll_up(mut t: Vt, a: int, b: int, n: int) {
+    let k = if n > b - a + 1 then b - a + 1 else n
+    if a == 0 && b == t.rows - 1 {
+        t.top += k
+        if t.top >= t.rows { t.top -= t.rows }
+        for r in 0..t.rows { t.dirty[r] = true }
+    } else {
+        for r in a..b + 1 - k { copy_row(mut t, r + k, r) }
+    }
+    for r in b + 1 - k..b + 1 { wipe(mut t, r) }
+}
+
+// Rows `a` to `b`, both included, go down by `n`; blank ones come in above.
+fn scroll_down(mut t: Vt, a: int, b: int, n: int) {
+    let k = if n > b - a + 1 then b - a + 1 else n
+    var r = b
+    while r - k >= a {
+        copy_row(mut t, r - k, r)
+        r -= 1
+    }
+    for q in a..a + k { wipe(mut t, q) }
+}
+
+fn insert_lines(mut t: Vt, n: int) {
+    if t.row < t.first || t.row > t.last { return }
+    scroll_down(mut t, t.row, t.last, n)
+    go(mut t, t.row, 0)
+}
+
+fn delete_lines(mut t: Vt, n: int) {
+    if t.row < t.first || t.row > t.last { return }
+    scroll_up(mut t, t.row, t.last, n)
+    go(mut t, t.row, 0)
+}
+
+fn insert_cells(mut t: Vt, n: int) {
+    let k = if n > t.cols - t.col then t.cols - t.col else n
+    split(mut t, t.row, t.col, t.cols - k)
+    let s = start(mut t, t.row)
+    var i = t.cols - 1
+    while i - k >= t.col {
+        t.cells[s + i] = copy t.cells[s + i - k]
+        i -= 1
+    }
+    let c = blank(mut t)
+    for j in t.col..t.col + k { t.cells[s + j] = copy c }
+    t.waiting = false
+    t.dirty[t.row] = true
+}
+
+fn delete_cells(mut t: Vt, n: int) {
+    let k = if n > t.cols - t.col then t.cols - t.col else n
+    split(mut t, t.row, t.col, t.col + k)
+    let s = start(mut t, t.row)
+    for i in t.col..t.cols - k { t.cells[s + i] = t.cells[s + i + k] }
+    let c = blank(mut t)
+    for j in t.cols - k..t.cols { t.cells[s + j] = copy c }
+    t.waiting = false
+    t.dirty[t.row] = true
+}
+
+fn go(mut t: Vt, row: int, col: int) {
+    t.waiting = false
+    t.row = bounded(row, t.rows)
+    t.col = bounded(col, t.cols)
+}
+
+fn bounded(v: int, n: int) -> int {
+    if v < 0 then 0 else if v >= n then n - 1 else v
+}
+
+// To an absolute place; with origin mode, counted from the region and kept in it.
+fn place_cursor(mut t: Vt, row: int, col: int) {
+    if t.origin {
+        let r = t.first + row
+        go(mut t, if r > t.last then t.last else r, col)
+    } else {
+        go(mut t, row, col)
+    }
+}
+
+// Up or down, stopping at the region's edge unless it starts beyond it.
+fn move_rows(mut t: Vt, n: int) {
+    var r = t.row + n
+    if n < 0 && t.row >= t.first && r < t.first { r = t.first }
+    if n > 0 && t.row <= t.last && r > t.last { r = t.last }
+    go(mut t, r, t.col)
+}
+
+fn down_or_scroll(mut t: Vt) {
+    t.waiting = false
+    if t.row == t.last {
+        scroll_region(mut t, 1)
+    } else if t.row < t.rows - 1 {
+        t.row += 1
+    }
+}
+
+fn up_or_scroll(mut t: Vt) {
+    t.waiting = false
+    if t.row == t.first {
+        scroll_region(mut t, -1)
+    } else if t.row > 0 {
+        t.row -= 1
+    }
+}
+
+fn set_region(mut t: Vt, first: int, last: int) {
+    let b = if last >= t.rows then t.rows - 1 else last
+    if first >= b { return }
+    t.first = first
+    t.last = b
+    place_cursor(mut t, 0, 0)
+}
+
+fn tab(mut t: Vt, n: int) {
+    if t.waiting { return }
+    for i in 0..n {
+        if t.col >= t.cols - 1 { return }
+        t.col += 1
+        while t.col < t.cols - 1 && !t.tabs[t.col] { t.col += 1 }
+    }
+}
+
+fn tab_back(mut t: Vt, n: int) {
+    t.waiting = false
+    for i in 0..n {
+        if t.col == 0 { return }
+        t.col -= 1
+        while t.col > 0 && !t.tabs[t.col] { t.col -= 1 }
+    }
+}
+
+fn clear_tabs(mut t: Vt, which: int) {
+    if which == 0 { t.tabs[t.col] = false }
+    if which == 3 { for i in 0..t.cols { t.tabs[i] = false } }
+}
+
+fn test_pattern(mut t: Vt) {
+    t.first = 0
+    t.last = t.rows - 1
+    go(mut t, 0, 0)
+    for r in 0..t.rows {
+        let s = start(mut t, r)
+        for i in 0..t.cols { t.cells[s + i] = Cell { text: WIDTH_AT + 69, ink: 0 } }
+        wrap_mark(mut t, r, false)
+        t.dirty[r] = true
+    }
+}
