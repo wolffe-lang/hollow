@@ -7,7 +7,9 @@ name = "window.first.picture"
 steps = '''
 wait windows 1
 wait app hollow
-wait size 640 384
+wait title hollow
+# The size this server gives a first window.
+wait size 849 529
 '''
 
 [[row]]
@@ -26,7 +28,9 @@ name = "window.size.is.told"
 run = ["-e", "/bin/sh", "-c", "printf '\\033]2;%s\\007' \"$(stty size)\"; read x"]
 steps = '''
 wait windows 1
-wait title 24 80
+wait size 849 529
+# 849 / 8 and 529 / 16, and no other size before it.
+wait title 33 106
 '''
 
 [[row]]

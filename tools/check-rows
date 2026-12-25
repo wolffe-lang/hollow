@@ -240,8 +240,9 @@ def window(server, quiet, failures):
     named = []
 
     def place():
-        # The server refuses a directory that is a link or that others may write to.
-        at = Path(tempfile.mkdtemp(prefix="hollow-")).resolve()
+        # The server refuses a directory that is a link or that others may write to, and the path of a pool in it
+        # may have 108 bytes, which a Mac's own temporary directory comes too near.
+        at = Path(tempfile.mkdtemp(prefix="hollow-", dir="/tmp")).resolve()
         (at / "home").mkdir()
         (at / "server").mkdir(mode=0o700)
         return at
@@ -280,7 +281,25 @@ def window(server, quiet, failures):
     code, out, err = alone(env={"HORIZON_SOCKET": "/nowhere/display-1"})
     say("window.no.server", code == 1 and err.startswith("hollow: ") and err.count("\n") == 1, f"{code} {out} {err}")
 
-    # The server is killed under a running program, and memory is read while pictures are drawn without end.
+    # Memory is read while pictures are drawn without end; the last step is only passed if they still are.
+    at = place()
+    script = "echo $PPID > ../outside; while :; do echo a line of text that scrolls; done"
+    (at / "steps").write_text("wait windows 1\npause 9000\nwait picture\nclose\nwait exit 0\n")
+    host = subprocess.Popen([str(server), "--scenario", str(at / "steps"), str(at / "server"), "--", str(program), "-e",
+                             "/bin/sh", "-c", script], cwd=at / "home", env=variables(at), stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, text=True)
+    until((at / "outside").exists)
+    time.sleep(2)
+    outside = int((at / "outside").read_text()) if (at / "outside").exists() else 0
+    early = resident(outside) if outside else 0
+    time.sleep(6)
+    late = resident(outside) if outside else 0
+    said, _ = host.communicate(timeout=30)
+    say("window.memory.stays", host.returncode == 0 and 0 < late < early + 1024,
+        f"{early} KiB, 6 s later {late} KiB; exit {host.returncode} {said}")
+    shutil.rmtree(at, ignore_errors=True)
+
+    # The server is killed under a running program.
     at = place()
     host = subprocess.Popen([str(server), str(at / "server")], env=variables(at), stdout=subprocess.DEVNULL,
                             stderr=subprocess.DEVNULL)
@@ -291,11 +310,7 @@ def window(server, quiet, failures):
                              env={**variables(at), "HORIZON_SOCKET": str(socket)})
     try:
         until((at / "inside").exists)
-        time.sleep(2)
-        early = resident(guest.pid)
-        time.sleep(6)
-        late = resident(guest.pid)
-        say("window.memory.stays", 0 < late < early + 1024, f"{early} KiB, 6 s later {late} KiB")
+        time.sleep(1)
         host.kill()
         host.wait()
         _, err = guest.communicate(timeout=5)
