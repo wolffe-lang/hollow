@@ -4,6 +4,7 @@
 use std.fs
 use std.os.users
 use std.process
+use std.signal
 use std.term
 
 /// A running program and hollow's end of its terminal.
@@ -60,7 +61,58 @@ pub fn start(
     cell_wide: int,
     cell_high: int,
 ) -> Child ! {not_found, denied, io} {
-    io
+    let pty = term.open_pty() else |_| { return io }
+    let name = term.pty_name(pty.master) else |_| { return io }
+    let size = term.Size { rows: rows, columns: cols }
+    term.set_size(pty.master, size, cols * cell_wide, rows * cell_high) else |_| { return io }
+    // The child says here why it could not become the program; nothing when it did.
+    var why = process.pipe() else |_| { return io }
+    let f = process.fork() else |_| { return io }
+    if process.is_child(f) {
+        become(name, argv, env, mut why.write)
+        process.exit(127)
+    }
+    fs.close(take why.write) else |_| {}
+    fs.close(take pty.slave) else |_| {}
+    let said = fs.read(mut why.read, 64) else ""
+    fs.close(take why.read) else |_| {}
+    var master = pty.master
+    if said != "" {
+        fs.close(take master) else |_| {}
+        var gone = f.child
+        let _status = process.wait_status(take gone) else 0
+        if said == "not_found" { return not_found }
+        if said == "denied" { return denied }
+        return io
+    }
+    fs.set_nonblock(mut master, true) else |_| { return io }
+    Child { master: master, program: f.child }
+}
+
+// In the forked child: take the terminal, put the signals back, and exec.
+fn become(name: str, argv: List[str], env: List[str], mut why: fs.File) {
+    process.lead_session() else |_| {
+        fs.write(mut why, "io") else |_| {}
+        return
+    }
+    let tty = term.open_controlling(name) else |_| {
+        fs.write(mut why, "io") else |_| {}
+        return
+    }
+    // Every signal a program can listen for.
+    signal.reset(1048575) else |_| {}
+    var c = process.from_argv(argv)
+    process.set_stdin(mut c, tty)
+    process.set_stdout(mut c, tty)
+    process.set_stderr(mut c, tty)
+    process.exec(c, env) else |e| {
+        let row = match e {
+            not_found => "not_found",
+            denied => "denied",
+            _ => "io",
+        }
+        fs.write(mut why, row) else |_| {}
+    }
 }
 
 /// Tell the program its new size.
