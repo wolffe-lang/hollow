@@ -84,9 +84,8 @@ wait exit 0
 
 [[row]]
 name = "window.keys.with.ctrl"
+run = ["-e", "/bin/sh", "-c", "trap 'printf \"\\033]2;interrupted\\007\"' INT; printf '\\033]2;set\\007'; while :; do sleep 0.05; done"]
 steps = '''
-wait windows 1
-type trap 'printf "\\033]2;interrupted\\007"' INT; printf '\\033]2;set\\007'\n
 wait title set
 key ctrl+c
 wait title interrupted
@@ -151,8 +150,11 @@ wait picture
 
 [[row]]
 name = "window.focus.is.told"
-run = ["-e", "/bin/sh", "-c", "stty raw -echo; printf '\\033[?1004h\\033]2;ready\\007'; k=$(dd bs=1 count=6 2>/dev/null | od -An -tx1 | tr -d ' \\n'); printf '\\033]2;%s\\007' $k; sleep 9"]
+run = ["-e", "/bin/sh", "-c", "read x; stty raw -echo; printf '\\033[?1004h\\033]2;ready\\007'; k=$(dd bs=1 count=6 2>/dev/null | od -An -tx1 | tr -d ' \\n'); printf '\\033]2;%s\\007' $k; sleep 9"]
 steps = '''
+wait windows 1
+# The key can only come once the window has the keyboard, so that is not told.
+type \n
 wait title ready
 hide 1
 wait windows 0
