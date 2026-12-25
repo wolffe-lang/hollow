@@ -128,8 +128,8 @@ a0 - kpleft \eOD
 0 - kpdelete \e[3~
 0 - kpbegin (none)
 
-# Flag 1: told apart. The keypad's Enter stays Enter until every key is asked for: programs that ask for less seldom know
-# its own code, and would lose the key.
+# Flag 1: told apart. The keypad's Enter and arrows stay the ordinary keys until every key is asked for: programs that ask for
+# less seldom know their own codes, and would lose the keys.
 1 c c \e[99;5u
 1 cs c \e[99;6u
 1 c i \e[105;5u
@@ -160,7 +160,10 @@ a1 - up \e[A
 1 s kpenter \e[13;2u
 1 c kpenter \e[13;5u
 5 - kpenter \r
-1 - kpup \e[57419u
+1 - kpup \e[A
+a1 - kpleft \e[D
+5 s kpleft \e[1;2D
+1 - kpdelete \e[3~
 1 - kpbegin \e[57427u
 1 - kp5 (text)
 1 - shift (none)
@@ -202,6 +205,8 @@ a1 - up \e[A
 8 - kp5 \e[57404u
 8 - kp/ \e[57410u
 8 - kpenter \e[57414u
+8 - kpup \e[57419u
+8 - kpdelete \e[57426u
 8 s shift \e[57441;2u
 8 l capslock \e[57358;65u
 8 - up \e[A
