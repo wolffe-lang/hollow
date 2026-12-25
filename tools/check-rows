@@ -24,6 +24,7 @@ same, and the states and the saved file go to that directory, for a person to lo
 """
 import argparse
 import collections
+import hashlib
 import json
 import os
 import re
@@ -80,8 +81,9 @@ def build(home):
         raise SystemExit(f"FAIL {home.name}: it does not build")
 
 
-def observe(engine, home, args):
-    """(what it printed, how it ended)"""
+def observe(engine, home, args, native=""):
+    """(what it printed, how it ended). The checked machine's record holds the first 4,096 bytes and a digest of all
+    of it; when it holds less than all, the digest must be that of the native output, given as `native`."""
     if engine == "checked":
         words = ["--argv-hex=" + a.encode().hex() for a in ["main", *args]]
         got = run([tool("wolf"), "conform-run", "main.lu", "--json", "--checked", *words], home)
@@ -89,7 +91,13 @@ def observe(engine, home, args):
         if not lines:
             return "", "no record: " + got.stderr[-600:]
         record = json.loads(lines[-1])
-        return record.get("stdout_inline") or "", re.sub(r"(\w+)\((.*)\)", r"\1 \2", record["verdict"])
+        out = record.get("stdout_inline") or ""
+        if hashlib.sha256(out.encode()).hexdigest() != record["stdout_sha256"]:
+            if hashlib.sha256(native.encode()).hexdigest() == record["stdout_sha256"]:
+                out = native
+            else:
+                out += "\nFAIL the record is cut, and the whole output is not the native one (cut )\n"
+        return out, re.sub(r"(\w+)\((.*)\)", r"\1 \2", record["verdict"])
     if engine == "lupin":
         got = run([tool("lupin"), "run", "main.lu", *args], home)
         return got.stdout, f"exit {got.returncode}" + (" " + got.stderr[-600:] if got.returncode else "")
@@ -123,7 +131,7 @@ def whole(family, engines, wanted, quiet, failures, full=False):
         build(home)
     outs = {}
     for engine in engines:
-        outs[engine], end = observe(engine, home, [])
+        outs[engine], end = observe(engine, home, [], outs.get("native", ""))
         judge(f"{engine} {family}", outs[engine], end, wanted, quiet, failures)
     if len(set(outs.values())) > 1:
         failures.append(f"{family}: the engines printed different things")
@@ -276,7 +284,8 @@ def main():
                 continue
             outs = {}
             for engine in engines:
-                outs[engine], end = observe(engine, home, [name] + (["all"] if engine == "native" else []))
+                outs[engine], end = observe(engine, home, [name] + (["all"] if engine == "native" else []),
+                                            outs.get("native", ""))
                 judge(f"{engine} {name}", outs[engine], end, wanted, a.quiet, failures)
             if len(set(outs.values())) > 1:
                 failures.append(f"{name}: the engines printed different things")
