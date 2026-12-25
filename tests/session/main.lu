@@ -1,0 +1,197 @@
+//! Plays a script against a real program on a real terminal, and prints the state
+//! of the grid at each point the script names: `main SCRIPT RECORD VARS... -- PROGRAM ARGS...`.
+//! Everything the program wrote goes to the file RECORD.
+//!
+//! The script, a line at a time: `size ROWS COLS`, `key MODIFIERS KEY`, `type TEXT`,
+//! `see TEXT` (wait until the screen shows it), `quiet` (wait until the program has
+//! written nothing for a while), `state NAME`, `ended`.
+
+use child
+use keys
+use state
+use std.fs
+use std.time
+use typed
+use vt
+
+// How long nothing must come for the program to count as quiet, and the most any
+// wait may take, both in milliseconds.
+const QUIET: int = 400
+
+const MOST: int = 15000
+
+struct Player {
+    c: child.Child,
+    t: vt.Vt,
+    y: keys.Typist,
+    serial: int,
+    record: List[byte],
+    over: bool,
+}
+
+fn now() -> int {
+    time.monotonic_ns() / 1000000
+}
+
+fn send(mut p: Player, b: List[byte]) {
+    var at = 0
+    let start = now()
+    while at < b.len && now() - start < MOST {
+        at += fs.write_some(mut p.c.master, b[at..]) else |_| 0
+        if at < b.len { time.sleep(time.millis(1)) }
+    }
+}
+
+// Take what the program has written; answers whether there was anything.
+fn take_in(mut p: Player) -> bool {
+    var any = false
+    var buf = List[byte]()
+    loop {
+        let n = fs.read_into(mut p.c.master, mut buf, 65536) else |_| 0
+        if n == 0 { break }
+        any = true
+        for x in buf { (mut p.record).push(x) }
+        vt.feed(mut p.t, buf, n)
+        let replies = vt.take_replies(mut p.t)
+        if replies.len != 0 { send(mut p, replies) }
+    }
+    if !any && !p.over { p.over = child.ended(mut p.c) }
+    any
+}
+
+fn screen(mut p: Player) -> str {
+    state.lines(mut p.t, List[byte]())
+}
+
+fn wait_quiet(mut p: Player) -> bool {
+    let start = now()
+    var last = start
+    while now() - start < MOST {
+        if take_in(mut p) { last = now() } else { time.sleep(time.millis(2)) }
+        if now() - last >= QUIET || p.over { return true }
+    }
+    false
+}
+
+fn wait_for(mut p: Player, what: str) -> bool {
+    let start = now()
+    while now() - start < MOST {
+        if screen(mut p).contains(what) { return true }
+        if !take_in(mut p) { time.sleep(time.millis(2)) }
+    }
+    false
+}
+
+fn wait_end(mut p: Player) -> bool {
+    let start = now()
+    while !p.over && now() - start < MOST {
+        if !take_in(mut p) { time.sleep(time.millis(2)) }
+    }
+    let _rest = take_in(mut p)
+    p.over
+}
+
+fn press(mut p: Player, modifiers: str, name: str) {
+    let s = typed.shape(name)
+    let m = vt.modes(mut p.t)
+    let asked = keys.Asked { cursor_keys: m.cursor_keys, flags: m.keys }
+    let held = typed.modifiers(modifiers)
+    for press in [keys.PRESSED, keys.RELEASED] {
+        p.serial += 1
+        let k = keys.Key {
+            number: s.number,
+            symbol: s.symbol,
+            shifted: s.shifted,
+            press: press,
+            modifiers: held,
+        }
+        let b = keys.key(mut p.y, p.serial, k, asked)
+        if b.len != 0 { send(mut p, b) }
+        // The desktop sends a key's text after the key.
+        if press == keys.PRESSED && s.symbol < keys.NAMED && held & keys.CTRL + keys.ALT == 0 {
+            let c = if held & keys.SHIFT != 0 then s.shifted else s.symbol
+            let one: List[byte] = [c as byte]
+            let b = keys.text(mut p.y, p.serial, str_from_utf8(one) else "")
+            if b.len != 0 { send(mut p, b) }
+        }
+    }
+}
+
+fn number(s: str) -> int {
+    var v = 0
+    for x in s.bytes() { v = v * 10 + x as int - 48 }
+    v
+}
+
+fn main() -> !int {
+    let args = env_args()
+    let lines = typed.fields(fs.read_text(args[0])?, 10)
+    var vars = List[str]()
+    var argv = List[str]()
+    var program = false
+    for i in 2..args.len {
+        if program {
+            (mut argv).push(copy args[i])
+        } else if args[i] == "--" {
+            program = true
+        } else {
+            (mut vars).push(copy args[i])
+        }
+    }
+    let size = typed.fields(lines[0], 32)
+    let rows = number(size[1])
+    let cols = number(size[2])
+    let c = child.start(
+        argv,
+        child.environment(vars, vt.VERSION),
+        rows,
+        cols,
+        vt.CELL_WIDE,
+        vt.CELL_HIGH,
+    )?
+    var p = Player {
+        c: c,
+        t: vt.new(rows, cols, state.theme()),
+        y: keys.typist(),
+        serial: 0,
+        record: List[byte](),
+        over: false,
+    }
+    for i in 1..lines.len {
+        let line = lines[i]
+        if line == "" || line.starts_with("#") { continue }
+        let f = typed.fields(line, 32)
+        var ok = true
+        if f[0] == "size" {
+            let r = number(f[1])
+            let k = number(f[2])
+            vt.resize(mut p.t, r, k)
+            child.resize(mut p.c, r, k, vt.CELL_WIDE, vt.CELL_HIGH)
+        } else if f[0] == "key" {
+            press(mut p, f[1], f[2])
+        } else if f[0] == "type" {
+            let b = keys.text(mut p.y, 0, line[5..])
+            send(mut p, b)
+        } else if f[0] == "see" {
+            ok = wait_for(mut p, line[4..])
+        } else if f[0] == "quiet" {
+            ok = wait_quiet(mut p)
+        } else if f[0] == "state" {
+            print("STATE {f[1]}")
+            print(screen(mut p))
+        } else if f[0] == "ended" {
+            ok = wait_end(mut p)
+        } else {
+            ok = false
+        }
+        if !ok {
+            print("STUCK at: {line}")
+            print(screen(mut p))
+            break
+        }
+    }
+    fs.write_bytes(args[1], p.record)?
+    child.end(take p.c)
+    print("DONE session")
+    0
+}

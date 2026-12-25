@@ -1,0 +1,42 @@
+size 24 80
+# The editor on its alternate screen, with the kitty protocol's flags.
+see alpha
+quiet
+state opened
+key s g
+key - o
+type new line
+key - escape
+quiet
+state inserted
+key s left
+key s left
+quiet
+state selected
+key - escape
+key - i
+key c z
+quiet
+state undone
+key cs z
+quiet
+state redone
+key - escape
+type :
+quiet
+state command
+key - escape
+size 12 50
+quiet
+state smaller
+size 30 100
+quiet
+state larger
+type :w
+key - enter
+quiet
+state saved
+type :q
+key - enter
+ended
+state after
