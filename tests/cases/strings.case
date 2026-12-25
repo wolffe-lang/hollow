@@ -141,3 +141,14 @@ want
 |          |
 cursor 1 3
 end
+
+case strings.title.not.told
+in \e]2;secret\a\e[21t\e[20t
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+title secret
+end

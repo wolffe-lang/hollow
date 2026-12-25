@@ -110,8 +110,8 @@ def judge(label, out, end, wanted, quiet, failures):
         print(out)
 
 
-def whole(family, engines, wanted, quiet, failures):
-    """A family that is one run, and must print each of `wanted` once."""
+def whole(family, engines, wanted, quiet, failures, full=False):
+    """A family that is one run, and must print each of `wanted` once. With `full`, a longer native run follows."""
     home = stage(family)
     if "native" in engines:
         build(home)
@@ -121,6 +121,9 @@ def whole(family, engines, wanted, quiet, failures):
         judge(f"{engine} {family}", outs[engine], end, wanted, quiet, failures)
     if len(set(outs.values())) > 1:
         failures.append(f"{family}: the engines printed different things")
+    if full and "native" in engines:
+        out, end = observe("native", home, ["full"])
+        judge(f"native {family}, full", out, end, wanted, quiet, failures)
     return len(wanted)
 
 
@@ -177,6 +180,8 @@ def main():
             checked += len(wanted)
     if a.family in (None, "keys"):
         checked += whole("keys", engines, keys(), a.quiet, failures)
+    if a.family in (None, "hostile"):
+        checked += whole("hostile", engines, printed("hostile"), a.quiet, failures, full=True)
     if a.family in (None, "child"):
         if "native" in engines:
             checked += whole("child", ["native"], printed("child"), a.quiet, failures)
