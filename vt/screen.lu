@@ -6,8 +6,17 @@ const BEHIND_AT: int = 67108864
 // A cell that has never been written: a space.
 const EMPTY: int = 4194336
 
-fn blank(mut t: Vt) -> Cell {
-    Cell { text: EMPTY, ink: t.pen_ink / BEHIND_AT * BEHIND_AT }
+// The background in force, as erased cells take it.
+fn back(mut t: Vt) -> int {
+    t.pen_ink / BEHIND_AT * BEHIND_AT
+}
+
+// Cells are stored field by field, here and wherever many are: storing a `copy` of
+// one costs several times as much.
+fn move_cell(mut t: Vt, from: int, to: int) {
+    let text = t.cells[from].text
+    let ink = t.cells[from].ink
+    t.cells[to] = Cell { text: text, ink: ink }
 }
 
 // Which row of the ring a row of the screen is.
@@ -45,8 +54,8 @@ fn erase(mut t: Vt, row: int, from: int, to: int) {
     if from >= b { return }
     split(mut t, row, from, b)
     let s = start(mut t, row)
-    let c = blank(mut t)
-    for i in from..b { t.cells[s + i] = copy c }
+    let behind = back(mut t)
+    for i in from..b { t.cells[s + i] = Cell { text: EMPTY, ink: behind } }
     if b == t.cols { wrap_mark(mut t, row, false) }
     t.waiting = false
     t.dirty[row] = true
@@ -78,8 +87,8 @@ fn copy_row(mut t: Vt, from: int, to: int) {
 
 fn wipe(mut t: Vt, row: int) {
     let s = start(mut t, row)
-    let c = blank(mut t)
-    for i in 0..t.cols { t.cells[s + i] = copy c }
+    let behind = back(mut t)
+    for i in 0..t.cols { t.cells[s + i] = Cell { text: EMPTY, ink: behind } }
     wrap_mark(mut t, row, false)
     t.dirty[row] = true
 }
@@ -133,11 +142,11 @@ fn insert_cells(mut t: Vt, n: int) {
     let s = start(mut t, t.row)
     var i = t.cols - 1
     while i - k >= t.col {
-        t.cells[s + i] = copy t.cells[s + i - k]
+        move_cell(mut t, s + i - k, s + i)
         i -= 1
     }
-    let c = blank(mut t)
-    for j in t.col..t.col + k { t.cells[s + j] = copy c }
+    let behind = back(mut t)
+    for j in t.col..t.col + k { t.cells[s + j] = Cell { text: EMPTY, ink: behind } }
     t.waiting = false
     t.dirty[t.row] = true
 }
@@ -147,8 +156,8 @@ fn delete_cells(mut t: Vt, n: int) {
     split(mut t, t.row, t.col, t.col + k)
     let s = start(mut t, t.row)
     for i in t.col..t.cols - k { t.cells[s + i] = t.cells[s + i + k] }
-    let c = blank(mut t)
-    for j in t.cols - k..t.cols { t.cells[s + j] = copy c }
+    let behind = back(mut t)
+    for j in t.cols - k..t.cols { t.cells[s + j] = Cell { text: EMPTY, ink: behind } }
     t.waiting = false
     t.dirty[t.row] = true
 }
