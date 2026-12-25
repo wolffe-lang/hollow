@@ -1,0 +1,181 @@
+//! A second opinion on the key table: the editor's own decoder reads back what
+//! hollow sends, and must name the same key with the same modifiers.
+
+use keys
+use term
+use typed
+
+struct Names {
+    names: List[str],
+    codes: List[int],
+}
+
+fn named() -> Names {
+    Names {
+        names: [
+            "enter",
+            "escape",
+            "backspace",
+            "tab",
+            "f1",
+            "f2",
+            "f3",
+            "f4",
+            "f5",
+            "f12",
+            "insert",
+            "home",
+            "pageup",
+            "delete",
+            "end",
+            "pagedown",
+            "right",
+            "left",
+            "down",
+            "up",
+            "menu",
+            "pause",
+            "kpenter",
+            "kpup",
+            "kpleft",
+            "kpdelete",
+            "shift",
+            "space",
+            "f6",
+            "f7",
+            "f8",
+            "f9",
+            "f10",
+            "f11",
+            "kpbegin",
+            "capslock",
+        ],
+        codes: [
+            term.KEY_ENTER,
+            term.KEY_ESCAPE,
+            term.KEY_BACKSPACE,
+            term.KEY_TAB,
+            term.KEY_F1,
+            term.KEY_F1 + 1,
+            term.KEY_F1 + 2,
+            term.KEY_F1 + 3,
+            term.KEY_F1 + 4,
+            term.KEY_F1 + 11,
+            term.KEY_INSERT,
+            term.KEY_HOME,
+            term.KEY_PAGE_UP,
+            term.KEY_DELETE,
+            term.KEY_END,
+            term.KEY_PAGE_DOWN,
+            term.KEY_RIGHT,
+            term.KEY_LEFT,
+            term.KEY_DOWN,
+            term.KEY_UP,
+            term.KEY_MENU,
+            term.KEY_PAUSE,
+            term.KEY_ENTER,
+            term.KEY_UP,
+            term.KEY_LEFT,
+            term.KEY_DELETE,
+            term.KEY_LEFT_SHIFT,
+            32,
+            term.KEY_F1 + 5,
+            term.KEY_F1 + 6,
+            term.KEY_F1 + 7,
+            term.KEY_F1 + 8,
+            term.KEY_F1 + 9,
+            term.KEY_F1 + 10,
+            term.KEY_KP_BEGIN,
+            term.KEY_CAPS_LOCK,
+        ],
+    }
+}
+
+// The code the decoder must give for a key; -1 when its name is not in the list.
+fn wanted(name: str, symbol: int, n: Names) -> int {
+    for i in 0..n.names.len { if n.names[i] == name { return n.codes[i] } }
+    if symbol < keys.NAMED then symbol else -1
+}
+
+fn main() -> !int {
+    let n = named()
+    var read = 0
+    for line in typed.fields(fs_read_text("table.txt")?, 10) {
+        if line == "" || line.starts_with("#") { continue }
+        let f = typed.fields(line, 32)
+        var flags = 0
+        for x in f[0].bytes() { if x as int != 97 { flags = flags * 10 + x as int - 48 } }
+        let last = f[2].bytes()[f[2].len - 1] as int
+        let mark = f[2].len > 1 && (last == 94 || last == 42)
+        let name = if mark {
+            f[2][0..f[2].len - 1]
+        } else if f[2] == "\\\\" {
+            "\\"
+        } else {
+            copy f[2]
+        }
+        // The old encoding cannot tell some keys apart; there only keys with a name are asked.
+        let s = typed.shape(name)
+        // The editor never asks for repeats and releases, and drops those that end in a letter or `~`.
+        if flags & 2 != 0 && mark && !f[3].ends_with("u") { continue }
+        // An escape before a whole sequence reads as the escape key, in any terminal.
+        if f[3].starts_with("\\e\\e[") { continue }
+        if flags == 0 && s.symbol < keys.NAMED || f[3] == "(text)" || f[3] == "(none)" { continue }
+        let held = typed.modifiers(f[1])
+        let k = keys.Key {
+            number: s.number,
+            symbol: s.symbol,
+            shifted: s.shifted,
+            press: if !mark {
+                keys.PRESSED
+            } else if last == 94 {
+                keys.RELEASED
+            } else {
+                keys.REPEATED
+            },
+            modifiers: held,
+        }
+        var y = keys.typist()
+        let sent = keys.key(mut y, 1, k, keys.
+            Asked { cursor_keys: typed.has(f[0], 97), flags: flags })
+        var caps = term.caps_new()
+        caps.kitty_kbd = flags != 0
+        var inp = term.input_new(caps)
+        term.input_feed(mut inp, sent, 0, sent.len)
+        var got = term.key_new()
+        // Long after the last byte, so that a lone escape is an escape.
+        if !term.input_next(mut inp, 0, mut got) {
+            let _late = term.input_next(mut inp, 100000, mut got)
+        }
+        // With the other meanings asked for, the editor goes by the usual keyboard's.
+        var code = wanted(name, s.symbol, n)
+        if name == "cyr" && flags & 4 != 0 { code = 99 }
+        // The old code of Menu is F16's.
+        if name == "menu" && flags == 0 { code = term.KEY_F1 + 15 }
+        if flags & 8 != 0 {
+            // The keypad has codes of its own.
+            code = match name {
+                "kp5" => term.KEY_KP_0 + 5,
+                "kp/" => term.KEY_KP_DIVIDE,
+                "kpenter" => term.KEY_KP_ENTER,
+                "kpup" => term.KEY_KP_LEFT + 2,
+                "kpdelete" => term.KEY_KP_LEFT + 9,
+                _ => code,
+            }
+        }
+        var mods = 0
+        if held & keys.SHIFT != 0 { mods += term.MOD_SHIFT }
+        if held & keys.ALT != 0 { mods += term.MOD_ALT }
+        if held & keys.CTRL != 0 { mods += term.MOD_CTRL }
+        read += 1
+        let same_mods = got.mods & term.MOD_SHIFT + term.MOD_ALT + term.MOD_CTRL == mods
+        if code == got.code && (same_mods || flags == 0) {
+            print("PASS {line}")
+        } else {
+            print("FAIL {line} (got key {got.code} with {got.mods}, not {code} with {mods})")
+        }
+    }
+    print((if read > 100 then "PASS " else "FAIL ") + "enough keys were read back")
+    print("DONE decoder")
+    0
+}

@@ -1,6 +1,7 @@
 //! Plays a script against a real program on a real terminal, and prints the state
 //! of the grid at each point the script names: `main SCRIPT RECORD VARS... -- PROGRAM ARGS...`.
-//! Everything the program wrote goes to the file RECORD.
+//! Everything the program wrote goes to the file RECORD, and to RECORD.marks how much of it
+//! had come at each change of size and each state.
 //!
 //! The script, a line at a time: `size ROWS COLS`, `key MODIFIERS KEY`, `type TEXT`,
 //! `see TEXT` (wait until the screen shows it), `quiet` (wait until the program has
@@ -26,6 +27,7 @@ struct Player {
     y: keys.Typist,
     serial: int,
     record: List[byte],
+    marks: str,
     over: bool,
 }
 
@@ -155,6 +157,7 @@ fn main() -> !int {
         y: keys.typist(),
         serial: 0,
         record: List[byte](),
+        marks: "start {rows} {cols}\n",
         over: false,
     }
     for i in 1..lines.len {
@@ -165,6 +168,7 @@ fn main() -> !int {
         if f[0] == "size" {
             let r = number(f[1])
             let k = number(f[2])
+            p.marks = p.marks + "size {p.record.len} {r} {k}\n"
             vt.resize(mut p.t, r, k)
             child.resize(mut p.c, r, k, vt.CELL_WIDE, vt.CELL_HIGH)
         } else if f[0] == "key" {
@@ -177,6 +181,7 @@ fn main() -> !int {
         } else if f[0] == "quiet" {
             ok = wait_quiet(mut p)
         } else if f[0] == "state" {
+            p.marks = p.marks + "state {p.record.len} {f[1]}\n"
             print("STATE {f[1]}")
             print(screen(mut p))
         } else if f[0] == "ended" {
@@ -191,6 +196,7 @@ fn main() -> !int {
         }
     }
     fs.write_bytes(args[1], p.record)?
+    fs.write_text(args[1] + ".marks", p.marks)?
     child.end(take p.c)
     print("DONE session")
     0

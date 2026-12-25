@@ -1,0 +1,57 @@
+//! A second opinion on a session: the bytes a program wrote, given to the terminal
+//! model that the organization's games use, which was written apart from hollow's.
+//! `main RECORD`. It knows less: one column a character, and few sequences. So only
+//! rows without wide characters can be compared, and only text and the cursor.
+
+use lair
+use typed
+
+fn number(s: str) -> int {
+    var v = 0
+    for x in s.bytes() { v = v * 10 + x as int - 48 }
+    v
+}
+
+fn main() -> !int {
+    let name = env_args()[0]
+    let b = fs_read_bytes(name)?
+    let marks = typed.fields(fs_read_text(name + ".marks")?, 10)
+    let first = typed.fields(marks[0], 32)
+    var m = lair.model_new(number(first[1]), number(first[2]))
+    var at = 0
+    for i in 1..marks.len {
+        if marks[i] == "" { continue }
+        let f = typed.fields(marks[i], 32)
+        let to = number(f[1])
+        lair.model_feed(mut m, b[at..to])
+        at = to
+        if f[0] == "size" {
+            lair.model_resize(mut m, number(f[2]), number(f[3]))
+            continue
+        }
+        print("STATE {f[2]}")
+        for r in 0..m.grid.rows {
+            var line = List[byte]()
+            for c in 0..m.grid.cols {
+                let cp = m.grid.cells[r * m.grid.cols + c].cp
+                if cp < 128 {
+                    (mut line).push(cp as byte)
+                } else if cp < 2048 {
+                    (mut line).push((192 + cp / 64) as byte)
+                    (mut line).push((128 + cp % 64) as byte)
+                } else if cp < 65536 {
+                    (mut line).push((224 + cp / 4096) as byte)
+                    (mut line).push((128 + cp / 64 % 64) as byte)
+                    (mut line).push((128 + cp % 64) as byte)
+                } else {
+                    (mut line).push(63 as byte)
+                }
+            }
+            let text = str_from_utf8(line) else ""
+            print("|{text}|")
+        }
+        print("cursor {m.row + 1} {m.col + 1}")
+    }
+    print("DONE second")
+    0
+}

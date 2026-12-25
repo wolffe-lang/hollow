@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run the rows and compare the engines.
 
-    python3 -I tools/check-rows [--engine native|checked|lupin] [--family NAME] [--file NAME] [--editor PATH] [--quiet]
+    python3 -I tools/check-rows [--engine native|checked|lupin] [--family NAME] [--file NAME] [--editor PATH] [--editor-source DIR] [--quiet]
 
 Every family under tests/ is one program. It is built in a staging directory that holds it and links to the
 modules it uses, which is the form all three engines accept.
@@ -16,7 +16,10 @@ must be named by a case.
 The family `keys` prints one line for every line of tests/keys/table.txt, and five of its own.
 The family `child` forks, so it runs natively only. The family `session` plays tests/session/editor.txt against
 the editor given with --editor, in a scratch home, and compares every state with tests/session/editor.golden and
-the saved file with tests/session/saved; without --editor it says that it was not run. Any difference between what two engines print is a failure.
+the saved file with tests/session/saved. The bytes the editor wrote then go through the games' terminal model,
+which must agree on every row without wide characters and on the cursor. The family `decoder` reads the key table
+back with the editor's own decoder, from its source tree given with --editor-source. Without its option, each of
+the two says that it was not run. Any difference between what two engines print is a failure.
 """
 import argparse
 import collections
@@ -32,7 +35,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / ".wolf-bin" / "bin"
 WORK = ROOT / ".work" / "rows"
 MODULES = ("vt", "unicode", "keys", "child")
-SHARED = ("state", "typed")
+SHARED = ("state", "typed", "lair")
 ENGINES = ("native", "checked", "lupin")
 SECONDS = 300
 
@@ -135,6 +138,36 @@ def printed(family):
     return re.findall(r'^ *(?:check|run)\(\s*"([^"]+)"', text, re.M)
 
 
+def second(home, states, failures):
+    """The games' terminal model on the same bytes: the same text and cursor wherever it can tell."""
+    other = stage("second")
+    build(other)
+    got = run([other / "main.bin", home / "record"], other)
+    (home / "second").write_text(got.stdout)
+    compared = 0
+    theirs = dict(x.split("\n", 1) for x in got.stdout.split("STATE ")[1:])
+    for name, ours in (x.split("\n", 1) for x in states.split("STATE ")[1:]):
+        # It keeps one screen, so the state after the editor has left is not comparable.
+        if "modes alt" not in ours:
+            continue
+        a = [x for x in ours.split("\n") if x.startswith("|")]
+        b = [x for x in theirs.get(name, "").split("\n") if x.startswith("|")]
+        if len(a) != len(b):
+            failures.append(f"second: {name} has {len(b)} rows, not {len(a)}")
+            continue
+        for n, (x, y) in enumerate(zip(a, b), 1):
+            if all(ord(c) < 0x1100 or 0x2000 <= ord(c) < 0x2600 for c in x):
+                compared += 1
+                if x != y:
+                    failures.append(f"second: {name}, row {n}: hollow {x!r}, the model {y!r}")
+        where = lambda text: next(x for x in text.split("\n") if x.startswith("cursor ")).split()[1:3]
+        if where(ours) != where(theirs[name]):
+            failures.append(f"second: {name}: the cursor is at {where(ours)}, the model says {where(theirs[name])}")
+    print(f"second opinion: {compared} rows compared")
+    if compared < 50:
+        failures.append(f"second: only {compared} rows could be compared")
+
+
 def session(editor, failures):
     """Plays the editor's script; returns how many states were compared."""
     home = stage("session")
@@ -150,6 +183,7 @@ def session(editor, failures):
     (home / "states").write_text(got.stdout)
     if got.returncode != 0 or "STUCK" in got.stdout or "FAIL" in got.stdout or "DONE session" not in got.stdout:
         failures.append(f"session: did not finish, exit {got.returncode} {got.stderr[-600:]}; see {home}/states")
+    second(home, got.stdout, failures)
     parts = lambda text: dict(x.split("\n", 1) for x in text.replace("DONE session\n", "").split("STATE ")[1:])
     if not (here / "editor.golden").exists():
         failures.append(f"session: there is no tests/session/editor.golden to compare {home}/states with")
@@ -161,6 +195,22 @@ def session(editor, failures):
     if (home / "work" / "notes.txt").read_bytes() != (here / "saved").read_bytes():
         failures.append("session: the saved file is not tests/session/saved")
     return len(want)
+
+
+def decoder(source, quiet, failures):
+    """The editor's decoder on the key table; answers how many keys it read."""
+    home = stage("decoder")
+    shutil.copy(ROOT / "tests/keys/table.txt", home / "table.txt")
+    (home / "unicode").unlink()
+    for name in ("term", "util", "unicode"):
+        (home / name).symlink_to(source / "src" / name)
+    build(home)
+    out, end = observe("native", home, [])
+    read = [x[5:] for x in out.splitlines() if x.startswith("PASS ")]
+    judge("native decoder", out, end, read, quiet, failures)
+    if "enough keys were read back" not in read:
+        failures.append("decoder: too few keys were read back")
+    return len(read)
 
 
 def keys():
@@ -190,6 +240,7 @@ def main():
     p.add_argument("--family")
     p.add_argument("--file")
     p.add_argument("--editor", type=Path)
+    p.add_argument("--editor-source", type=Path)
     p.add_argument("--quiet", action="store_true")
     a = p.parse_args()
     engines = a.engine or ENGINES
@@ -223,6 +274,11 @@ def main():
             checked += session(a.editor, failures)
         else:
             print("NOTE session was not run: it needs the native engine and --editor PATH")
+    if a.family in (None, "decoder"):
+        if a.editor_source and "native" in engines:
+            checked += decoder(a.editor_source.resolve(), a.quiet, failures)
+        else:
+            print("NOTE decoder was not run: it needs the native engine and --editor-source DIR")
     if checked == 0:
         failures.append("nothing was checked")
     for line in failures:
