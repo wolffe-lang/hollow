@@ -1,4 +1,5 @@
-# Copied unchanged from github.com/wolffe-lang/horizon, client/conn.lu and gen/client/app.lu, at the commit on the next line.
-commit f530d7a17f2ad5582cbce5d58a362bf0f50fc2f1
+# Copied unchanged from github.com/wolffe-lang/horizon, client/ and gen/client/app.lu, at the commit on the next line.
+commit 5f7740bd18a1ffed175307d7c9baa755363feb1f
 c4649e8a1ea0efb92a0bdc99f04d49d8190da09b516216c233784ff2e71c6c14  app.lu
 295bc81a8381f77ed7a393bb75e46eac81f980a1f8310bc555ea1625f69d8230  conn.lu
+fdae22461c5bedc31f6926495b491ff76bda0aa4c6083029143e41a88ad43f86  memory.lu
