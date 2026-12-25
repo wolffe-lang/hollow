@@ -105,3 +105,75 @@ within = "pub fn start("
 edits = [["term.set_size(pty.master, size, cols * cell_wide, rows * cell_high)", "term.set_size(pty.master, term.Size { rows: 0, columns: 0 }, 0, 0)"]]
 family = "child"
 red = ["child.size"]
+
+[[plant]]
+name = "draw before the server asks"
+file = "pace/pace.lu"
+within = "pub fn due("
+edits = [["!p.owed && free", "free"]]
+family = "pace"
+red = ["pace.waits.for.the.frame", "pace.a.new.size.waits.too"]
+
+[[plant]]
+name = "hold an update for ever"
+file = "pace/pace.lu"
+within = "fn held("
+edits = [["now - p.since >= LONGEST", "false"]]
+family = "pace"
+red = ["pace.after.the.deadline", "pace.deadline.only.once"]
+
+[[plant]]
+name = "put cells under the round corners"
+file = "pace/pace.lu"
+within = "fn margin("
+edits = [["(75 * radius + 255) / 256", "0"]]
+family = "pace"
+red = ["fit.under.a.title.bar", "fit.large.corners", "fit.least"]
+
+[[plant]]
+name = "read on after an update"
+file = "vt/parse.lu"
+within = "pub fn feed_update("
+edits = [["if t.closed {", "if false {"]]
+family = "pace"
+red = ["read.stops.after.an.update", "read.stops.between.updates"]
+
+[[plant]]
+name = "start the program before its size is known"
+file = "hollow.lu"
+within = "fn configured("
+edits = [["        settle(mut h)\n", ""]]
+family = "window"
+red = ["window.size.is.told"]
+
+[[plant]]
+name = "keep a new size from the program"
+file = "hollow.lu"
+within = "fn settle("
+edits = [["if h.started {", "if false {"]]
+family = "window"
+red = ["window.resize"]
+
+[[plant]]
+name = "sleep through the deadline"
+file = "hollow.lu"
+within = "fn rest("
+edits = [["pace.wait(mut h.p, time.monotonic_ns())", "-1"]]
+family = "window"
+red = ["window.forgotten.update.appears"]
+
+[[plant]]
+name = "wait for everything the program left behind"
+file = "hollow.lu"
+within = "fn rest("
+edits = [["{ h.ended = true }", "{}"]]
+family = "window"
+red = ["window.closes.with.its.program"]
+
+[[plant]]
+name = "keep the memory of every turn"
+file = "hollow.lu"
+within = "fn show("
+edits = [["region one { turn(mut h) }", "turn(mut h)"]]
+family = "window"
+red = ["window.memory.stays"]
