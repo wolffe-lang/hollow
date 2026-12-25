@@ -121,12 +121,15 @@ a0 s up \e[1;2A
 
 # The keypad without Num Lock is the ordinary keys.
 0 - kpenter \r
+0 s kpenter \r
+0 a kpenter \e\r
 0 - kpup \e[A
 a0 - kpleft \eOD
 0 - kpdelete \e[3~
 0 - kpbegin (none)
 
-# Flag 1: told apart.
+# Flag 1: told apart. The keypad's Enter stays Enter until every key is asked for: programs that ask for less seldom know
+# its own code, and would lose the key.
 1 c c \e[99;5u
 1 cs c \e[99;6u
 1 c i \e[105;5u
@@ -153,7 +156,10 @@ a1 - up \e[A
 1 - f5 \e[15~
 1 - menu \e[57363u
 1 - pause \e[57362u
-1 - kpenter \e[57414u
+1 - kpenter \r
+1 s kpenter \e[13;2u
+1 c kpenter \e[13;5u
+5 - kpenter \r
 1 - kpup \e[57419u
 1 - kpbegin \e[57427u
 1 - kp5 (text)
@@ -179,6 +185,7 @@ a1 - up \e[A
 3 s f5^ \e[15;2:3~
 3 - escape^ \e[27;1:3u
 3 - enter^ (none)
+3 - kpenter^ (none)
 3 s enter^ (none)
 3 - a^ (text)
 2 - up^ \e[1;1:3A
@@ -194,6 +201,7 @@ a1 - up \e[A
 8 - space \e[32u
 8 - kp5 \e[57404u
 8 - kp/ \e[57410u
+8 - kpenter \e[57414u
 8 s shift \e[57441;2u
 8 l capslock \e[57358;65u
 8 - up \e[A
