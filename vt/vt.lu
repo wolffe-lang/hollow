@@ -2,6 +2,8 @@
 //! modes and the answers to questions come out. It reads no clock, no file and
 //! no environment, and the same bytes give the same state however they are cut.
 
+use unicode
+
 /// The colours a terminal starts with, each `0xRRGGBB`.
 pub struct Theme {
     pub foreground: int,
@@ -10,11 +12,89 @@ pub struct Theme {
     pub sixteen: List[int],
 }
 
+struct Saved {
+    row: int,
+    col: int,
+    waiting: bool,
+    pen_text: int,
+    pen_ink: int,
+    drawing0: bool,
+    drawing1: bool,
+    shift: int,
+    origin: bool,
+}
+
 /// A terminal. Read it through the functions of this module.
 pub struct Vt {
     rows: int,
     cols: int,
     theme: Theme,
+    // Both screens, one after the other; `base` is where the one shown begins and
+    // `top` which of its rows is the first.
+    cells: List[Cell],
+    base: int,
+    top: int,
+    other_top: int,
+    alternate: bool,
+    wrapped: List[bool],
+    dirty: List[bool],
+    redraw: bool,
+    // The cursor. `waiting`: the last column was just written, and the next
+    // character goes to the next line.
+    row: int,
+    col: int,
+    waiting: bool,
+    pen_text: int,
+    pen_ink: int,
+    drawing0: bool,
+    drawing1: bool,
+    shift: int,
+    saved: List[Saved],
+    first: int,
+    last: int,
+    tabs: List[bool],
+    // The modes.
+    cursor_keys: bool,
+    keypad: bool,
+    reverse: bool,
+    origin: bool,
+    wrap: bool,
+    insert: bool,
+    focus: bool,
+    paste: bool,
+    sync: bool,
+    visible: bool,
+    shape: int,
+    keys: List[int],
+    depths: List[int],
+    // What goes out.
+    title: str,
+    palette: List[int],
+    replies: List[byte],
+    // The parser.
+    state: int,
+    prefix: int,
+    between: int,
+    value: int,
+    sub: bool,
+    any_sub: bool,
+    bad: bool,
+    params: List[int],
+    subs: List[bool],
+    words: List[byte],
+    need: int,
+    code: int,
+    lowest: int,
+    highest: int,
+    // The character printed last, and whether the next may join it.
+    joins: bool,
+    last_row: int,
+    last_col: int,
+    latest: int,
+    grouping: unicode.GbState,
+    clusters: List[str],
+    numbers: Map[str, int],
+    unused: List[int],
 }
 
 /// Where the cursor is and how it looks.
@@ -41,16 +121,89 @@ pub struct Modes {
     pub keys: int,
 }
 
-/// A blank terminal of `rows` by `cols` cells, each at least 1.
-pub fn new(rows: int, cols: int, theme: Theme) -> Vt {
-    Vt { rows: rows, cols: cols, theme: copy theme }
+fn many(n: int, on: bool) -> List[bool] {
+    var out = List[bool]()
+    for i in 0..n { (mut out).push(on) }
+    out
 }
 
-/// Take the first `n` bytes of `b`, as a program wrote them.
-pub fn feed(mut t: Vt, b: List[byte], n: int) {}
+fn numbers_of(n: int, v: int) -> List[int] {
+    var out = List[int]()
+    for i in 0..n { (mut out).push(v) }
+    out
+}
 
-/// Change the size. Nothing is reflowed.
-pub fn resize(mut t: Vt, rows: int, cols: int) {}
+/// A blank terminal of `rows` by `cols` cells, each at least 1.
+pub fn new(rows: int, cols: int, theme: Theme) -> Vt {
+    assert(rows >= 1 && cols >= 1, "a terminal has at least one cell")
+    var cells = List[Cell]()
+    for i in 0..2 * rows * cols { (mut cells).push(Cell { text: EMPTY, ink: 0 }) }
+    var tabs = List[bool]()
+    for i in 0..cols { (mut tabs).push(i % 8 == 0) }
+    Vt {
+        rows: rows,
+        cols: cols,
+        theme: copy theme,
+        cells: cells,
+        base: 0,
+        top: 0,
+        other_top: 0,
+        alternate: false,
+        wrapped: many(2 * rows, false),
+        dirty: many(rows, true),
+        redraw: true,
+        row: 0,
+        col: 0,
+        waiting: false,
+        pen_text: 0,
+        pen_ink: 0,
+        drawing0: false,
+        drawing1: false,
+        shift: 0,
+        saved: [unsaved(), unsaved()],
+        first: 0,
+        last: rows - 1,
+        tabs: tabs,
+        cursor_keys: false,
+        keypad: false,
+        reverse: false,
+        origin: false,
+        wrap: true,
+        insert: false,
+        focus: false,
+        paste: false,
+        sync: false,
+        visible: true,
+        shape: 0,
+        keys: numbers_of(2 * (DEEPEST + 1), 0),
+        depths: numbers_of(2, 0),
+        title: "",
+        palette: numbers_of(COLOURS, -1),
+        replies: List[byte](),
+        state: GROUND,
+        prefix: 0,
+        between: 0,
+        value: -1,
+        sub: false,
+        any_sub: false,
+        bad: false,
+        params: List[int](),
+        subs: List[bool](),
+        words: List[byte](),
+        need: 0,
+        code: 0,
+        lowest: 128,
+        highest: 191,
+        joins: false,
+        last_row: 0,
+        last_col: 0,
+        latest: 0,
+        grouping: unicode.gb_init(),
+        clusters: List[str](),
+        numbers: Map[str, int](),
+        unused: List[int](),
+    }
+}
 
 /// How many rows there are.
 pub fn rows(mut t: Vt) -> int {
@@ -64,62 +217,41 @@ pub fn cols(mut t: Vt) -> int {
 
 /// The cell at a place, both counted from 0.
 pub fn cell(mut t: Vt, row: int, col: int) -> Cell {
-    Cell { text: 0, ink: 0 }
-}
-
-/// The characters a cell shows: one, or several that belong together.
-pub fn cell_text(mut t: Vt, c: Cell) -> str {
-    " "
+    let at = start(mut t, row) + col
+    copy t.cells[at]
 }
 
 /// The cursor.
 pub fn cursor(mut t: Vt) -> Cursor {
-    Cursor { row: 0, col: 0, waiting: false, visible: true, shape: 0 }
+    Cursor { row: t.row, col: t.col, waiting: t.waiting, visible: t.visible, shape: t.shape }
 }
 
 /// The modes.
 pub fn modes(mut t: Vt) -> Modes {
+    let keys = key_flags(mut t)
     Modes {
-        alternate: false,
-        cursor_keys: false,
-        keypad: false,
-        reverse: false,
-        origin: false,
-        wrap: true,
-        insert: false,
-        focus: false,
-        paste: false,
-        sync: false,
-        keys: 0,
+        alternate: t.alternate,
+        cursor_keys: t.cursor_keys,
+        keypad: t.keypad,
+        reverse: t.reverse,
+        origin: t.origin,
+        wrap: t.wrap,
+        insert: t.insert,
+        focus: t.focus,
+        paste: t.paste,
+        sync: t.sync,
+        keys: keys,
     }
 }
 
 /// The title a program set, or nothing.
 pub fn title(mut t: Vt) -> str {
-    ""
-}
-
-/// The number for the text colour in `colour`.
-pub const FOREGROUND: int = 256
-
-/// The number for the background in `colour`.
-pub const BACKGROUND: int = 257
-
-/// The number for the cursor in `colour`.
-pub const CURSOR: int = 258
-
-/// What a colour is now, as `0xRRGGBB`: 0 to 255 in the palette, or one of the
-/// three numbers above.
-pub fn colour(mut t: Vt, which: int) -> int {
-    0
-}
-
-/// Whether a program has changed that colour.
-pub fn colour_changed(mut t: Vt, which: int) -> bool {
-    false
+    copy t.title
 }
 
 /// The bytes to send to the program, and forget them.
 pub fn take_replies(mut t: Vt) -> List[byte] {
-    List[byte]()
+    let out = copy t.replies
+    (mut t.replies).reset()
+    out
 }

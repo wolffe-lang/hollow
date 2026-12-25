@@ -1,0 +1,358 @@
+//! vt: the parser. Its states and the way it recovers are those of the published
+//! diagram for DEC's terminals; the input is UTF-8, so there are no 8-bit
+//! controls. A sequence that is not known, or is malformed, is read to its end
+//! and has no effect: it is never taken for a similar one.
+
+const GROUND: int = 0
+
+const ESCAPE: int = 1
+
+const ESCAPE_MORE: int = 2
+
+const CONTROL: int = 3
+
+const COMMAND: int = 4
+
+const STRING: int = 5
+
+// The most parameters a sequence may have; one with more has no effect.
+const PARAMETERS: int = 32
+
+// The largest value a parameter can have; a larger one counts as this.
+const LARGEST: int = 65535
+
+// The most bytes of an operating system command that are kept.
+const KEPT: int = 4096
+
+/// Take the first `n` bytes of `b`, as a program wrote them.
+pub fn feed(mut t: Vt, b: List[byte], n: int) {
+    var i = 0
+    while i < n {
+        let c = b[i] as int
+        if t.state == GROUND {
+            if c >= 32 && c < 127 && t.need == 0 && plain(mut t) {
+                i = run(mut t, b, i, n)
+                continue
+            }
+            ground(mut t, c)
+        } else if t.state == CONTROL {
+            control(mut t, c)
+        } else if t.state == COMMAND {
+            command(mut t, c)
+        } else if t.state == STRING {
+            if c == 27 {
+                t.state = ESCAPE
+                t.between = 0
+            } else if c == 24 || c == 26 {
+                t.state = GROUND
+            }
+        } else {
+            escape(mut t, c)
+        }
+        i += 1
+    }
+}
+
+fn ground(mut t: Vt, c: int) {
+    if t.need > 0 {
+        if c >= t.lowest && c <= t.highest {
+            t.code = t.code * 64 + (c & 63)
+            t.need -= 1
+            t.lowest = 128
+            t.highest = 191
+            if t.need == 0 && t.code >= 160 { print_code(mut t, t.code) }
+            return
+        }
+        // Broken: what came so far is one replacement, and this byte starts anew.
+        t.need = 0
+        print_code(mut t, REPLACED)
+    }
+    if c < 32 {
+        single(mut t, c)
+    } else if c < 127 {
+        print_code(mut t, c)
+    } else if c > 127 {
+        let o = opening(c)
+        t.code = o.code
+        t.need = o.need
+        t.lowest = o.lowest
+        t.highest = o.highest
+        if o.need == 0 { print_code(mut t, REPLACED) }
+    }
+}
+
+// What stands for bytes that are not text.
+const REPLACED: int = 65533
+
+struct Opening {
+    code: int,
+    need: int,
+    lowest: int,
+    highest: int,
+}
+
+// What the first byte of a longer character says: its own bits, how many bytes
+// follow, and the bounds of the next one. The bounds leave out what UTF-8 forbids.
+// Nothing follows a byte that cannot begin a character.
+fn opening(c: int) -> Opening {
+    var need = 0
+    if c >= 194 && c < 224 { need = 1 }
+    if c >= 224 && c < 240 { need = 2 }
+    if c >= 240 && c < 245 { need = 3 }
+    let lowest = if c == 224 then 160 else if c == 240 then 144 else 128
+    let highest = if c == 237 then 159 else if c == 244 then 143 else 191
+    let bits = if need == 1 then 31 else if need == 2 then 15 else 7
+    Opening { code: c & bits, need: need, lowest: lowest, highest: highest }
+}
+
+// The single control characters. They act in the middle of a sequence too.
+fn single(mut t: Vt, c: int) {
+    if c == 27 {
+        t.state = ESCAPE
+        t.between = 0
+        return
+    }
+    if c < 8 || c == 25 || c > 27 || c > 15 && c < 24 { return }
+    t.joins = false
+    match c {
+        8 => {
+            t.waiting = false
+            if t.col > 0 { t.col -= 1 }
+        },
+        9 => tab(mut t, 1),
+        10 | 11 | 12 => down_or_scroll(mut t),
+        13 => {
+            t.waiting = false
+            t.col = 0
+        },
+        14 => { t.shift = 1 },
+        15 => { t.shift = 0 },
+        _ => { t.state = GROUND },
+    }
+}
+
+fn escape(mut t: Vt, c: int) {
+    if c < 32 {
+        single(mut t, c)
+    } else if c < 48 {
+        t.between = if t.between == 0 then c else -1
+        t.state = ESCAPE_MORE
+    } else if c < 127 {
+        t.state = GROUND
+        if t.between == 0 && c == 91 {
+            t.state = CONTROL
+            t.prefix = 0
+            t.value = -1
+            t.sub = false
+            t.any_sub = false
+            t.bad = false
+            (mut t.params).reset()
+            (mut t.subs).reset()
+        } else if t.between == 0 && c == 93 {
+            t.state = COMMAND
+            (mut t.words).reset()
+        } else if t.between == 0 && (c == 80 || c == 88 || c == 94 || c == 95) {
+            t.state = STRING
+        } else {
+            t.joins = false
+            escaped(mut t, c)
+        }
+    } else if c > 127 {
+        t.state = GROUND
+        ground(mut t, c)
+    }
+}
+
+fn end_parameter(mut t: Vt, next_is_sub: bool) {
+    if t.params.len >= PARAMETERS {
+        t.bad = true
+    } else {
+        (mut t.params).push(t.value)
+        (mut t.subs).push(t.sub)
+    }
+    t.value = -1
+    t.sub = next_is_sub
+    if next_is_sub { t.any_sub = true }
+}
+
+fn control(mut t: Vt, c: int) {
+    if c < 32 {
+        single(mut t, c)
+    } else if c >= 48 && c < 58 {
+        if t.between != 0 { t.bad = true }
+        t.value = (if t.value < 0 then 0 else t.value) * 10 + c - 48
+        if t.value > LARGEST { t.value = LARGEST }
+    } else if c == 58 || c == 59 {
+        if t.between != 0 { t.bad = true }
+        end_parameter(mut t, c == 58)
+    } else if c >= 60 && c < 64 {
+        if t.prefix != 0 || t.value >= 0 || t.params.len != 0 || t.between != 0 { t.bad = true }
+        t.prefix = c
+    } else if c < 48 {
+        if t.between != 0 { t.bad = true }
+        t.between = c
+    } else if c < 127 {
+        if t.value >= 0 || t.params.len != 0 { end_parameter(mut t, false) }
+        t.state = GROUND
+        if !t.bad { controlled(mut t, c) }
+    } else if c > 127 {
+        t.bad = true
+    }
+}
+
+fn command(mut t: Vt, c: int) {
+    if c == 7 || c == 27 {
+        t.state = if c == 7 then GROUND else ESCAPE
+        t.between = 0
+        commanded(mut t, c == 7)
+    } else if c == 24 || c == 26 {
+        t.state = GROUND
+    } else if c >= 32 && t.words.len < KEPT {
+        (mut t.words).push(c as byte)
+    }
+}
+
+// The parameter at `i`, or `other` when it was left out or is 0.
+fn count(mut t: Vt, i: int, other: int) -> int {
+    if i < t.params.len && t.params[i] > 0 { return t.params[i] }
+    other
+}
+
+// The parameter at `i`; 0 when it was left out.
+fn choice(mut t: Vt, i: int) -> int {
+    count(mut t, i, 0)
+}
+
+fn escaped(mut t: Vt, c: int) {
+    if t.between == 40 { t.drawing0 = c == 48 }
+    if t.between == 41 { t.drawing1 = c == 48 }
+    if t.between == 35 && c == 56 { test_pattern(mut t) }
+    if t.between != 0 { return }
+    match c {
+        55 => save(mut t),
+        56 => restore(mut t),
+        61 => { t.keypad = true },
+        62 => { t.keypad = false },
+        68 => down_or_scroll(mut t),
+        69 => {
+            t.col = 0
+            down_or_scroll(mut t)
+        },
+        72 => { t.tabs[t.col] = true },
+        77 => up_or_scroll(mut t),
+        99 => reset(mut t),
+        _ => {},
+    }
+}
+
+fn controlled(mut t: Vt, c: int) {
+    if c == 109 && t.prefix == 0 && t.between == 0 {
+        style(mut t)
+        return
+    }
+    if t.any_sub { return }
+    t.joins = false
+    if t.between != 0 {
+        if t.between == 32 && c == 113 && t.prefix == 0 {
+            let shape = choice(mut t, 0)
+            if shape <= 6 { t.shape = shape }
+        } else if t.between == 33 && c == 112 && t.prefix == 0 {
+            soft_reset(mut t)
+        } else if t.between == 36 && c == 112 && (t.prefix == 0 || t.prefix == 63) {
+            answer_mode(mut t)
+        }
+    } else if t.prefix == 63 {
+        asked(mut t, c)
+    } else if t.prefix != 0 {
+        extended(mut t, c)
+    } else {
+        ordinary(mut t, c)
+    }
+}
+
+// The sequences that begin `CSI ?`.
+fn asked(mut t: Vt, c: int) {
+    if c == 104 || c == 108 {
+        for i in 0..t.params.len {
+            let mode = t.params[i]
+            private_mode(mut t, mode, c == 104)
+        }
+    }
+    if c == 110 && choice(mut t, 0) == 6 { answer_position(mut t, "?") }
+    if c == 117 && t.params.len == 0 {
+        let flags = key_flags(mut t)
+        say(mut t, "\x1b[?{flags}u")
+    }
+}
+
+// The sequences that begin `CSI >`, `CSI <` and `CSI =`.
+fn extended(mut t: Vt, c: int) {
+    let p = choice(mut t, 0)
+    if t.prefix == 62 {
+        if c == 99 && p == 0 { say(mut t, "\x1b[>1;0;0c") }
+        if c == 113 && p == 0 { say(mut t, "\x1bP>|hollow {VERSION}\x1b\\") }
+        if c == 117 { push_keys(mut t, p) }
+    }
+    if t.prefix == 60 && c == 117 { pop_keys(mut t, if p == 0 then 1 else p) }
+    if t.prefix == 61 && c == 117 {
+        let how = count(mut t, 1, 1)
+        set_keys(mut t, p, how)
+    }
+}
+
+fn ordinary(mut t: Vt, c: int) {
+    let n = count(mut t, 0, 1)
+    let p = choice(mut t, 0)
+    let given = t.params.len
+    let row = t.row
+    let col = t.col
+    match c {
+        64 => insert_cells(mut t, n),
+        65 => move_rows(mut t, -n),
+        66 => move_rows(mut t, n),
+        67 | 97 => go(mut t, row, col + n),
+        68 => go(mut t, row, col - n),
+        69 => {
+            move_rows(mut t, n)
+            t.col = 0
+        },
+        70 => {
+            move_rows(mut t, -n)
+            t.col = 0
+        },
+        71 | 96 => go(mut t, row, n - 1),
+        72 | 102 => {
+            let to = count(mut t, 1, 1) - 1
+            place_cursor(mut t, n - 1, to)
+        },
+        73 => tab(mut t, n),
+        74 => erase_screen(mut t, p),
+        75 => erase_line(mut t, p),
+        76 => insert_lines(mut t, n),
+        77 => delete_lines(mut t, n),
+        80 => delete_cells(mut t, n),
+        83 => scroll_region(mut t, n),
+        84 => { if given < 2 { scroll_region(mut t, -n) } },
+        88 => erase(mut t, row, col, col + n),
+        90 => tab_back(mut t, n),
+        98 => repeat(mut t, n),
+        99 => { if p == 0 { say(mut t, "\x1b[?62;22c") } },
+        100 => place_cursor(mut t, n - 1, col),
+        101 => go(mut t, row + n, col),
+        103 => clear_tabs(mut t, p),
+        104 | 108 => { for i in 0..given { if t.params[i] == 4 { t.insert = c == 104 } } },
+        110 => {
+            if p == 5 { say(mut t, "\x1b[0n") }
+            if p == 6 { answer_position(mut t, "") }
+        },
+        114 => {
+            let rows = t.rows
+            let last = count(mut t, 1, rows) - 1
+            set_region(mut t, n - 1, last)
+        },
+        115 => { if given == 0 { save(mut t) } },
+        116 => { if given == 1 { answer_size(mut t, p) } },
+        117 => { if given == 0 { restore(mut t) } },
+        _ => {},
+    }
+}
