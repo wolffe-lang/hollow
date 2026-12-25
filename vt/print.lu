@@ -156,14 +156,14 @@ fn cluster(mut t: Vt, s: str) -> int {
     if t.clusters.len >= CLUSTERS && t.unused.len == 0 { collect(mut t) }
     if t.unused.len != 0 {
         let k = (mut t.unused).pop() else 0
-        t.clusters[k] = s
-        t.numbers[s] = k
+        t.clusters[k] = copy s
+        t.numbers[copy s] = k
         return CLUSTER + k
     }
     if t.clusters.len >= CLUSTERS { return 65533 }
     let k = t.clusters.len
-    (mut t.clusters).push(s)
-    t.numbers[s] = k
+    (mut t.clusters).push(copy s)
+    t.numbers[copy s] = k
     CLUSTER + k
 }
 
@@ -179,9 +179,9 @@ fn collect(mut t: Vt) {
     if t.latest & CLUSTER != 0 { used[t.latest & CODE_ALL] = true }
     var numbers = Map[str, int]()
     for i in 0..used.len {
-        if used[i] { numbers[t.clusters[i]] = i } else { (mut t.unused).push(i) }
+        if used[i] { numbers[copy t.clusters[i]] = i } else { (mut t.unused).push(i) }
     }
-    t.numbers = numbers
+    t.numbers = copy numbers
     t.redraw = true
 }
 

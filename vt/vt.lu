@@ -63,12 +63,14 @@ pub struct Vt {
     focus: bool,
     paste: bool,
     sync: bool,
+    // An update has just ended.
+    closed: bool,
     visible: bool,
     shape: int,
     keys: List[int],
     depths: List[int],
     // What goes out.
-    title: str,
+    title: List[byte],
     palette: List[int],
     replies: List[byte],
     // The parser.
@@ -173,11 +175,12 @@ pub fn new(rows: int, cols: int, theme: Theme) -> Vt {
         focus: false,
         paste: false,
         sync: false,
+        closed: false,
         visible: true,
         shape: 0,
         keys: numbers_of(2 * (DEEPEST + 1), 0),
         depths: numbers_of(2, 0),
-        title: "",
+        title: List[byte](),
         palette: numbers_of(COLOURS, -1),
         replies: List[byte](),
         state: GROUND,
@@ -246,13 +249,19 @@ pub fn modes(mut t: Vt) -> Modes {
 
 /// The title a program set, or nothing.
 pub fn title(mut t: Vt) -> str {
-    copy t.title
+    str_from_utf8(copy t.title) else ""
 }
 
 /// The rows that a picture must draw again, counted from 0, and forget them. The cursor is
 /// not among them.
 pub fn take_changed(mut t: Vt) -> List[int] {
-    List[int]()
+    var out = List[int]()
+    for r in 0..t.rows {
+        if t.redraw || t.dirty[r] { (mut out).push(r) }
+        t.dirty[r] = false
+    }
+    t.redraw = false
+    out
 }
 
 /// The bytes to send to the program, and forget them.

@@ -102,7 +102,10 @@ fn private_mode(mut t: Vt, mode: int, on: bool) {
             }
         },
         2004 => { t.paste = on },
-        2026 => { t.sync = on },
+        2026 => {
+            if t.sync && !on { t.closed = true }
+            t.sync = on
+        },
         _ => {},
     }
 }
@@ -265,8 +268,11 @@ pub fn resize(mut t: Vt, rows: int, cols: int) {
     }
     t.row = bounded(t.row - lost[shown], rows)
     t.col = bounded(t.col, cols)
-    t.cells = cells
-    t.wrapped = wrapped
+    // Into the lists there are, so that a window that is dragged about does not grow.
+    (mut t.cells).reset()
+    for c in cells { (mut t.cells).push(copy c) }
+    (mut t.wrapped).reset()
+    for w in wrapped { (mut t.wrapped).push(w) }
     t.rows = rows
     t.cols = cols
     t.top = 0

@@ -45,6 +45,10 @@ pub fn feed_update(mut t: Vt, b: List[byte], from: int, to: int) -> int {
             ground(mut t, c)
         } else if t.state == CONTROL {
             control(mut t, c)
+            if t.closed {
+                t.closed = false
+                return i + 1
+            }
         } else if t.state == COMMAND {
             command(mut t, c)
         } else if t.state == STRING {

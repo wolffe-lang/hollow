@@ -134,7 +134,13 @@ fn commanded(mut t: Vt, bell: bool) {
     let bare = end >= words.len
     var at = end + 1
     match what {
-        0 | 2 => { if !bare { t.title = title_from(words, at) } },
+        0 | 2 => {
+            if !bare {
+                let b = title_from(words, at).bytes()
+                (mut t.title).reset()
+                for x in b { (mut t.title).push(x) }
+            }
+        },
         4 => {
             while at < words.len {
                 let (which, stop) = number_at(words, at)
