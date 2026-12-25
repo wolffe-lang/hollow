@@ -4,8 +4,8 @@ The terminal of aurora, a desktop for [PAX](https://github.com/wolffe-lang/pax),
 [wolf](https://github.com/wolffe-lang/wolf-lang). One window, one shell: programs write to it as to any terminal, and it
 draws the cells.
 
-**Status: the beginning.** There is no window yet. What exists is the part that needs no display: the parser that turns a
-program's output into a grid of cells, with its tests.
+**Status: the beginning.** There is a window: a shell runs in it, is told its size, gets the keys and sets the title. **The
+window is still blank**, because the cells are not drawn yet.
 
 ## What it promises
 
@@ -26,6 +26,8 @@ There are no tabs and no splits, and there will be none: the desktop arranges wi
 python3 -I tools/fetch-toolchain     # the pinned wolf and lupin, into .wolf-bin/
 python3 -I tools/check-source        # licences, copied files, formatting, no raw memory
 python3 -I tools/check-rows          # every row, on every engine that can run it
+python3 -I tools/build-server        # the display server without a screen, for the rows of the window:
+python3 -I tools/check-rows --family window --server .work/server/horizon-headless
 python3 -I tools/check-plants        # each planted fault turns its own rows red
 ```
 
