@@ -12,7 +12,8 @@ modules it uses, which is the form all three engines accept.
 
 The family `vt` runs once for each file in tests/cases, and must print one line for every case the file holds.
 Natively each case is cut in two at every place, on the slower engines at three. Every line of tests/cases/SET
-must be named by a case. Any difference between what two engines print is a failure.
+must be named by a case.
+The family `keys` prints one line for every line of tests/keys/table.txt, and five of its own. Any difference between what two engines print is a failure.
 """
 import argparse
 import collections
@@ -27,7 +28,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / ".wolf-bin" / "bin"
 WORK = ROOT / ".work" / "rows"
-MODULES = ("vt", "unicode")
+MODULES = ("vt", "unicode", "keys")
 SHARED = ("state",)
 ENGINES = ("native", "checked", "lupin")
 SECONDS = 300
@@ -59,6 +60,8 @@ def stage(family):
         (home / name).symlink_to(ROOT / "tests" / name)
     # Copied: the interpreter refuses files outside the directory it runs in.
     shutil.copytree(ROOT / "tests" / "cases", home / "cases")
+    for path in (ROOT / "tests" / family).glob("*.txt"):
+        shutil.copy(path, home / path.name)
     return home
 
 
@@ -106,6 +109,27 @@ def judge(label, out, end, wanted, quiet, failures):
         print(out)
 
 
+def whole(family, engines, wanted, quiet, failures):
+    """A family that is one run, and must print each of `wanted` once."""
+    home = stage(family)
+    if "native" in engines:
+        build(home)
+    outs = {}
+    for engine in engines:
+        outs[engine], end = observe(engine, home, [])
+        judge(f"{engine} {family}", outs[engine], end, wanted, quiet, failures)
+    if len(set(outs.values())) > 1:
+        failures.append(f"{family}: the engines printed different things")
+    return len(wanted)
+
+
+def keys():
+    """The rows of the family `keys`."""
+    table = [x for x in (ROOT / "tests/keys/table.txt").read_text().split("\n") if x and x[0] != "#"]
+    own = re.findall(r'^    check\("([^"]+)"', (ROOT / "tests/keys/main.lu").read_text(), re.M)
+    return table + own
+
+
 def cases():
     """The cases of each file, and what is wrong with the files as a whole."""
     found, bad, covered = {}, [], set()
@@ -145,11 +169,13 @@ def main():
             if len(set(outs.values())) > 1:
                 failures.append(f"{name}: the engines printed different things")
             checked += len(wanted)
+    if a.family in (None, "keys"):
+        checked += whole("keys", engines, keys(), a.quiet, failures)
     if checked == 0:
         failures.append("nothing was checked")
     for line in failures:
         print("FAIL", line)
-    print("RED" if failures else "GREEN", f"rows: {checked} cases, {', '.join(engines)}, {len(failures)} failures")
+    print("RED" if failures else "GREEN", f"rows: {checked}, {', '.join(engines)}, {len(failures)} failures")
     return 1 if failures else 0
 
 
