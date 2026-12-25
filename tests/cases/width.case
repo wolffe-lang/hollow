@@ -111,7 +111,7 @@ end
 case width.mark
 in e\xcc\x81x
 want
-|éx        |
+|éx        |
 |          |
 |          |
 |          |
@@ -142,7 +142,7 @@ case width.mark.at.edge
 size 2 3
 in abe\xcc\x81x
 want
-|abé|
+|abé|
 |x  |
 cursor 2 2
 end

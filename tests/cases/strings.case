@@ -24,6 +24,17 @@ cursor 1 1
 title ab�cd
 end
 
+case strings.title.broken.end
+in \e]2;a\xe2\x82b\xe2\x82\a
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+title a�b�
+end
+
 case strings.title.semicolons
 in \e]2;a;b;\a\e]1;icon\a
 want

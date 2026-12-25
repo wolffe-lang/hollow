@@ -181,7 +181,7 @@ want
 |          |
 |          |
 cursor 1 1
-reply \eP>|hollow 0.0.0\e\\\eP>|hollow 0.0.0\e\\
+reply \eP>|hollow\s0.0.0\e\\\eP>|hollow\s0.0.0\e\\
 end
 
 case answers.editor.start
