@@ -258,10 +258,10 @@ def session(editor, take, failures):
 
 def window(server, keep, quiet, failures):
     """hollow itself, against the display server without a screen; answers how many rows there were."""
-    # Built as it is shipped, by its manifest, and not beside the modules like the other programs.
+    # Built as it is shipped, by its manifest and with every warning refused, and not beside the modules like the other programs.
     program = WORK / "hollow"
     WORK.mkdir(parents=True, exist_ok=True)
-    got = run([tool("wolf"), "build", "--release", "hollow.lu", "-o", program], ROOT)
+    got = run([tool("wolf"), "build", "--release", "--deny-warnings", "hollow.lu", "-o", program], ROOT)
     if got.returncode != 0:
         print((got.stdout + got.stderr)[-4000:])
         raise SystemExit("FAIL window: hollow does not build")
@@ -350,9 +350,10 @@ def window(server, keep, quiet, failures):
     code, out, err = alone(env={"HORIZON_SOCKET": "/nowhere/display-1"})
     say("window.no.server", code == 1 and err.startswith("hollow: ") and err.count("\n") == 1, f"{code} {out} {err}")
 
-    # Memory is read while pictures are drawn without end; the last step is only passed if they still are.
+    # Memory is read while pictures are drawn without end; the last step is only passed if they still are. No two lines
+    # are alike, since a picture that looks like the last one is not sent.
     at = place()
-    script = "echo $PPID > ../outside; while :; do echo a line of text that scrolls; done"
+    script = "echo $PPID > ../outside; i=0; while :; do i=$((i+1)); echo line $i of many; done"
     (at / "steps").write_text("wait windows 1\npause 9000\nwait picture\nclose\nwait exit 0\n")
     host = subprocess.Popen([str(server), "--scenario", str(at / "steps"), str(at / "server"), "--", str(program), "-e",
                              "/bin/sh", "-c", script], cwd=at / "home", env=variables(at), stdout=subprocess.PIPE,
@@ -374,7 +375,7 @@ def window(server, keep, quiet, failures):
                             stderr=subprocess.DEVNULL)
     socket = at / "server" / "display-1"
     until(socket.exists)
-    script = "echo $$ > ../inside; while :; do echo a line of text that scrolls; done"
+    script = "echo $$ > ../inside; i=0; while :; do i=$((i+1)); echo line $i of many; done"
     guest = subprocess.Popen([str(program), "-e", "/bin/sh", "-c", script], cwd=at / "home", stderr=subprocess.PIPE, text=True,
                              env={**variables(at), "HORIZON_SOCKET": str(socket)})
     try:
