@@ -41,6 +41,7 @@ import sys
 import tempfile
 import time
 import tomllib
+import warnings
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -474,6 +475,8 @@ def cases():
 
 
 def main():
+    # The runners have different Pythons. What the newest has dropped, the others only warn of: here that is a failure too.
+    warnings.simplefilter("error", DeprecationWarning)
     p = argparse.ArgumentParser()
     p.add_argument("--engine", action="append", choices=ENGINES)
     p.add_argument("--family")
