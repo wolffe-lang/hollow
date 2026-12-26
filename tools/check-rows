@@ -28,9 +28,12 @@ The family `window` runs hollow itself against the display server without a scre
 written here. `window.replay` shows the bytes that the editor wrote in its session, tests/session/record, and compares the
 server's whole screen with tests/session/editor.golden; `window.editor` does it with the editor itself, given with --editor.
 With --take the memory of one window and the screens go to that directory.
+The family `idle` needs the server too. It leaves hollow alone in several states, and for a minute no thread of it may run.
 """
 import argparse
 import collections
+import concurrent.futures
+import ctypes
 import hashlib
 import json
 import os
@@ -38,9 +41,11 @@ import re
 import runpy
 import shutil
 import signal
+import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import tomllib
 import unicodedata
@@ -614,6 +619,85 @@ def scene_of(server, at, cwd, env, program):
         return "no end after 120 s"
 
 
+def switches(pid):
+    """How often any thread of the process was switched away from since it began, or -1 when that cannot be read. A thread
+    that wakes up is switched away from once more when it sleeps again."""
+    if sys.platform == "darwin":
+        # proc_pidinfo with PROC_PIDTASKINFO: six numbers of 64 bits, then twelve of 32, of which the ninth is pti_csw.
+        room = ctypes.create_string_buffer(96)
+        got = ctypes.CDLL("/usr/lib/libproc.dylib").proc_pidinfo(pid, 4, ctypes.c_uint64(0), room, 96)
+        return struct.unpack("6Q12i", room.raw)[14] if got == 96 else -1
+    try:
+        states = [x.read_text() for x in Path(f"/proc/{pid}/task").glob("*/status")]
+        return sum(int(x) for s in states for x in re.findall(r"^(?:non)?voluntary_ctxt_switches:\s+(\d+)$", s, re.M))
+    except OSError:
+        return -1
+
+
+def idle(server, editor, quiet, failures):
+    """hollow with nothing to do: for 60 s no thread of it may run. Answers how many rows there were."""
+    program = shipped()
+    held = r"printf '\033[?2026hheld'; read x"
+    first = ["wait windows 1", "wait picture"]
+    hidden = ["wait windows 1", "wait picture", "hide 1", "wait windows 0", "pause 3000"]
+    # What runs in the window, how it comes to have nothing to do, and what is needed before the window can answer again.
+    rows = {
+        "idle.start": ("exec /bin/sh", first, []),
+        "idle.typed": ("exec /bin/sh", [*first, "type echo typed\\n", "wait picture"], []),
+        "idle.flood": ("exec /bin/sh", [*first, "type yes\\n", "pause 700", "key ctrl+c", "pause 500"], []),
+        "idle.hidden": ("sleep 1.5; echo one; sleep 0.5; echo two; read x", hidden, ["show 1", "wait windows 1"]),
+        # After the first picture, which is due whether an update is open or not.
+        "idle.forgotten.update": ("sleep 1.5; " + held, [*first, "pause 3000"], []),
+        "idle.hidden.update": ("sleep 1.5; echo one; sleep 0.5; " + held, hidden, ["show 1", "wait windows 1"]),
+        # Not idle: a line a second. Without it a count that is always 0 would make every row green.
+        "idle.counter": ("i=0; while :; do i=$((i+1)); echo line $i; sleep 1; done", first, []),
+    }
+    if editor:
+        rows["idle.editor"] = (f"cp '{ROOT}/tests/session/notes.txt' .; exec '{editor.resolve()}' notes.txt",
+                               ["wait windows 1", "pause 3000"], [])
+    else:
+        print("NOTE the editor was not left idle in the window: it needs --editor PATH")
+
+    def watch(name):
+        script, before, after = rows[name]
+        at = place()
+        # A program that hangs is quiet too, so the window must still answer afterwards.
+        steps = ["limit 20000", *before, "say idle", "pause 66000", "say over", *after, "resize 656 400", "wait size 656 400",
+                 "close", "wait exit 0", ""]
+        (at / "steps").write_text("\n".join(steps))
+        host = subprocess.Popen([str(server), "--scenario", str(at / "steps"), str(at / "server"), "--", str(program), "-e",
+                                 "/bin/sh", "-c", "echo $PPID > ../outside; " + script], cwd=at / "home", env=variables(at),
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        clock = threading.Timer(150, host.kill)
+        clock.start()
+        said = host.stdout.readline()
+        count, span = -1, 0
+        if said == "idle\n":
+            # The last answers of the server may still come; after that nothing may.
+            time.sleep(2)
+            pid = int((at / "outside").read_text())
+            began, start = switches(pid), time.monotonic()
+            time.sleep(60)
+            ended, span = switches(pid), time.monotonic() - start
+            count = ended - began if 0 < began <= ended else -1
+        said += host.stdout.read()
+        host.wait()
+        clock.cancel()
+        shutil.rmtree(at, ignore_errors=True)
+        return count, f"{count} switches in {span:.1f} s; exit {host.returncode} {said}", host.returncode == 0 and 60 <= span < 63
+
+    # Side by side, each with a server of its own.
+    with concurrent.futures.ThreadPoolExecutor(len(rows)) as pool:
+        seen = dict(zip(rows, pool.map(watch, rows)))
+    for name, (count, got, answered) in seen.items():
+        ok = answered and (50 <= count <= 600 if name == "idle.counter" else count == 0)
+        if not ok:
+            failures.append(f"native idle: {name} (got {got.strip()[-600:]!r})")
+        if not quiet or not ok:
+            print("PASS" if ok else "FAIL", name, f"{count} switches")
+    return len(rows)
+
+
 def until(done, seconds=5, pause=0.02):
     """Waits for something to be so; answers whether it became so."""
     end = time.monotonic() + seconds
@@ -748,6 +832,11 @@ def main():
             checked += window(a.server.resolve(), a.take, a.editor, a.quiet, failures)
         else:
             print("NOTE window was not run: it needs the native engine and --server PATH")
+    if a.family in (None, "idle"):
+        if a.server and "native" in engines:
+            checked += idle(a.server.resolve(), a.editor, a.quiet, failures)
+        else:
+            print("NOTE idle was not run: it needs the native engine and --server PATH")
     if a.family in (None, "decoder"):
         if a.editor_source and "native" in engines:
             checked += decoder(a.editor_source.resolve(), a.quiet, failures)
