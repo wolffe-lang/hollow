@@ -448,6 +448,6 @@ red = ["window.view.typed"]
 name = "take every row for one of plain letters"
 file = "vt/kept.lu"
 within = "fn pack_letters("
-edits = [["    all < 128", "    all < 128 || true"]]
+edits = [["        if what >= 128 || cells[i].ink != 0 { return false }\n", "        if what >= 128 { return false }\n"]]
 family = "hostile"
 red = ["hostile.kept"]

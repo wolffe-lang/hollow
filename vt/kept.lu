@@ -29,6 +29,11 @@ const COUNT_AT: int = 37
 
 const COUNT_ALL: int = 1048575
 
+// `WIDTH_AT` and `ATTR_AT` as places: a shift costs less than a division.
+const WIDTH_BIT: int = 22
+
+const ATTR_BIT: int = 24
+
 const KIND_AT: int = 57
 
 const HAS_COLOURS: int = 576460752303423488
@@ -248,24 +253,46 @@ fn filled(cells: List[Cell], from: int, n: int) -> int {
 }
 
 // Pack letters and blanks without a style, eight to a number. Answers whether they all were such;
-// if not, what was written is worth nothing.
+// if not, what was written is worth nothing. Eight cells written out take half the time of a loop,
+// but not in a function of their own.
 fn pack_letters(mut d: List[int], at: int, cells: List[Cell], from: int, n: int) -> bool {
-    var all: int = 0
     var to: int = at
-    var i: int = 0
-    while i < n {
-        let more: int = if n - i < 8 then n - i else 8
-        var word: int = 0
-        for j in 0..more {
-            let what: int = cells[from + i + j].text ^ WIDTH_AT
-            all = all | what | cells[from + i + j].ink << 7
-            word = word | (what & 127) << 7 * j
-        }
-        d[to] = word
+    var i: int = from
+    let end: int = from + n
+    while i + 8 <= end {
+        let a: int = cells[i].text ^ WIDTH_AT
+        let b: int = cells[i + 1].text ^ WIDTH_AT
+        let c: int = cells[i + 2].text ^ WIDTH_AT
+        let e: int = cells[i + 3].text ^ WIDTH_AT
+        let f: int = cells[i + 4].text ^ WIDTH_AT
+        let g: int = cells[i + 5].text ^ WIDTH_AT
+        let h: int = cells[i + 6].text ^ WIDTH_AT
+        let k: int = cells[i + 7].text ^ WIDTH_AT
+        let inks: int = cells[i].ink |
+            cells[i + 1].ink |
+            cells[i + 2].ink |
+            cells[i + 3].ink |
+            cells[i + 4].ink |
+            cells[i + 5].ink |
+            cells[i + 6].ink |
+            cells[i + 7].ink
+        if a | b | c | e | f | g | h | k >= 128 || inks != 0 { return false }
+        d[to] = a | b << 7 | c << 14 | e << 21 | f << 28 | g << 35 | h << 42 | k << 49
         to += 1
         i += 8
     }
-    all < 128
+    if i == end { return true }
+    var word: int = 0
+    var place: int = 0
+    while i < end {
+        let what: int = cells[i].text ^ WIDTH_AT
+        if what >= 128 || cells[i].ink != 0 { return false }
+        word = word | what << place
+        place += 7
+        i += 1
+    }
+    d[to] = word
+    true
 }
 
 // Whether a cell has one letter or blank, whatever its style.
@@ -273,18 +300,25 @@ fn is_letter(text: int) -> bool {
     text & CHARACTER_ALL ^ WIDTH_AT < 128
 }
 
-// Any cells as runs, into `d` from its beginning. Answers how many numbers that took.
-fn pack(mut d: List[int], cells: List[Cell], from: int, n: int, clusters: List[str]) -> int {
-    var to: int = 0
+// Any cells as runs, into `d` from `at`. Answers how many numbers that took.
+fn pack(
+    mut d: List[int],
+    at: int,
+    cells: List[Cell],
+    from: int,
+    n: int,
+    clusters: List[str],
+) -> int {
+    var to: int = at
     var i: int = 0
     while i < n {
         let text: int = cells[from + i].text
         // The second half of a wide character says nothing of its own.
-        if text / WIDTH_AT & 3 == 0 {
+        if text >> WIDTH_BIT & 3 == 0 {
             i += 1
             continue
         }
-        let style: int = text / ATTR_AT
+        let style: int = text >> ATTR_BIT
         let ink: int = cells[from + i].ink
         let about: int = to
         to += 1
@@ -297,7 +331,7 @@ fn pack(mut d: List[int], cells: List[Cell], from: int, n: int, clusters: List[s
             let code: int = text & CODE_ALL
             let size: int = clusters[code].len
             d[about] = style + (size + 1 << COUNT_AT) + (RUN_CLUSTER << KIND_AT) + colours
-            var word: int = text / WIDTH_AT & 3
+            var word: int = text >> WIDTH_BIT & 3
             var used: int = 8
             for x in clusters[code].bytes() {
                 word = word | x as int << used
@@ -319,33 +353,38 @@ fn pack(mut d: List[int], cells: List[Cell], from: int, n: int, clusters: List[s
         var count: int = 0
         var word: int = 0
         if is_letter(text) {
+            let plain: int = text ^ text & 127
+            var place: int = 0
             while i < n {
-                let c: int = cells[from + i].text
-                if !is_letter(c) || c / ATTR_AT != style || cells[from + i].ink != ink { break }
-                word = word | (c & 127) << 7 * (count & 7)
+                let c: int = cells[from + i].text ^ plain
+                if c >= 128 || cells[from + i].ink != ink { break }
+                word = word | c << place
+                place += 7
                 count += 1
                 i += 1
-                if count & 7 == 0 {
+                if place == 56 {
                     d[to] = word
                     to += 1
                     word = 0
+                    place = 0
                 }
             }
-            if count & 7 != 0 {
+            if place > 0 {
                 d[to] = word
                 to += 1
             }
             d[about] = style + (count << COUNT_AT) + colours
             continue
         }
-        // Letters among such characters stay with them.
+        // Letters among such characters stay with them. (Going on by the width that was read, instead
+        // of looking at the second half, is slower: each step then waits for the one before.)
         while i < n {
             let c: int = cells[from + i].text
-            if c / WIDTH_AT & 3 == 0 {
+            if c >> WIDTH_BIT & 3 == 0 {
                 i += 1
                 continue
             }
-            if c & CLUSTER != 0 || c / ATTR_AT != style || cells[from + i].ink != ink { break }
+            if c & CLUSTER != 0 || c >> ATTR_BIT != style || cells[from + i].ink != ink { break }
             if count & 1 == 0 {
                 word = c & CHARACTER_ALL
             } else {
@@ -361,7 +400,7 @@ fn pack(mut d: List[int], cells: List[Cell], from: int, n: int, clusters: List[s
         }
         d[about] = style + (count << COUNT_AT) + (RUN_CHARACTERS << KIND_AT) + colours
     }
-    to
+    to - at
 }
 
 fn copy_numbers(mut d: List[int], at: int, from: List[int], n: int) {
@@ -400,15 +439,21 @@ fn keep(mut t: Vt, row: int) {
     if !likely || !pack_letters(mut t.kept.blocks[b], from + 1, t.cells, s, n) {
         // The most that a cell can take: a run of its own, with colours, for the longest cluster.
         let most: int = n * (2 + (LONGEST + 7) / 7)
-        for i in t.kept.bench.len..most { (mut t.kept.bench).push(0) }
-        let numbers: int = pack(mut t.kept.bench, t.cells, s, n, t.clusters)
+        var numbers: int = 0
+        if from + 1 + most <= t.kept.blocks[b].len {
+            numbers = pack(mut t.kept.blocks[b], from + 1, t.cells, s, n, t.clusters)
+        } else {
+            // It may not fit here, and how long it is shows only when it is packed.
+            lengthen(mut t.kept.bench, most)
+            numbers = pack(mut t.kept.bench, 0, t.cells, s, n, t.clusters)
+            at = make_room(mut t.kept, 1 + numbers)
+            b = block_of(t.kept, at)
+            from = at & SPAN - 1
+            copy_numbers(mut t.kept.blocks[b], from + 1, t.kept.bench, numbers)
+        }
         size = 1 + numbers
         spare = 0
         kind = 0
-        at = make_room(mut t.kept, size)
-        b = block_of(t.kept, at)
-        from = at & SPAN - 1
-        copy_numbers(mut t.kept.blocks[b], from + 1, t.kept.bench, numbers)
     }
     let last: int = if t.kept.rows == 0 then 0 else t.kept.before
     t.kept.blocks[b][from] = size +
