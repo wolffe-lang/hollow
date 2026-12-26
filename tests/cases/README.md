@@ -8,6 +8,7 @@ size 4 10                      rows and columns; 4 10 when left out
 covers CSI K                   what it proves, as SET spells it; more lines may follow
 in abcdef\e[1;3H\e[K           bytes to send
 resize 5 12                    in between, the window may change size
+press 0 3                      or the mouse does something: also drag, extend, words, lines; the row and column from 0
 want
 |ab        |                   the screen, one line a row
 |          |
@@ -27,6 +28,8 @@ After `want` comes the whole state in one fixed form, and **anything not written
 | `:...:` | when any cell has a style: a dot for a plain cell, else a letter |
 | `a = bold fg1` | one for each letter, in order of appearance |
 | `cursor ROW COL` | always. Then `wrap` (the next character wraps), `hidden`, `shape N` |
+| `above N` | when the view shows N rows that left the screen. `up N` and `down N` move it |
+| `marked ROW:FROM-TO ...` | when something is selected, and `text ...`, what one would get |
 | `modes ...` | when any is not at its start: `alt appcursor keypad reverse origin nowrap insert focus paste sync keys=N` |
 | `title ...` | when one was set |
 | `colour NAME #rrggbb` | when a program changed one: `fg`, `bg`, `cursor` or a number |

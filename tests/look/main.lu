@@ -152,6 +152,32 @@ fn cursors() {
     caret("cursor.at.the.margin", "0123456789", true, "0 9 57 000000 on e5e5e5")
 }
 
+// What is selected has its colours exchanged, once more than the rest, and has to be drawn again.
+fn selected() {
+    var t = vt.new(1, 4, state.theme())
+    feed(mut t, "\x1b[31mab\x1b[7mcd\x1b[m\x1b[?25l")
+    let none = look.caret(t, true)
+    var s = look.unshown(1, 4)
+    let _all = look.changes(mut s, t, 0, none)
+    vt.press(mut t, 0, 2, vt.CHARACTERS)
+    vt.drag(mut t, 0, 6)
+    let runs = look.changes(mut s, t, 0, none)
+    let where = if runs.len == 1 then "{runs[0].from} to {runs[0].to}" else "{runs.len} runs"
+    check("look.selected.is.drawn.again", where == "1 to 3", where)
+    let before = say(look.look(t, 0, 0, none))
+    let first = say(look.look(t, 0, 1, none))
+    let second = say(look.look(t, 0, 2, none))
+    let after = say(look.look(t, 0, 3, none))
+    let got = "{before}; {first}; {second}; {after}"
+    let a = look.look(t, 0, 0, none)
+    let b = look.look(t, 0, 1, none)
+    let c = look.look(t, 0, 2, none)
+    let d = look.look(t, 0, 3, none)
+    let turned = look.ink(b) == look.paper(a) && look.paper(b) == look.ink(a)
+    let back = look.ink(c) == look.paper(d) && look.paper(c) == look.ink(d)
+    check("look.selected.colours", turned && back && look.ink(a) != look.paper(a), got)
+}
+
 fn redrawing() {
     runs("runs.nothing", "abc", "", "")
     runs("runs.same.text.again", "abc\x1b[2;1H", "\x1b[Habc\x1b[2;1H", "")
@@ -193,6 +219,7 @@ fn main() {
     lines()
     cursors()
     redrawing()
+    selected()
     unknown()
     print("DONE look")
 }

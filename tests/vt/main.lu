@@ -12,6 +12,8 @@ struct Step {
     cols: int,
     // How many rows the view goes up.
     up: int,
+    // What the mouse does, or nothing; `up` is then the row, and `cols` the column it does it to the left of.
+    hand: str,
 }
 
 fn digit(c: int) -> int {
@@ -94,10 +96,22 @@ fn play(rows: int, cols: int, steps: List[Step], cut: int) -> str {
             vt.resize(mut t, s.rows, s.cols)
             continue
         }
-        if s.up != 0 {
+        if s.up != 0 && s.hand == "" {
             vt.scroll_view(mut t, s.up)
             // As before each picture. What comes later must make it do so again.
             vt.arrange(mut t)
+            continue
+        }
+        if s.hand != "" {
+            vt.arrange(mut t)
+            let half = s.cols * 2
+            if s.hand == "press" { vt.press(mut t, s.up, half, vt.CHARACTERS) }
+            if s.hand == "words" { vt.press(mut t, s.up, half, vt.WORDS) }
+            if s.hand == "lines" { vt.press(mut t, s.up, half, vt.LINES) }
+            if s.hand == "drag" { vt.drag(mut t, s.up, half) }
+            if s.hand == "extend" { vt.extend(mut t, s.up, half) }
+            if s.hand == "release" { vt.let_go(mut t) }
+            if s.hand == "unmark" { vt.unmark(mut t) }
             continue
         }
         var at = 0
@@ -138,6 +152,13 @@ fn judge(name: str, rows: int, cols: int, steps: List[Step], want: str, all: boo
     true
 }
 
+fn is_hand(word: str) -> bool {
+    for x in fields("press words lines drag extend release unmark", 32) {
+        if x == word { return true }
+    }
+    false
+}
+
 fn main() -> !int {
     let args = env_args()
     let file = args[0]
@@ -168,13 +189,36 @@ fn main() -> !int {
             cols = c
         } else if line.starts_with("resize ") {
             let (r, c) = numbers(line[7..])
-            (mut steps).push(Step { bytes: List[byte](), rows: r, cols: c, up: 0 })
+            (mut steps).push(Step { bytes: List[byte](), rows: r, cols: c, up: 0, hand: "" })
         } else if line.starts_with("in ") {
-            (mut steps).push(Step { bytes: unescape(line[3..]), rows: 0, cols: 0, up: 0 })
+            (mut steps).push(Step { bytes: unescape(line[3..]), rows: 0, cols: 0, up: 0, hand: "" })
         } else if line.starts_with("up ") {
-            (mut steps).push(Step { bytes: List[byte](), rows: 0, cols: 0, up: number(line[3..]) })
+            (mut steps).push(Step {
+                bytes: List[byte](),
+                rows: 0,
+                cols: 0,
+                up: number(line[3..]),
+                hand: "",
+            })
         } else if line.starts_with("down ") {
-            (mut steps).push(Step { bytes: List[byte](), rows: 0, cols: 0, up: -number(line[5..]) })
+            (mut steps).push(Step {
+                bytes: List[byte](),
+                rows: 0,
+                cols: 0,
+                up: -number(line[5..]),
+                hand: "",
+            })
+        } else if is_hand(fields(line, 32)[0]) {
+            let w = fields(line, 32)
+            let row = if w.len > 1 then number(w[1]) else 0
+            let col = if w.len > 2 then number(w[2]) else 0
+            (mut steps).push(Step {
+                bytes: List[byte](),
+                rows: 0,
+                cols: col,
+                up: row,
+                hand: copy w[0],
+            })
         } else if line != "" && !line.starts_with("#") && !line.starts_with("covers ") {
             print("FAIL a line that means nothing: {line}")
         }

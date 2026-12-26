@@ -114,6 +114,22 @@ pub fn lines(mut t: vt.Vt, replies: List[byte]) -> str {
     if at.shape != 0 { out = out + " shape {at.shape}" }
     out = out + "\n"
     if !vt.at_bottom(t) { out = out + "above {vt.above(t)}\n" }
+    if vt.has_marks(t) {
+        // Which columns of which rows look selected, and the text one would get.
+        out = out + "marked"
+        for r in 0..rows {
+            var from = -1
+            for c in 0..cols + 1 {
+                let on = c < cols && vt.marked(t, r, c)
+                if on && from < 0 { from = c }
+                if !on && from >= 0 {
+                    out = out + " {r}:{from}-{c}"
+                    from = -1
+                }
+            }
+        }
+        out = out + "\ntext " + written(vt.marked_text(mut t)) + "\n"
+    }
     let m = vt.modes(t)
     var on = ""
     if m.alternate { on = on + " alt" }

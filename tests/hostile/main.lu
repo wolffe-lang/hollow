@@ -145,6 +145,51 @@ fn departed(rows: int, cols: int, b: List[byte]) -> str {
     ""
 }
 
+// A text without the blanks at the ends of its lines: whether there is something behind them may change.
+fn trimmed(b: List[byte]) -> str {
+    var out = List[byte]()
+    var blanks: int = 0
+    for x in b {
+        if x as int == 32 {
+            blanks += 1
+            continue
+        }
+        if x as int != 10 { for i in 0..blanks { (mut out).push(32 as byte) } }
+        blanks = 0
+        (mut out).push(x)
+    }
+    str_from_utf8(out) else "?"
+}
+
+// Select somewhere, then write, and give the window other sizes. While something is selected it must be the same text.
+// Counts in `stayed` how often it was.
+fn altered(mut s: int, mut stayed: int) -> str {
+    let cols = 2 + next(mut s) % 12
+    var t = vt.new(1 + next(mut s) % 5, cols, state.theme())
+    vt.keep_most(mut t, 16384)
+    var b = List[byte]()
+    write(mut s, mut b, 60)
+    vt.feed(mut t, b, b.len)
+    vt.scroll_view(mut t, next(mut s) % 4)
+    vt.arrange(mut t)
+    vt.press(mut t, next(mut s) % vt.rows(t), next(mut s) % (2 * cols), 1 + next(mut s) % 3)
+    vt.drag(mut t, next(mut s) % vt.rows(t), next(mut s) % (2 * cols))
+    vt.let_go(mut t)
+    if !vt.has_marks(t) { return "" }
+    let was = trimmed(vt.marked_text(mut t))
+    for part in 0..6 {
+        var more = List[byte]()
+        if part % 2 == 0 { write(mut s, mut more, 6) } else { sow(mut s, mut more, 6) }
+        vt.feed(mut t, more, more.len)
+        if part == 3 { vt.resize(mut t, 1 + next(mut s) % 5, 2 + next(mut s) % 12) }
+        if !vt.has_marks(t) { continue }
+        stayed += 1
+        let now = trimmed(vt.marked_text(mut t))
+        if now != was { return "part {part}, {cols} columns: {now} is not {was}" }
+    }
+    ""
+}
+
 fn check(name: str, ok: bool, got: str) {
     if ok { print("PASS {name}") } else { print("FAIL {name} (got {got})") }
 }
@@ -316,6 +361,21 @@ fn main() {
         }
     }
     check("hostile.kept", lost.len == 0, str_from_utf8(lost) else "?")
+    // What is selected is the same text for as long as it is selected.
+    var strange = List[byte]()
+    var stayed: int = 0
+    for round in 0..if full then 6000 else 1 {
+        region one {
+            let wrong = altered(mut s, mut stayed)
+            if strange.len == 0 { for x in wrong.bytes() { (mut strange).push(x) } }
+        }
+    }
+    let enough = stayed > if full then 3000 else -1
+    check(
+        "hostile.selected",
+        strange.len == 0 && enough,
+        "{stayed}: {str_from_utf8(strange) else "?"}",
+    )
     // At the cap the oldest go. The rows are numbered, and of any length.
     var over = ""
     for most in [4096, 10000, 40000] {

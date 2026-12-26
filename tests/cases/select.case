@@ -1,0 +1,540 @@
+# Selecting with the mouse. `press`, `drag` and `extend` are at the left of a column, `words` and `lines` on it; all of them
+# name a row of the view. `marked` lists the rows and columns that look selected, `text` is what one would get.
+
+case select.characters
+size 3 12
+in one two\r\nthree
+press 0 4
+drag 0 7
+want
+|one two     |
+|three       |
+|            |
+cursor 2 6
+marked 0:4-7
+text two
+end
+
+case select.backwards
+size 3 12
+in one two\r\nthree
+press 1 3
+drag 0 4
+want
+|one two     |
+|three       |
+|            |
+cursor 2 6
+marked 0:4-12 1:0-3
+text two\nthr
+end
+
+case select.nothing.with.a.click
+size 2 12
+in one two
+press 0 4
+release
+want
+|one two     |
+|            |
+cursor 1 8
+end
+
+case select.a.click.ends.it
+size 2 12
+in one two
+press 0 0
+drag 0 3
+release
+press 0 5
+release
+want
+|one two     |
+|            |
+cursor 1 8
+end
+
+case select.a.word
+size 2 20
+in say "a/b.c:9", now
+words 0 7
+want
+|say "a/b.c:9", now  |
+|                    |
+cursor 1 19
+marked 0:5-12
+text a/b.c:9
+end
+
+case select.a.word.before.a.colon
+size 2 20
+in error: no such
+words 0 1
+want
+|error: no such      |
+|                    |
+cursor 1 15
+marked 0:0-5
+text error
+end
+
+case select.what.is.no.word
+size 2 20
+in say "a", now
+words 0 4
+want
+|say "a", now        |
+|                    |
+cursor 1 13
+marked 0:4-5
+text "
+end
+
+case select.by.words
+size 2 20
+in one two three four
+words 0 5
+drag 0 10
+want
+|one two three four  |
+|                    |
+cursor 1 19
+marked 0:4-13
+text two\sthree
+end
+
+case select.by.words.backwards
+size 2 20
+in one two three four
+words 0 9
+drag 0 1
+want
+|one two three four  |
+|                    |
+cursor 1 19
+marked 0:0-13
+text one\stwo\sthree
+end
+
+case select.a.word.on.two.rows
+size 3 6
+in ab cdefghi j
+words 1 1
+want
+|ab cde|
+|fghi j|
+|      |
+cursor 2 6 wrap
+marked 0:3-6 1:0-4
+text cdefghi
+end
+
+case select.a.line.on.two.rows
+size 3 6
+in abcdefgh\r\nij
+lines 1 1
+want
+|abcdef|
+|gh    |
+|ij    |
+cursor 3 3
+marked 0:0-6 1:0-6
+text abcdefgh
+end
+
+case select.by.lines
+size 3 6
+in ab\r\ncd\r\nef
+lines 0 0
+drag 1 5
+want
+|ab    |
+|cd    |
+|ef    |
+cursor 3 3
+marked 0:0-6 1:0-6
+text ab\ncd
+end
+
+case select.no.blanks.at.the.end.of.a.line
+size 3 8
+in ab  \r\n\r\ncd ef
+press 0 1
+drag 2 3
+want
+|ab      |
+|        |
+|cd ef   |
+cursor 3 6
+marked 0:1-8 1:0-8 2:0-3
+text b\n\ncd\s
+end
+
+case select.a.wide.character.whole
+size 2 8
+in a\xE6\x97\xA5\xE6\x9C\xACb
+press 0 2
+drag 0 4
+want
+|a日本b  |
+|        |
+cursor 1 7
+marked 0:1-5
+text 日本
+end
+
+case select.a.blank.that.is.none
+size 3 4
+in abc\xE6\x97\xA5d
+press 0 0
+drag 1 3
+want
+|abc |
+|日d |
+|    |
+cursor 2 4
+marked 0:0-4 1:0-3
+text abc日d
+end
+
+case select.a.cluster
+size 2 8
+in ae\xCC\x81b
+press 0 0
+drag 0 2
+want
+|aéb     |
+|        |
+cursor 1 4
+marked 0:0-2
+text aé
+end
+
+case select.stays.while.more.is.written
+size 3 8
+in one\r\ntwo
+press 0 0
+drag 0 3
+release
+in \r\nthree
+want
+|one     |
+|two     |
+|three   |
+cursor 3 6
+marked 0:0-3
+text one
+end
+
+case select.goes.up.with.its.text
+size 3 8
+in one\r\ntwo\r\nthree
+press 1 0
+drag 2 2
+release
+in \r\nfour
+want
+|two     |
+|three   |
+|four    |
+cursor 3 5
+marked 0:0-8 1:0-2
+text two\nth
+end
+
+case select.of.a.row.that.is.kept
+size 3 8
+in one\r\ntwo\r\nthree
+press 0 1
+drag 1 2
+release
+in \r\nfour\r\nfive
+up 1
+want
+|two     |
+|three   |
+|four    |
+cursor 3 5
+above 1
+marked 0:0-2
+text ne\ntw
+end
+
+case select.among.kept.rows
+size 2 8
+in one\r\ntwo\r\nthree\r\nfour\r\nfive
+up 3
+press 0 1
+drag 1 2
+release
+in \r\nsix
+want
+|one     |
+|two     |
+cursor 2 4
+above 2
+marked 0:1-8 1:0-2
+text ne\ntw
+end
+
+case select.a.word.among.kept.rows
+size 2 6
+in ab cdefghi j\r\nk\r\nl\r\nm
+up 9
+words 0 4
+want
+|ab cde|
+|fghi j|
+cursor 2 2
+above 2
+marked 0:3-6 1:0-4
+text cdefghi
+end
+
+case select.a.word.that.is.half.kept
+size 2 6
+in ab cdefghi j\r\nk
+words 0 1
+want
+|fghi j|
+|k     |
+cursor 2 2
+marked 0:0-4
+text cdefghi
+end
+
+case select.styles.among.kept.rows
+size 2 8
+in \e[1ma\e[31m\xE6\x97\xA5e\xCC\x81\e[mz\r\n\r\n
+up 9
+press 0 0
+drag 0 8
+want
+|a日éz   |
+|        |
+:abbb....:
+:........:
+a = bold
+b = bold fg1
+cursor 2 1
+above 1
+marked 0:0-8
+text a日éz
+end
+
+case select.at.another.width
+size 2 8
+in abcdefghij\r\nk\r\nl
+up 9
+press 0 6
+drag 1 1
+release
+resize 2 4
+up 9
+want
+|abcd|
+|efgh|
+cursor 2 2
+above 2
+marked 1:2-4
+text ghi
+end
+
+case select.ends.when.written.over
+size 2 8
+in one two
+press 0 0
+drag 0 3
+release
+in \rx
+want
+|xne two |
+|        |
+cursor 1 2
+end
+
+case select.stays.when.written.beside
+size 2 8
+in one two
+press 0 0
+drag 0 3
+release
+in \e[1;5Hx
+want
+|one xwo |
+|        |
+cursor 1 6
+marked 0:0-3
+text one
+end
+
+case select.ends.when.erased
+size 2 8
+in one two
+press 0 0
+drag 0 3
+release
+in \e[2K
+want
+|        |
+|        |
+cursor 1 8
+end
+
+case select.ends.when.scrolled.inside
+size 3 8
+in one\r\ntwo\r\nthree\e[2;3r
+press 1 0
+drag 1 3
+release
+in \e[3;1H\n
+want
+|one     |
+|three   |
+|        |
+cursor 3 1
+end
+
+case select.ends.on.the.other.screen
+size 2 8
+in one
+press 0 0
+drag 0 3
+release
+in \e[?1049h
+want
+|        |
+|        |
+cursor 1 4
+modes alt
+end
+
+case select.is.there.again.after.the.other.screen
+size 2 8
+in one
+press 0 0
+drag 0 3
+release
+in \e[?1049h\e[Hvi\r\n\n\n\e[?1049l
+want
+|one     |
+|        |
+cursor 1 4
+marked 0:0-3
+text one
+end
+
+case select.on.the.alternate.screen
+size 2 8
+in \e[?1049h\e[Hvi here
+words 0 4
+want
+|vi here |
+|        |
+cursor 1 8
+marked 0:3-7
+text here
+modes alt
+end
+
+case select.ends.when.kept.rows.are.erased
+size 2 8
+in one\r\ntwo\r\nthree
+up 1
+press 0 0
+drag 0 3
+release
+in \e[3J
+want
+|two     |
+|three   |
+cursor 2 6
+end
+
+case select.extend.the.end
+size 2 12
+in one two six
+press 0 4
+drag 0 7
+release
+extend 0 11
+want
+|one two six |
+|            |
+cursor 1 12
+marked 0:4-11
+text two\ssix
+end
+
+case select.extend.the.beginning
+size 2 12
+in one two six
+press 0 4
+drag 0 7
+release
+extend 0 1
+want
+|one two six |
+|            |
+cursor 1 12
+marked 0:1-7
+text ne\stwo
+end
+
+case select.extend.to.less
+size 2 12
+in one two six
+press 0 0
+drag 0 11
+release
+extend 0 8
+want
+|one two six |
+|            |
+cursor 1 12
+marked 0:0-8
+text one\stwo\s
+end
+
+case select.by.words.after.extending
+size 2 20
+in one two three four
+words 0 5
+release
+extend 0 9
+drag 0 15
+want
+|one two three four  |
+|                    |
+cursor 1 19
+marked 0:4-18
+text two\sthree\sfour
+end
+
+case select.while.held.and.written.over
+size 2 8
+in one two
+press 0 0
+drag 0 3
+in \rx
+drag 0 5
+want
+|xne two |
+|        |
+cursor 1 2
+marked 0:0-5
+text xne\st
+end
+
+case select.is.gone
+size 2 8
+in one two
+press 0 0
+drag 0 3
+release
+unmark
+want
+|one two |
+|        |
+cursor 1 8
+end

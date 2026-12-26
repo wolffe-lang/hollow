@@ -443,7 +443,22 @@ def window(server, keep, editor, quiet, failures):
     stops = {"wheel": ["point 100 100", "wheel 1", "screen 0 0"], "page.up": ["key shift+pageup"], "oldest": ["key shift+home"],
              "page.down": ["key shift+pagedown"], "newest": ["key shift+end"], "typed": ["key shift+pageup", "type q"]}
     top = {"wheel": 75, "page.up": 52, "oldest": 1, "page.down": 24, "newest": 78, "typed": 78}
-    steps = ["limit 20000", "wait windows 1", "resize 640 384", "wait title written", "screen 0 0"]
+    # The mouse. A cell is 8 by 16, so 41 40 is on column 5 of row 2, counted from 0. `marks` is what
+    # must look selected: from a row and a column up to another. After a double click Shift goes by words too. The view is still at the bottom, with a q in the last row.
+    away = ["screen 0 0"]
+    stops |= {"drag": ["point 41 40", "press left", "point 25 56", "release left", *away],
+              "click": ["pause 500", "point 41 40", "click left", *away],
+              "word": ["pause 500", "point 41 40", "click left", "click left", *away],
+              "line": ["pause 500", "point 41 40", "click left", "click left", "click left", *away],
+              "shift": ["pause 500", "point 41 40", "click left", "click left", "point 25 72", "down shift", "click left",
+                        "up shift", *away],
+              "ended": ["type q"],
+              # 77 rows at 20 a second.
+              "beyond": ["point 41 40", "press left", "point 41 -60", "pause 6000", "release left", *away]}
+    top |= {x: 78 for x in ("drag", "click", "word", "line", "shift", "ended")} | {"beyond": 1}
+    marks = {"drag": (2, 5, 3, 3), "word": (2, 5, 2, 7), "line": (2, 0, 2, 80), "shift": (2, 5, 4, 4), "beyond": (0, 5, 24, 0)}
+    typed = {"typed": 1} | {x: 1 for x in ("drag", "click", "word", "line", "shift")} | {"ended": 2}
+    steps = ["limit 40000", "wait windows 1", "resize 640 384", "wait title written", "screen 0 0"]
     for name, some in stops.items():
         steps += [*some, "pause 400", f"save {at}/{name}.px"]
     (at / "steps").write_text("\n".join([*steps, "close", "wait exit 0", ""]))
@@ -453,14 +468,18 @@ def window(server, keep, editor, quiet, failures):
     glyphs = drawer["font"]()
     for name, first in top.items():
         text = [f"line {first + i}" if first + i <= 100 else "" for i in range(24)]
-        text[23] += "q" * (name == "typed")
-        draw = [f"cell {r} {c} {x} d0d0d0 101418" for r, line in enumerate(text) for c, x in enumerate(line) if x != " "]
+        text[23] += "q" * typed.get(name, 0)
+        r0, c0, r1, c1 = marks.get(name, (0, 0, 0, 0))
+        marked = {(r, c) for r in range(24) for c in range(80) if (r0, c0) <= (r, c) < (r1, c1)}
+        draw = [f"fill {8 * c} {16 * r} 8 16 d0d0d0" for r, c in sorted(marked)]
+        draw += [f"cell {r} {c} {x} " + ("101418 d0d0d0" if (r, c) in marked else "d0d0d0 101418")
+                 for r, line in enumerate(text) for c, x in enumerate(line) if x != " "]
         if first == 78:
-            draw.append(f"fill {8 * (name == 'typed')} 368 8 16 d0d0d0")
+            draw.append(f"fill {8 * typed.get(name, 0)} 368 8 16 d0d0d0")
         got = drawer["picture"]({"name": name, "grid": [24, 80], "behind": "101418", "input": "", "draw": draw}, glyphs)
         names = {x.split()[1]: x.split()[2] for x in got if x.startswith("colour ")}
         why = unlike(at / f"{name}.px", ["".join(names[c] for c in x[4:]) for x in got if x.startswith("row ")])
-        say(f"window.view.{name}", not why, f"{why}; {said}")
+        say(f"window.{'select' if name in marks or name in ('click', 'ended') else 'view'}.{name}", not why, f"{why}; {said}")
     shutil.rmtree(at, ignore_errors=True)
 
     # The editor in the window. What the server's screen shows must be the picture of the grid that the editor's session has,
@@ -704,6 +723,10 @@ def idle(server, editor, quiet, failures):
         # As much kept as may be, and the view above the bottom.
         "idle.history": ("yes | head -n 6000000; printf '\\033]2;full\\007'; read x",
                          ["limit 60000", "wait windows 1", "wait title full", "point 100 100", "wheel 2", "wait picture"], []),
+        # Held beyond the edge until there is nothing more to come: the timer that moved the view must be gone.
+        "idle.selecting": ("i=0; while [ $i -lt 60 ]; do i=$((i+1)); echo line $i; done; printf '\\033]2;full\\007'; read x",
+                           ["wait windows 1", "wait title full", "point 100 100", "press left", "point 100 -100", "pause 4000"],
+                           ["release left"]),
         # Not idle: a line a second. Without it a count that is always 0 would make every row green.
         "idle.counter": ("i=0; while :; do i=$((i+1)); echo line $i; sleep 1; done", first, []),
     }

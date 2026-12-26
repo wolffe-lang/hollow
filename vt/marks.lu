@@ -1,0 +1,51 @@
+//! vt: what is selected with the mouse, and its text. So far nothing is.
+
+/// A drag selects characters.
+pub const CHARACTERS: int = 1
+
+/// A drag selects words, from the double click on.
+pub const WORDS: int = 2
+
+/// A drag selects lines, from the triple click on.
+pub const LINES: int = 3
+
+/// Begin a selection at a place of the view.
+pub fn press(mut t: Vt, row: int, half: int, unit: int) {
+    t.redraw = true
+}
+
+/// Go on to another place of the view.
+pub fn drag(mut t: Vt, row: int, half: int) {
+    t.redraw = true
+}
+
+/// Move the nearer end to a place of the view.
+pub fn extend(mut t: Vt, row: int, half: int) {
+    t.redraw = true
+}
+
+/// The button is up.
+pub fn let_go(mut t: Vt) {
+    t.redraw = true
+}
+
+/// Select nothing.
+pub fn unmark(mut t: Vt) {
+    t.redraw = true
+}
+
+/// Whether anything is selected on the screen that is shown.
+pub fn has_marks(t: Vt) -> bool {
+    false
+}
+
+/// Whether a cell of the view is.
+pub fn marked(t: Vt, row: int, col: int) -> bool {
+    false
+}
+
+/// The text of what is selected.
+pub fn marked_text(mut t: Vt) -> List[byte] {
+    t.redraw = true
+    List[byte]()
+}
