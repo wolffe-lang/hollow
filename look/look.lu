@@ -1,0 +1,93 @@
+//! look: what a cell looks like. The terminal's cell, its palette and the cursor go in;
+//! plain colours, one character and a few small rectangles come out. Nothing is drawn
+//! here, and nothing outside vt is asked.
+
+use vt
+
+/// No cursor on the cell.
+pub const NONE: int = 0
+
+/// Where the cursor is and in what form it is drawn.
+pub struct Caret {
+    pub row: int,
+    pub col: int,
+    pub form: int,
+}
+
+/// Everything one can see of a cell. Two cells that look the same are equal.
+pub struct Look {
+    face: int,
+}
+
+/// A rectangle inside a cell, in pixels.
+pub struct Bar {
+    pub x: int,
+    pub y: int,
+    pub w: int,
+    pub h: int,
+    pub colour: int,
+}
+
+/// Some cells of a row: `from` and up to before `to`.
+pub struct Run {
+    pub from: int,
+    pub to: int,
+}
+
+/// What the cells looked like when they were last drawn.
+pub struct Shown {
+    cols: int,
+}
+
+/// The cursor of a terminal, in a window that has the keyboard or not.
+pub fn caret(mut t: vt.Vt, focused: bool) -> Caret {
+    Caret { row: 0, col: 0, form: NONE }
+}
+
+/// The look of the cell at a place, with the cursor at `c`.
+pub fn look(mut t: vt.Vt, row: int, col: int, c: Caret) -> Look {
+    Look { face: 0 }
+}
+
+/// The character, or 0 when none is to be seen.
+pub fn code(l: Look) -> int {
+    0
+}
+
+/// How many columns it takes: 1 or 2, or 0 for the second half of a wide one.
+pub fn columns(l: Look) -> int {
+    0
+}
+
+/// The colour of the character, as `0xRRGGBB`.
+pub fn ink(l: Look) -> int {
+    0
+}
+
+/// The colour behind it.
+pub fn paper(l: Look) -> int {
+    0
+}
+
+/// Whether the character is drawn twice, a pixel apart.
+pub fn is_bold(l: Look) -> bool {
+    false
+}
+
+/// The lines and the cursor over the character, in the order to draw them.
+pub fn bars(l: Look) -> List[Bar] {
+    List[Bar]()
+}
+
+/// Nothing drawn yet.
+pub fn unshown(rows: int, cols: int) -> Shown {
+    Shown { cols: cols }
+}
+
+/// Forget what was drawn, and take another size.
+pub fn forget(mut s: Shown, rows: int, cols: int) {}
+
+/// The cells of a row that do not look as they were drawn, which counts them as drawn.
+pub fn changes(mut s: Shown, mut t: vt.Vt, row: int, c: Caret) -> List[Run] {
+    List[Run]()
+}

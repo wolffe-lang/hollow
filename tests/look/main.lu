@@ -1,0 +1,198 @@
+//! What a cell looks like: its colours, its character, its lines, the cursor on it, and
+//! which cells of a row must be drawn again. Nothing is drawn here.
+
+use look
+use state
+use vt
+
+fn check(name: str, ok: bool, got: str) {
+    if ok { print("PASS {name}") } else { print("FAIL {name} (got {got})") }
+}
+
+fn feed(mut t: vt.Vt, s: str) {
+    var b = List[byte]()
+    for x in s.bytes() { (mut b).push(x) }
+    vt.feed(mut t, b, b.len)
+}
+
+fn hex(value: int) -> str {
+    let digits = "0123456789abcdef"
+    var s = ""
+    var at = 1048576
+    while at > 0 {
+        let d = value / at % 16
+        s = s + digits[d..d + 1]
+        at = at / 16
+    }
+    s
+}
+
+fn say(l: look.Look) -> str {
+    var s = "{look.code(l)} {hex(look.ink(l))} on {hex(look.paper(l))}"
+    if look.columns(l) != 1 { s = s + " x{look.columns(l)}" }
+    if look.is_bold(l) { s = s + " bold" }
+    for b in look.bars(l) { s = s + " {b.x},{b.y}+{b.w}x{b.h}={hex(b.colour)}" }
+    s
+}
+
+// The cell at the first column after `s`, with the cursor elsewhere.
+fn looks(name: str, s: str, want: str) {
+    var t = vt.new(3, 10, state.theme())
+    feed(mut t, s)
+    let none = look.Caret { row: 0, col: 0, form: look.NONE }
+    let got = say(look.look(mut t, 0, 0, none))
+    check(name, got == want, got)
+}
+
+// The cell under the cursor after `s`.
+fn caret(name: str, s: str, focused: bool, want: str) {
+    var t = vt.new(3, 10, state.theme())
+    feed(mut t, s)
+    let c = look.caret(mut t, focused)
+    let got = "{c.row} {c.col} " + say(look.look(mut t, c.row, c.col, c))
+    check(name, got == want, got)
+}
+
+// The runs of the first row to draw after `s`, when all was drawn before it.
+fn runs(name: str, before: str, s: str, want: str) {
+    var t = vt.new(2, 10, state.theme())
+    feed(mut t, before)
+    var shown = look.unshown(2, 10)
+    for r in 0..2 {
+        let c = look.caret(mut t, true)
+        let _all = look.changes(mut shown, mut t, r, c)
+    }
+    feed(mut t, s)
+    let c = look.caret(mut t, true)
+    var got = ""
+    for x in look.changes(mut shown, mut t, 0, c) { got = got + "{x.from}-{x.to} " }
+    check(name, got == want, got)
+}
+
+fn colours() {
+    looks("look.plain", "A", "65 e5e5e5 on 000000")
+    looks("look.palette", "\x1b[31;44mA", "65 cd0000 on 0000ee")
+    looks("look.cube.and.grey", "\x1b[38;5;208;48;5;240mA", "65 ff8700 on 585858")
+    looks("look.direct", "\x1b[38;2;1;2;3;48;2;4;5;6mA", "65 010203 on 040506")
+    looks("look.changed.palette", "\x1b]4;1;#123456\x07\x1b[31mA", "65 123456 on 000000")
+    looks("look.changed.text.colour", "\x1b]10;#abcdef\x07A", "65 abcdef on 000000")
+    looks("look.reverse", "\x1b[7;31;44mA", "65 0000ee on cd0000")
+    looks("look.reverse.screen", "\x1b[?5h\x1b[31;44mA", "65 0000ee on cd0000")
+    looks("look.reverse.twice", "\x1b[?5h\x1b[7;31;44mA", "65 cd0000 on 0000ee")
+    looks("look.bold.keeps.its.colour", "\x1b[1;31mA", "65 cd0000 on 000000 bold")
+    looks("look.dim", "\x1b[2;38;2;100;50;255;48;2;10;20;1mA", "65 4628aa on 0a1401")
+    looks("look.dim.reverse", "\x1b[2;7;38;2;100;50;255;48;2;10;20;1mA", "65 281e55 on 6432ff")
+    looks("look.italic.is.upright", "\x1b[3mA", "65 e5e5e5 on 000000")
+}
+
+fn characters() {
+    // Without a character the colour of the text is nothing one can see.
+    looks("look.space", "\x1b[31m ", "0 000000 on 000000")
+    looks("look.never.written", "", "0 000000 on 000000")
+    looks("look.hard.space", "\u{a0}", "0 000000 on 000000")
+    looks("look.space.in.colour", "\x1b[31;44m ", "0 0000ee on 0000ee")
+    looks("look.space.is.not.bold", "\x1b[1m ", "0 000000 on 000000")
+    looks("look.conceal", "\x1b[8;4;31;44mA", "0 0000ee on 0000ee")
+    looks("look.wide", "日", "26085 e5e5e5 on 000000 x2")
+    looks("look.cluster.shows.its.first", "e\u{301}", "101 e5e5e5 on 000000")
+    looks("look.family.shows.its.first", "👨‍👩‍👧", "128104 e5e5e5 on 000000 x2")
+}
+
+fn lines() {
+    looks("line.under", "\x1b[4mA", "65 e5e5e5 on 000000 0,14+8x1=e5e5e5")
+    looks("line.double", "\x1b[21mA", "65 e5e5e5 on 000000 0,13+8x1=e5e5e5 0,15+8x1=e5e5e5")
+    looks(
+        "line.curly",
+        "\x1b[4:3mA",
+        "65 e5e5e5 on 000000 0,15+2x1=e5e5e5 2,14+2x1=e5e5e5 4,13+2x1=e5e5e5 6,14+2x1=e5e5e5",
+    )
+    looks("line.dotted.is.single", "\x1b[4:4mA", "65 e5e5e5 on 000000 0,14+8x1=e5e5e5")
+    looks("line.of.its.own.colour", "\x1b[4;58;2;9;8;7mA", "65 e5e5e5 on 000000 0,14+8x1=090807")
+    looks("line.follows.reverse", "\x1b[4;7;31;44mA", "65 0000ee on cd0000 0,14+8x1=0000ee")
+    looks("line.strike", "\x1b[9;58;2;9;8;7mA", "65 e5e5e5 on 000000 0,8+8x1=e5e5e5")
+    looks("line.over", "\x1b[53mA", "65 e5e5e5 on 000000 0,0+8x1=e5e5e5")
+    looks("line.under.a.space", "\x1b[4;31m ", "0 cd0000 on 000000 0,14+8x1=cd0000")
+    looks("line.under.wide", "\x1b[4m日", "26085 e5e5e5 on 000000 x2 0,14+16x1=e5e5e5")
+}
+
+fn cursors() {
+    caret("cursor.block", "A\x1b[H", true, "0 0 65 000000 on e5e5e5")
+    caret("cursor.block.on.a.blank", "", true, "0 0 0 e5e5e5 on e5e5e5")
+    caret(
+        "cursor.block.of.its.own.colour",
+        "\x1b]12;#00ff00\x07A\x1b[H",
+        true,
+        "0 0 65 000000 on 00ff00",
+    )
+    caret("cursor.block.on.hidden.text", "\x1b[8mA\x1b[H", true, "0 0 0 ffffff on ffffff")
+    caret(
+        "cursor.block.on.its.own.colour",
+        "\x1b]12;#0000ee\x07\x1b[31;44mA\x1b[H",
+        true,
+        "0 0 65 0000ee on cd0000",
+    )
+    caret("cursor.bar", "A\x1b[H\x1b[6 q", true, "0 0 65 e5e5e5 on 000000 0,0+2x16=ffffff")
+    caret("cursor.underline", "A\x1b[H\x1b[3 q", true, "0 0 65 e5e5e5 on 000000 0,14+8x2=ffffff")
+    caret(
+        "cursor.bar.on.its.own.colour",
+        "\x1b[31;48;2;255;255;255mA\x1b[H\x1b[5 q",
+        true,
+        "0 0 65 cd0000 on ffffff 0,0+2x16=cd0000",
+    )
+    caret(
+        "cursor.without.focus",
+        "A\x1b[H\x1b[6 q",
+        false,
+        "0 0 65 e5e5e5 on 000000 0,0+8x1=ffffff 0,15+8x1=ffffff 0,1+1x14=ffffff 7,1+1x14=ffffff",
+    )
+    caret("cursor.hidden", "A\x1b[H\x1b[?25l", true, "0 0 65 e5e5e5 on 000000")
+    caret("cursor.hidden.without.focus", "A\x1b[H\x1b[?25l", false, "0 0 65 e5e5e5 on 000000")
+    caret("cursor.on.wide", "日\x1b[H", true, "0 0 26085 000000 on e5e5e5 x2")
+    caret("cursor.on.the.second.half", "日\x1b[1;2H", true, "0 0 26085 000000 on e5e5e5 x2")
+    caret("cursor.at.the.margin", "0123456789", true, "0 9 57 000000 on e5e5e5")
+}
+
+fn redrawing() {
+    runs("runs.nothing", "abc", "", "")
+    runs("runs.same.text.again", "abc\x1b[2;1H", "\x1b[Habc\x1b[2;1H", "")
+    runs("runs.one.cell", "abcdef\x1b[2;1H", "\x1b[1;3HX\x1b[2;1H", "2-3 ")
+    runs("runs.two.places", "abcdef\x1b[2;1H", "\x1b[1;1HX\x1b[1;5HYZ\x1b[2;1H", "0-1 4-6 ")
+    runs("runs.cursor.moves", "abcdef\x1b[1;2H", "\x1b[1;5H", "1-2 4-5 ")
+    runs("runs.cursor.leaves", "abcdef\x1b[1;2H", "\x1b[2;5H", "1-2 ")
+    runs("runs.colour", "abc\x1b[2;1H", "\x1b[1;2H\x1b[31mb\x1b[2;1H", "1-2 ")
+    runs("runs.invisible.colour", "a c\x1b[2;1H", "\x1b[1;2H\x1b[31m \x1b[2;1H", "")
+    runs("runs.wide.whole", "日本\x1b[2;1H", "\x1b[1;3H中\x1b[2;1H", "2-4 ")
+    runs("runs.wide.colour", "日本\x1b[2;1H", "\x1b[H\x1b[31m日\x1b[2;1H", "0-2 ")
+    runs("runs.wide.to.narrow", "日本\x1b[2;1H", "\x1b[Hab\x1b[2;1H", "0-2 ")
+    runs("runs.narrow.to.wide", "abcd\x1b[2;1H", "\x1b[1;2H日\x1b[2;1H", "1-3 ")
+    runs("runs.new.palette", "\x1b[31ma\x1b[mb\x1b[2;1H", "\x1b]4;1;#010203\x07", "0-1 ")
+    runs("runs.whole.row", "ab\x1b[2;1H", "\x1b[H\x1b[41m\x1b[2K\x1b[2;1H", "0-10 ")
+}
+
+fn unknown() {
+    var t = vt.new(2, 10, state.theme())
+    var shown = look.unshown(2, 10)
+    let c = look.caret(mut t, true)
+    var got = ""
+    for r in 0..2 {
+        for x in look.changes(mut shown, mut t, r, c) { got = got + "{r}:{x.from}-{x.to} " }
+    }
+    check("runs.first.time", got == "0:0-10 1:0-10 ", got)
+    look.forget(mut shown, 2, 7)
+    vt.resize(mut t, 2, 7)
+    got = ""
+    for r in 0..2 {
+        for x in look.changes(mut shown, mut t, r, c) { got = got + "{r}:{x.from}-{x.to} " }
+    }
+    check("runs.after.a.new.size", got == "0:0-7 1:0-7 ", got)
+}
+
+fn main() {
+    colours()
+    characters()
+    lines()
+    cursors()
+    redrawing()
+    unknown()
+    print("DONE look")
+}

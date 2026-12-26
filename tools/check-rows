@@ -42,7 +42,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / ".wolf-bin" / "bin"
 WORK = ROOT / ".work" / "rows"
-MODULES = ("vt", "unicode", "keys", "child", "pace", "horizon")
+MODULES = ("vt", "unicode", "keys", "child", "pace", "horizon", "look")
 SHARED = ("state", "typed", "lair")
 ENGINES = ("native", "checked", "lupin")
 SECONDS = 300
@@ -150,7 +150,7 @@ def whole(family, engines, wanted, quiet, failures, full=False):
 def printed(family):
     """The rows a family's program names itself."""
     text = (ROOT / "tests" / family / "main.lu").read_text()
-    return re.findall(r'^ *(?:check|run|fits)\(\s*"([^"]+)"', text, re.M)
+    return re.findall(r'^ *(?:check|run|fits|looks|caret|runs)\(\s*"([^"]+)"', text, re.M)
 
 
 def second(home, states, failures):
@@ -425,6 +425,8 @@ def main():
         checked += whole("hostile", engines, printed("hostile"), a.quiet, failures, full=True)
     if a.family in (None, "pace"):
         checked += whole("pace", engines, printed("pace"), a.quiet, failures)
+    if a.family in (None, "look"):
+        checked += whole("look", engines, printed("look"), a.quiet, failures)
     if a.family in (None, "child"):
         if "native" in engines:
             checked += whole("child", ["native"], printed("child"), a.quiet, failures)
