@@ -20,6 +20,18 @@ window is still blank**, because the cells are not drawn yet.
 
 There are no tabs and no splits, and there will be none: the desktop arranges windows. The cursor does not blink.
 
+## What it asks for
+
+The manifest names what a program may do, and each capability has one reason:
+
+| Capability | Why |
+|---|---|
+| `env` | the shell, the home directory and the display server's address come from the environment |
+| `exec` | the shell runs on a terminal of its own, and hollow waits for its end |
+| `fs` | the user's shell in `/etc/passwd`, the terminal's end, and the memory for pictures |
+| `net` | the display server's socket on this machine; hollow opens no other connection |
+| `ffi` | **not asked for yet.** It comes with [pigment](https://github.com/wolffe-lang/pigment), which draws the cells: that library calls the C library for memory and for mapping the pictures, and asks it of every program that uses it. hollow's own files contain no foreign call and no `unsafe`, which `tools/check-source` enforces |
+
 ## Working on it
 
 ```sh

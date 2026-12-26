@@ -24,6 +24,7 @@ LICENCES = {
 }
 NOTICES = {
     "notices/unicode.txt": "e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96",
+    "notices/spleen.txt": "f33fe8679d5b2abecc4f1313ce6c6bfa58262964de5f7bca146596a7318047af",
 }
 COPIED = ("unicode", "horizon", "tests/lair")
 PURE = {"vt": {"unicode"}, "keys": set(), "pace": set(), "look": {"vt"}}
