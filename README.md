@@ -4,8 +4,9 @@ The terminal of aurora, a desktop for [PAX](https://github.com/wolffe-lang/pax),
 [wolf](https://github.com/wolffe-lang/wolf-lang). One window, one shell: programs write to it as to any terminal, and it
 draws the cells.
 
-**Status: early.** A shell or an editor runs in a window: hollow draws its cells in an 8x16 bitmap font, tells it its size,
-and sends it the keys. There is no mouse, no scrollback and no copying yet.
+**Status: early.** A shell runs in a window: hollow draws its cells in an 8x16 bitmap font, tells it its size, and sends it
+the keys. The [yew](https://github.com/wolffe-lang/yew) editor runs correctly against the same terminal without a window, and
+has not been tried in one. There is no mouse, no scrollback and no copying yet, and nothing has run on PAX.
 
 ## What it promises
 
@@ -13,10 +14,11 @@ and sends it the keys. There is no mouse, no scrollback and no copying yet.
   might send is either acted on or named in [docs/SEQUENCES.md](docs/SEQUENCES.md) as having no effect.
 - **Unknown means nothing happens.** A sequence hollow does not know is swallowed whole. It is never taken for a similar one,
   and no answer hollow sends contains text a program chose.
-- **Idle means zero.** With nothing changing, hollow does not wake.
+- **Idle means zero.** With nothing changing, hollow does not wake. It is built that way; no test measures it yet.
 - **Your program gets the keys.** hollow will keep only these for itself, and only once each does something: Ctrl+Shift with C
   (copy), V (paste), F (find), N (new window), `+`, `-` and 0 (text size). Every other Ctrl+Shift key goes to the program.
-- **Tests first.** Every row was committed failing before the code that turns it green.
+- **Tests first.** A row is committed failing before the code that turns it green, and planted faults show that the rows can
+  fail.
 
 There are no tabs and no splits, and there will be none: the desktop arranges windows. The cursor does not blink.
 
