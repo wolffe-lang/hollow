@@ -177,3 +177,35 @@ within = "fn show("
 edits = [["region one { turn(mut h) }", "turn(mut h)"]]
 family = "window"
 red = ["window.memory.stays"]
+
+[[plant]]
+name = "forget the second half of a wide character"
+file = "look/look.lu"
+within = "pub fn changes("
+edits = [["whole = col + columns(new)", "whole = col + 1"]]
+family = "look"
+red = ["runs.wide.colour", "runs.wide.whole"]
+
+[[plant]]
+name = "let the cursor vanish on its own colour"
+file = "look/look.lu"
+within = "fn seen("
+edits = [["if first != paper { return first }", "if first >= 0 { return first }"]]
+family = "look"
+red = ["cursor.block.on.its.own.colour", "cursor.bar.on.its.own.colour", "cursor.block.on.hidden.text"]
+
+[[plant]]
+name = "draw a space again for the colour of its text"
+file = "look/look.lu"
+within = "fn at("
+edits = [["        ink = paper\n    }\n    if a & vt.BOLD", "        ink += 0\n    }\n    if a & vt.BOLD"]]
+family = "look"
+red = ["runs.invisible.colour", "look.space"]
+
+[[plant]]
+name = "take the whole cluster for one that was never written"
+file = "vt/print.lu"
+within = "pub fn code("
+edits = [["{ return ch as int }", "{ if ch as int < 0 { return 1 } }"]]
+family = "look"
+red = ["look.cluster.shows.its.first", "look.family.shows.its.first"]
