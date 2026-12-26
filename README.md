@@ -7,7 +7,8 @@ draws the cells.
 **Status: early.** A shell runs in a window: hollow draws its cells in an 8x16 bitmap font, tells it its size, and sends it
 the keys. The [yew](https://github.com/wolffe-lang/yew) editor runs correctly against the same terminal without a window, and
 what it wrote there is shown in a window pixel for pixel. The wheel and Shift with PageUp, PageDown, Home
-and End show what left the screen. There is no copying yet, programs do not get the mouse, and nothing has run on PAX.
+and End show what left the screen, and the mouse selects text. What is selected cannot be copied yet: that waits for the
+display server's clipboard. Programs do not get the mouse, and nothing has run on PAX.
 
 ## What it promises
 
@@ -31,6 +32,13 @@ of 60 letters. The memory is taken as lines are kept, 64 KiB at a time, and at t
 for new ones. The end is yours to move: `hollow --history 500` for 500 MiB, `--history all` for no
 end, `--history none` to keep nothing. `clear` and any program that sends `CSI 3 J` empties it. A program on the alternate
 screen, such as an editor, leaves nothing behind. Lines are laid out anew for the width of the window when they are shown.
+
+## Selecting
+
+Drag with the left button; a double click takes a word, a triple click a line, and dragging on goes on by words or lines. A
+word is what blanks, quotes and brackets leave together, so a path or an address is one. Shift and a click move the nearer
+end. Held beyond the upper or lower edge, the view moves along. What is selected stays on its text while more is written, and
+ends when that text changes, with the next click, or with a key that sends something.
 
 There are no tabs and no splits, and there will be none: the desktop arranges windows. The cursor does not blink.
 
