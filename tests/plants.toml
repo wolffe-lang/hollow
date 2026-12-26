@@ -299,3 +299,27 @@ within = "fn settle("
 edits = [["            rows: h.fit.rows,", "            rows: was.rows,"]]
 family = "window"
 red = ["window.replay.larger"]
+
+[[plant]]
+name = "never sleep longer than a second"
+file = "pace/pace.lu"
+within = "pub fn wait("
+edits = [["{ return -1 }", "{ return 1000 }"]]
+family = "idle"
+red = ["idle.start", "idle.typed", "idle.flood", "idle.hidden", "idle.forgotten.update", "idle.hidden.update"]
+
+[[plant]]
+name = "look again and again after a forgotten update"
+file = "pace/pace.lu"
+within = "pub fn wait("
+edits = [["{ return -1 }", "{ return if p.late then 20000 else -1 }"]]
+family = "idle"
+red = ["idle.forgotten.update", "idle.hidden.update"]
+
+[[plant]]
+name = "always wait for room to write to the server"
+file = "hollow.lu"
+within = "fn listen_for("
+edits = [["(if horizon.wants_write(h.k) then poll.WRITE else 0)", "poll.WRITE"]]
+family = "idle"
+red = ["idle.start", "idle.hidden"]

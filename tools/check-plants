@@ -6,7 +6,7 @@
 The fault goes into a copy of the tree. A plant passes when every name in its `red` list is among the
 failures. The run starts with the unchanged copy, which must be green, so that a tree that is red for
 another reason cannot pass for a caught fault. Plants run on the native build, on the plant's family only.
-Those of the family `window` need the display server without a screen (tools/build-server); without --server the run
+Those of the families `window` and `idle` need the display server without a screen (tools/build-server); without --server the run
 says that they were left out.
 """
 import argparse
@@ -18,6 +18,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 COPY = ROOT / ".work" / "plants" / "tree"
+
+# These families need the display server.
+SERVED = ("window", "idle")
 
 
 def fresh():
@@ -49,7 +52,7 @@ def spoil(plant):
 
 def rows(family, server):
     got = subprocess.run([sys.executable, "-I", "tools/check-rows", "--quiet", "--engine", "native", "--family", family,
-                          *(["--server", server] if family == "window" else [])],
+                          *(["--server", server] if family in SERVED else [])],
                          cwd=COPY, capture_output=True, text=True)
     return got.returncode, got.stdout + got.stderr
 
@@ -67,9 +70,9 @@ def main():
     only, server = a.only, str(a.server.resolve()) if a.server else None
     plants = [x for x in tomllib.loads((ROOT / "tests/plants.toml").read_text())["plant"]
               if not only or only in x["name"]]
-    if not server and any(x["family"] == "window" for x in plants):
-        plants = [x for x in plants if x["family"] != "window"]
-        print("NOTE the plants of the window were not run: they need --server PATH")
+    if not server and any(x["family"] in SERVED for x in plants):
+        plants = [x for x in plants if x["family"] not in SERVED]
+        print("NOTE the plants of the window and of idle were not run: they need --server PATH")
     fresh()
     for family in sorted({x["family"] for x in plants}):
         code, out = rows(family, server)
