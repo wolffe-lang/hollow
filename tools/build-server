@@ -4,13 +4,15 @@
     python3 -I tools/build-server [--from REPOSITORY]
 
 It has no screen: a file of steps is the user's hands. The result is .work/server/horizon-headless, built with this
-repository's own pinned compiler. The client files in horizon/ must be the same commit's, byte for byte.
+repository's own pinned compiler. The client files in horizon/ must be the same commit's, byte for byte. The server
+draws with pigment too: it gets the tree that tools/fetch-pigment put here, and must name the same commit of it.
 """
 import argparse
 import os
 import shutil
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -34,6 +36,12 @@ def main():
     for ours, theirs in COPIES.items():
         if (ROOT / "horizon" / ours).read_bytes() != (tree / theirs).read_bytes():
             raise SystemExit(f"FAIL horizon/{ours} is not {theirs} of {commit}")
+    pins = dict(x.split(" ", 1) for x in (ROOT / "pins/pigment").read_text().splitlines() if x and x[0] != "#")
+    wanted = tomllib.loads((tree / "wolf-toolchain.toml").read_text())["pigment"]["rev"]
+    if wanted != pins["commit"]:
+        raise SystemExit(f"FAIL the server draws with pigment {wanted}, and pins/pigment names {pins['commit']}")
+    subprocess.run([sys.executable, "-I", ROOT / "tools/fetch-pigment", "--check"], check=True)
+    shutil.copytree(ROOT / ".deps" / "pigment", tree / ".wolf-bin" / "pigment", ignore=shutil.ignore_patterns(".lu-cache"))
     env = {**os.environ, "WOLF_STD": str(WOLF.parent / "std")}
     got = subprocess.run([WOLF, "build", "--release", "server/headless.lu", "-o", HOME / "horizon-headless"], cwd=tree, env=env,
                          capture_output=True, text=True)

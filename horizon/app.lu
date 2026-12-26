@@ -401,7 +401,7 @@ pub const POOL_PROBLEM_OVER_ALLOWANCE: int = 0
 /// The machine is short of memory, or the pools of all clients together have reached their limit.
 pub const POOL_PROBLEM_NO_MEMORY: int = 1
 
-/// Blue, green, red, ignored. Opaque.
+/// Blue, green, red, ignored. Opaque everywhere, whatever opaque said.
 pub const FORMAT_BGRX: int = 0
 
 /// Blue, green, red, alpha; colour already multiplied by alpha.
@@ -635,7 +635,7 @@ pub struct Rect {
     height: int,
 }
 
-/// Where a popup goes.
+/// Where a popup goes. anchor is in pixels of the parent, may be empty and may reach outside it. gap is the distance from the anchor, below 0 to overlap it. width and height are the box that is seen, without its shadow, which the server draws; they may be cut to the room there is.
 pub struct Placement {
     anchor: Rect,
     side: int,
@@ -812,7 +812,7 @@ pub struct SurfaceId {
     id: int,
 }
 
-/// Draw at this size, scale and state. The top and bottom corners will be cut to circles of these radii, in pixels; 0 is not cut.
+/// Draw at this size, scale and state. A length in points is that many times scale_num / scale_den pixels, to the nearest, halves up. The top and bottom corners will be cut to circles of these radii, in pixels; 0 is not cut.
 pub struct SurfaceConfigure {
     /// The id of the surface it is for.
     object: int,
@@ -827,7 +827,7 @@ pub struct SurfaceConfigure {
     round_bottom: int,
 }
 
-/// Draw now for the next refresh.
+/// Draw now for the next refresh. Buffers that became free by the last one were released before this.
 pub struct SurfaceFrame {
     /// The id of the surface it is for.
     object: int,
@@ -962,7 +962,7 @@ pub struct KeyboardGone {
     object: int,
 }
 
-/// This surface has the keyboard now.
+/// This surface has the keyboard now. held is the keys already down, at most 32, which is more than hands hold: a further one is left out.
 pub struct KeyboardEnter {
     /// The id of the keyboard it is for.
     object: int,
@@ -1193,7 +1193,7 @@ fn pull_enum_refusal(mut c: Cursor) -> int {
 }
 
 fn put_enum_refusal(mut w: Writer, n: int) {
-    if !is_refusal(n) { w.bad = true }
+    if !is_refusal(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -1243,7 +1243,7 @@ fn pull_enum_farewell(mut c: Cursor) -> int {
 }
 
 fn put_enum_farewell(mut w: Writer, n: int) {
-    if !is_farewell(n) { w.bad = true }
+    if !is_farewell(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -1261,7 +1261,7 @@ fn pull_enum_pool_problem(mut c: Cursor) -> int {
 }
 
 fn put_enum_pool_problem(mut w: Writer, n: int) {
-    if !is_pool_problem(n) { w.bad = true }
+    if !is_pool_problem(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -1279,7 +1279,7 @@ fn pull_enum_format(mut c: Cursor) -> int {
 }
 
 fn put_enum_format(mut w: Writer, n: int) {
-    if !is_format(n) { w.bad = true }
+    if !is_format(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -1321,7 +1321,7 @@ fn pull_enum_wanted_state(mut c: Cursor) -> int {
 }
 
 fn put_enum_wanted_state(mut w: Writer, n: int) {
-    if !is_wanted_state(n) { w.bad = true }
+    if !is_wanted_state(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -1339,7 +1339,7 @@ fn pull_enum_popup_kind(mut c: Cursor) -> int {
 }
 
 fn put_enum_popup_kind(mut w: Writer, n: int) {
-    if !is_popup_kind(n) { w.bad = true }
+    if !is_popup_kind(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -1357,7 +1357,7 @@ fn pull_enum_side(mut c: Cursor) -> int {
 }
 
 fn put_enum_side(mut w: Writer, n: int) {
-    if !is_side(n) { w.bad = true }
+    if !is_side(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -1375,7 +1375,7 @@ fn pull_enum_align(mut c: Cursor) -> int {
 }
 
 fn put_enum_align(mut w: Writer, n: int) {
-    if !is_align(n) { w.bad = true }
+    if !is_align(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -1421,7 +1421,7 @@ fn pull_enum_button(mut c: Cursor) -> int {
 }
 
 fn put_enum_button(mut w: Writer, n: int) {
-    if !is_button(n) { w.bad = true }
+    if !is_button(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -1439,7 +1439,7 @@ fn pull_enum_press(mut c: Cursor) -> int {
 }
 
 fn put_enum_press(mut w: Writer, n: int) {
-    if !is_press(n) { w.bad = true }
+    if !is_press(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -1457,7 +1457,7 @@ fn pull_enum_scroll_kind(mut c: Cursor) -> int {
 }
 
 fn put_enum_scroll_kind(mut w: Writer, n: int) {
-    if !is_scroll_kind(n) { w.bad = true }
+    if !is_scroll_kind(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -1475,7 +1475,7 @@ fn pull_enum_shape(mut c: Cursor) -> int {
 }
 
 fn put_enum_shape(mut w: Writer, n: int) {
-    if !is_shape(n) { w.bad = true }
+    if !is_shape(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -1493,7 +1493,7 @@ fn pull_enum_item_kind(mut c: Cursor) -> int {
 }
 
 fn put_enum_item_kind(mut w: Writer, n: int) {
-    if !is_item_kind(n) { w.bad = true }
+    if !is_item_kind(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -1519,7 +1519,7 @@ fn pull_enum_item_role(mut c: Cursor) -> int {
 }
 
 fn put_enum_item_role(mut w: Writer, n: int) {
-    if !is_item_role(n) { w.bad = true }
+    if !is_item_role(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -1563,7 +1563,7 @@ fn pull_enum_weight(mut c: Cursor) -> int {
 }
 
 fn put_enum_weight(mut w: Writer, n: int) {
-    if !is_weight(n) { w.bad = true }
+    if !is_weight(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -1593,7 +1593,7 @@ fn pull_enum_closing(mut c: Cursor) -> int {
 }
 
 fn put_enum_closing(mut w: Writer, n: int) {
-    if !is_closing(n) { w.bad = true }
+    if !is_closing(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -2322,7 +2322,7 @@ fn check_event(kind: int, mut c: Cursor) -> bool {
     }
 }
 
-/// An event's name, for messages to people.
+/// A message's name, for messages to people.
 fn event_name(kind: int) -> str {
     match kind {
         5 => "link.group",
@@ -2364,6 +2364,54 @@ fn event_name(kind: int) -> str {
         75 => "menu.opening",
         79 => "notice.acted",
         80 => "notice.closed",
+        _ => "nothing",
+    }
+}
+
+/// A message's name, for messages to people.
+fn own_name(kind: int) -> str {
+    match kind {
+        1 => "link.admit",
+        2 => "link.hello",
+        3 => "link.sync",
+        4 => "link.pong",
+        12 => "desk.make_surface",
+        13 => "desk.make_pool",
+        14 => "desk.make_window",
+        15 => "desk.make_popup",
+        21 => "pool.end",
+        22 => "pool.opened",
+        23 => "pool.make_buffer",
+        26 => "buffer.end",
+        28 => "surface.end",
+        29 => "surface.attach",
+        30 => "surface.damage",
+        31 => "surface.opaque",
+        32 => "surface.input",
+        33 => "surface.accept",
+        34 => "surface.want_frame",
+        35 => "surface.commit",
+        38 => "window.end",
+        39 => "window.title",
+        40 => "window.app_id",
+        41 => "window.limits",
+        42 => "window.parent",
+        43 => "window.background",
+        44 => "window.open",
+        45 => "window.ask_state",
+        46 => "window.ask_attention",
+        48 => "popup.end",
+        49 => "popup.place",
+        56 => "pointer.cursor_shape",
+        57 => "pointer.cursor_image",
+        69 => "menus.make_menu",
+        70 => "menu.end",
+        71 => "menu.put",
+        72 => "menu.remove",
+        73 => "menu.commit",
+        76 => "notices.post",
+        77 => "notice.end",
+        78 => "notice.change",
         _ => "nothing",
     }
 }
@@ -2598,19 +2646,19 @@ pub fn surface_attach(mut c: Client, surface_: SurfaceId, buffer: BufferId) -> b
     write_surface_attach(mut c.out, surface_.id, buffer)
 }
 
-/// What differs from the content now shown. Adds to earlier damage. The answer is false if nothing was sent.
+/// What differs from the content now shown. Adds to earlier damage: more than 64 rectangles go in as many requests as they need, before one commit. The answer is false if nothing was sent.
 pub fn surface_damage(mut c: Client, surface_: SurfaceId, rects: List[Rect]) -> bool {
     if !may_ask(c, surface_.id, SURFACE, 0) then return false
     write_surface_damage(mut c.out, surface_.id, rects)
 }
 
-/// Where nothing behind can be seen. Replaces. The answer is false if nothing was sent.
+/// Where nothing behind can be seen. The first after a commit replaces, further ones before the next commit add. The server may use less than was claimed. A bgrx picture needs none: it is opaque everywhere. The answer is false if nothing was sent.
 pub fn surface_opaque(mut c: Client, surface_: SurfaceId, rects: List[Rect]) -> bool {
     if !may_ask(c, surface_.id, SURFACE, 0) then return false
     write_surface_opaque(mut c.out, surface_.id, rects)
 }
 
-/// Where the pointer can hit. Replaces. The answer is false if nothing was sent.
+/// Where the pointer can hit. The first after a commit replaces, further ones before the next commit add. It is kept exactly. Once one says everywhere, all of it can until the commit. A connection may have 65,536 rectangles, those not yet committed and those in force together: one more is over_limit. Each counts 32 bytes against pool_bytes. The answer is false if nothing was sent.
 pub fn surface_input(mut c: Client, surface_: SurfaceId, everywhere: bool, rects: List[Rect]) -> bool {
     if !may_ask(c, surface_.id, SURFACE, 0) then return false
     write_surface_input(mut c.out, surface_.id, everywhere, rects)
@@ -2634,7 +2682,7 @@ pub fn surface_commit(mut c: Client, surface_: SurfaceId) -> bool {
     write_surface_commit(mut c.out, surface_.id)
 }
 
-/// Draw at this size, scale and state. The top and bottom corners will be cut to circles of these radii, in pixels; 0 is not cut.
+/// Draw at this size, scale and state. A length in points is that many times scale_num / scale_den pixels, to the nearest, halves up. The top and bottom corners will be cut to circles of these radii, in pixels; 0 is not cut.
 pub fn as_surface_configure(e: Event) -> SurfaceConfigure ! {other} {
     if e.kind != SURFACE_CONFIGURE then return other
     var c = cursor(take copy e.bytes)
@@ -2644,7 +2692,7 @@ pub fn as_surface_configure(e: Event) -> SurfaceConfigure ! {other} {
     m
 }
 
-/// Draw now for the next refresh.
+/// Draw now for the next refresh. Buffers that became free by the last one were released before this.
 pub fn as_surface_frame(e: Event) -> SurfaceFrame ! {other} {
     if e.kind != SURFACE_FRAME then return other
     var c = cursor(take copy e.bytes)
@@ -2673,7 +2721,7 @@ pub fn window_app_id(mut c: Client, window_: WindowId, id: str) -> bool {
     write_window_app_id(mut c.out, window_.id, id)
 }
 
-/// 0 means no limit. Before open, applies at open. The answer is false if nothing was sent.
+/// In pixels, 0 for no limit; send them again when the scale changes. Before open, applies at open. The answer is false if nothing was sent.
 pub fn window_limits(mut c: Client, window_: WindowId, min_width: int, min_height: int, max_width: int, max_height: int) -> bool {
     if !may_ask(c, window_.id, WINDOW, 0) then return false
     write_window_limits(mut c.out, window_.id, min_width, min_height, max_width, max_height)
@@ -2722,7 +2770,7 @@ pub fn popup_end(mut c: Client, popup_: PopupId) -> bool {
     write_popup_end(mut c.out, popup_.id)
 }
 
-/// Asks for a new position; answered by placed and configure. The answer is false if nothing was sent.
+/// Asks for a new position; answered by placed and configure. A popup that does not fit on the side goes to the opposite one, then slides along it, then is made smaller. The answer is false if nothing was sent.
 pub fn popup_place(mut c: Client, popup_: PopupId, place: Placement) -> bool {
     if !may_ask(c, popup_.id, POPUP, 0) then return false
     write_popup_place(mut c.out, popup_.id, place)
@@ -2844,7 +2892,7 @@ pub fn as_keyboard_gone(e: Event) -> KeyboardGone ! {other} {
     read_keyboard_gone(e.object)
 }
 
-/// This surface has the keyboard now.
+/// This surface has the keyboard now. held is the keys already down, at most 32, which is more than hands hold: a further one is left out.
 pub fn as_keyboard_enter(e: Event) -> KeyboardEnter ! {other} {
     if e.kind != KEYBOARD_ENTER then return other
     var c = cursor(take copy e.bytes)
@@ -2958,7 +3006,7 @@ pub fn root_notices(c: Client) -> NoticesId {
     NoticesId { id: root(c, "notices") }
 }
 
-/// Tells the user. With about, dealing with it shows that window. The new object's id is 0 if nothing was sent.
+/// Tells the user. With about, dealing with it shows that window. It has at most 4 buttons, for it asks one short question: a program with more to ask opens a window. The new object's id is 0 if nothing was sent.
 pub fn notices_post(mut c: Client, notices_: NoticesId, title: str, text: str, weight: int, about: WindowId, actions: List[Action]) -> NoticeId {
     if !may_ask(c, notices_.id, NOTICES, 0) then return NoticeId { id: 0 }
     let fresh = NoticeId { id: make(mut c, NOTICE) }
@@ -3028,7 +3076,7 @@ pub const FAULT_WRONG_STATE: int = 7
 /// A new id is not higher than the last, or in the other side's half.
 pub const FAULT_BAD_ID: int = 8
 
-/// Too many objects.
+/// Too many objects, or too many rectangles of input.
 pub const FAULT_OVER_LIMIT: int = 9
 
 /// The client left too much unread.
@@ -3301,9 +3349,22 @@ struct Writer {
     taken: int,
     start: int,
     sequence: int,
+    /// Whether the message being written cannot be sent, and which rule it breaks, with that rule's numbers. Only
+    /// numbers are kept here: a server may work in a region that is gone after each turn.
     bad: bool,
+    rule: int,
+    rule_a: int,
+    rule_b: int,
+    rule_c: int,
     last_object: int,
     last_kind: int,
+    /// The first message that could not be written, since the start or since it was cleared; its kind is 0 for none.
+    lost_kind: int,
+    lost_object: int,
+    lost_rule: int,
+    lost_a: int,
+    lost_b: int,
+    lost_c: int,
 }
 
 fn writer() -> Writer {
@@ -3315,9 +3376,47 @@ fn writer() -> Writer {
         start: 0,
         sequence: 1,
         bad: false,
+        rule: 0,
+        rule_a: 0,
+        rule_b: 0,
+        rule_c: 0,
         last_object: 0,
         last_kind: 0,
+        lost_kind: 0,
+        lost_object: 0,
+        lost_rule: 0,
+        lost_a: 0,
+        lost_b: 0,
+        lost_c: 0,
     }
+}
+
+const RULE_RANGE: int = 1
+
+const RULE_FLAGS: int = 2
+
+const RULE_VALUE: int = 3
+
+const RULE_LONG: int = 4
+
+const RULE_ZERO: int = 5
+
+const RULE_COUNT: int = 6
+
+const RULE_NO_OBJECT: int = 7
+
+const RULE_LARGE: int = 8
+
+const RULE_STATE: int = 9
+
+/// The message being written breaks a rule. The first one counts.
+fn spoil(mut w: Writer, rule: int, a: int, b: int, c: int) {
+    if w.bad then return
+    w.bad = true
+    w.rule = rule
+    w.rule_a = a
+    w.rule_b = b
+    w.rule_c = c
 }
 
 fn put_byte(mut w: Writer, n: int) {
@@ -3349,7 +3448,7 @@ fn put_raw(mut w: Writer, n: int) {
 
 fn put_i32(mut w: Writer, n: int, low: int, high: int) {
     if n < low || n > high {
-        w.bad = true
+        spoil(mut w, RULE_RANGE, n, low, high)
         return
     }
     put_raw(mut w, n)
@@ -3361,7 +3460,7 @@ fn put_u32(mut w: Writer, n: int, low: int, high: int) {
 
 fn put_wide(mut w: Writer, n: int, low: int, high: int) {
     if n < low || n > high {
-        w.bad = true
+        spoil(mut w, RULE_RANGE, n, low, high)
         return
     }
     put_pad(mut w, 8)
@@ -3379,7 +3478,7 @@ fn put_u64(mut w: Writer, n: u64) {
 
 fn put_flags(mut w: Writer, n: int, known: int) {
     if n < 0 || n & !known != 0 {
-        w.bad = true
+        spoil(mut w, RULE_FLAGS, n, 0, 0)
         return
     }
     put_raw(mut w, n)
@@ -3387,7 +3486,7 @@ fn put_flags(mut w: Writer, n: int, known: int) {
 
 fn put_run(mut w: Writer, run: List[byte], most: int) {
     if run.len > most {
-        w.bad = true
+        spoil(mut w, RULE_LONG, run.len, most, 0)
         return
     }
     put_raw(mut w, run.len)
@@ -3399,7 +3498,7 @@ fn put_run(mut w: Writer, run: List[byte], most: int) {
 
 fn put_string(mut w: Writer, s: str, most: int) {
     for b in s.bytes() {
-        if b as int == 0 { w.bad = true }
+        if b as int == 0 { spoil(mut w, RULE_ZERO, 0, 0, 0) }
     }
     put_run(mut w, s.bytes(), most)
 }
@@ -3410,11 +3509,12 @@ fn put_memory(mut w: Writer, m: Memory) {
 }
 
 fn put_count(mut w: Writer, n: int, most: int) {
+    if n > most { spoil(mut w, RULE_COUNT, n, most, 0) }
     put_u32(mut w, n, 0, most)
 }
 
 fn put_id(mut w: Writer, id: int, optional: bool) {
-    if id == 0 && !optional { w.bad = true }
+    if id == 0 && !optional { spoil(mut w, RULE_NO_OBJECT, 0, 0, 0) }
     put_u32(mut w, id, 0, 4294967295)
 }
 
@@ -3435,11 +3535,20 @@ fn drop_to(mut w: Writer, len: int) {
     }
 }
 
-/// Closes a message. One that would break a rule is taken back, and the answer is false.
+/// Closes a message. One that would break a rule is taken back and remembered, and the answer is false.
 fn end_message(mut w: Writer, object: int, kind: int) -> bool {
     put_pad(mut w, 8)
     let size = w.size - w.start
-    if w.bad || size > LARGEST {
+    if size > LARGEST { spoil(mut w, RULE_LARGE, size, LARGEST, 0) }
+    if w.bad {
+        if w.lost_kind == 0 {
+            w.lost_kind = kind
+            w.lost_object = object
+            w.lost_rule = w.rule
+            w.lost_a = w.rule_a
+            w.lost_b = w.rule_b
+            w.lost_c = w.rule_c
+        }
         drop_to(mut w, w.start)
         return false
     }
@@ -3453,6 +3562,43 @@ fn end_message(mut w: Writer, object: int, kind: int) -> bool {
     w.last_object = object
     w.last_kind = kind
     true
+}
+
+/// A message that broke a rule of its description, or that its object's state did not allow, so that nothing was sent.
+pub struct Unwritten {
+    /// Its name, such as "pool.ready" or "surface.damage", or "" for none.
+    event: str,
+    object: int,
+    why: str,
+}
+
+/// The rule that the first message that could not be sent broke.
+fn reason(w: Writer) -> str {
+    let rule = w.lost_rule
+    if rule == RULE_RANGE then return "{w.lost_a} is not in {w.lost_b} to {w.lost_c}"
+    if rule == RULE_FLAGS then return "{w.lost_a} has unknown flags"
+    if rule == RULE_VALUE then return "{w.lost_a} is not a declared value"
+    if rule == RULE_LONG then return "a string of {w.lost_a} bytes, at most {w.lost_b}"
+    if rule == RULE_ZERO then return "a string with a zero byte"
+    if rule == RULE_COUNT then return "a list of {w.lost_a}, at most {w.lost_b}"
+    if rule == RULE_NO_OBJECT then return "no object where one is needed"
+    if rule == RULE_STATE then return "the object is in state {w.lost_a}"
+    if rule == RULE_LARGE then return "a message of {w.lost_a} bytes, at most {w.lost_b}"
+    ""
+}
+
+fn lost(w: Writer) -> Unwritten {
+    Unwritten {
+        event: if w.lost_kind == 0 then "" else own_name(w.lost_kind),
+        object: w.lost_object,
+        why: reason(w),
+    }
+}
+
+fn forget_lost(mut w: Writer) {
+    w.lost_kind = 0
+    w.lost_object = 0
+    w.lost_rule = 0
 }
 
 /// Takes back the last message if it is of this kind, on this object, and still whole here.
@@ -3596,6 +3742,18 @@ pub fn root(c: Client, group: str) -> int {
 /// Asks for `link.synced` with this token, once everything sent before it is processed.
 pub fn link_sync(mut c: Client, token: u64) -> bool {
     write_link_sync(mut c.out, 1, token)
+}
+
+/// The first request that could not be written, since the start or since `clear_unwritten`. That is always a mistake of
+/// this program's, such as more than 64 rectangles in one `damage`: nothing was sent, and the server knows nothing of
+/// it. A request on an object that is ended is none of these.
+pub fn unwritten(c: Client) -> Unwritten {
+    lost(c.out)
+}
+
+/// Forgets it, so that the next one is remembered.
+pub fn clear_unwritten(mut c: Client) {
+    forget_lost(mut c.out)
 }
 
 fn event(kind: int, object: int, bytes: List[byte]) -> Event {
