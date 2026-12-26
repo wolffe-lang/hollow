@@ -26,6 +26,8 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - name: toolchain
         run: python3 -I tools/fetch-toolchain
+      - name: the drawing library, by commit and digest
+        run: python3 -I tools/fetch-pigment
       - name: source
         run: python3 -I tools/check-source
       - name: the display server without a screen

@@ -4,8 +4,8 @@ The terminal of aurora, a desktop for [PAX](https://github.com/wolffe-lang/pax),
 [wolf](https://github.com/wolffe-lang/wolf-lang). One window, one shell: programs write to it as to any terminal, and it
 draws the cells.
 
-**Status: the beginning.** There is a window: a shell runs in it, is told its size, gets the keys and sets the title. **The
-window is still blank**, because the cells are not drawn yet.
+**Status: early.** A shell or an editor runs in a window: hollow draws its cells in an 8x16 bitmap font, tells it its size,
+and sends it the keys. There is no mouse, no scrollback and no copying yet.
 
 ## What it promises
 
@@ -30,12 +30,13 @@ The manifest names what a program may do, and each capability has one reason:
 | `exec` | the shell runs on a terminal of its own, and hollow waits for its end |
 | `fs` | the user's shell in `/etc/passwd`, the terminal's end, and the memory for pictures |
 | `net` | the display server's socket on this machine; hollow opens no other connection |
-| `ffi` | **not asked for yet.** It comes with [pigment](https://github.com/wolffe-lang/pigment), which draws the cells: that library calls the C library for memory and for mapping the pictures, and asks it of every program that uses it. hollow's own files contain no foreign call and no `unsafe`, which `tools/check-source` enforces |
+| `ffi` | it comes with [pigment](https://github.com/wolffe-lang/pigment), which draws the cells: that library calls the C library for memory and for mapping the pictures, and asks it of every program that uses it. hollow's own files contain no foreign call and no `unsafe`, which `tools/check-source` enforces |
 
 ## Working on it
 
 ```sh
 python3 -I tools/fetch-toolchain     # the pinned wolf and lupin, into .wolf-bin/
+python3 -I tools/fetch-pigment       # the library that draws, at the commit in pins/pigment
 python3 -I tools/check-source        # licences, copied files, formatting, no raw memory
 python3 -I tools/check-rows          # every row, on every engine that can run it
 python3 -I tools/build-server        # the display server without a screen, for the rows of the window:

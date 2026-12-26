@@ -6,4 +6,4 @@ travel with every copy of hollow, as source and as a program.
 | What | Where in hollow | Notice |
 |---|---|---|
 | Character properties, made from the Unicode Character Database 16.0.0 | `unicode/tables.lu` | [unicode.txt](unicode.txt), the Unicode licence |
-| The font Spleen 8x16, by Frederic Cambus | not yet: it comes inside [pigment](https://github.com/wolffe-lang/pigment), the library that will draw the cells | [spleen.txt](spleen.txt), BSD 2-Clause |
+| The font Spleen 8x16, by Frederic Cambus | in the program, through [pigment](https://github.com/wolffe-lang/pigment), the library that draws the cells | [spleen.txt](spleen.txt), BSD 2-Clause |
