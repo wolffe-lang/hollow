@@ -371,21 +371,16 @@ fn draw(mut h: Hollow) {
         let _accepted = horizon.surface_accept(mut h.k.client, h.surface, h.serial)
     }
     let _next = horizon.surface_attach(mut h.k.client, h.surface, h.slots[which].buffer)
-    // A request that the client library refuses is not sent, and then nobody would hear of the change.
-    let all = [horizon.Rect { x: 0, y: 0, width: f.width, height: f.height }]
-    var told = false
-    if !h.sized {
-        var out = List[horizon.Rect]()
+    var out = List[horizon.Rect]()
+    if h.sized {
+        (mut out).push(horizon.Rect { x: 0, y: 0, width: f.width, height: f.height })
+    } else {
         for r in parts { (mut out).push(horizon.Rect { x: r.x, y: r.y, width: r.w, height: r.h }) }
-        told = horizon.surface_damage(mut h.k.client, h.surface, out)
     }
-    if !told { told = horizon.surface_damage(mut h.k.client, h.surface, all) }
+    let _changed = horizon.surface_damage(mut h.k.client, h.surface, out)
     h.sized = false
     let _wanted = horizon.surface_want_frame(mut h.k.client, h.surface)
-    if !horizon.surface_commit(mut h.k.client, h.surface) || !told {
-        fail(mut h, "a picture could not be sent")
-        return
-    }
+    let _shown = horizon.surface_commit(mut h.k.client, h.surface)
     h.slots[which].held = true
     pace.drawn(mut h.p)
 }
@@ -458,6 +453,14 @@ fn events(mut h: Hollow) {
     if !h.over && !horizon.is_open(h.k) { fail(mut h, "the display server is gone") }
 }
 
+// A request with a value that the protocol does not have is not sent, and the client library only remembers it. The
+// server would never answer it, so a window that went on could wait for ever. It is always a mistake of hollow's own.
+fn heed_unwritten(mut h: Hollow) {
+    let lost = horizon.unwritten(h.k.client)
+    if lost.event == "" { return }
+    fail(mut h, "a request to the display server could not be written: {lost.event}, {lost.why}")
+}
+
 // ---- the loop
 
 fn listen_for(mut h: Hollow) {
@@ -524,6 +527,7 @@ fn turn(mut h: Hollow) {
     draw(mut h)
     horizon.write_ready(mut h.k)
     retitle(mut h)
+    heed_unwritten(mut h)
     horizon.write_ready(mut h.k)
     if !h.over { rest(mut h) }
 }
