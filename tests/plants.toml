@@ -371,3 +371,75 @@ within = "pub fn has_bars("
 edits = [["l.mark != 0 || l.face >= 0 && l.face >> UNDER_AT != 0", "l.mark != 0"]]
 family = "paint"
 red = ["paint.lines"]
+
+[[plant]]
+name = "keep what scrolls under a heading"
+file = "vt/screen.lu"
+within = "fn scroll_region("
+edits = [["if a == 0 && !t.alternate {", "if !t.alternate {"]]
+family = "vt"
+red = ["kept.not.under.a.heading"]
+
+[[plant]]
+name = "keep what leaves the alternate screen"
+file = "vt/screen.lu"
+within = "fn scroll_region("
+edits = [["if a == 0 && !t.alternate {", "if a == 0 {"]]
+family = "vt"
+red = ["kept.nothing.of.the.alternate.screen"]
+
+[[plant]]
+name = "forget that a line goes on"
+file = "vt/kept.lu"
+within = "fn keep("
+edits = [["var ends = if on then GOES_ON else ENDS", "var ends = ENDS"]]
+family = "vt"
+red = ["kept.wider", "kept.a.blank.in.the.line"]
+
+[[plant]]
+name = "leave the view as it was while more is kept"
+file = "vt/kept.lu"
+within = "fn keep("
+edits = [["if t.kept.line >= 0 && t.kept.above < t.rows { t.kept.stale = true }", ""]]
+family = "vt"
+red = ["kept.view.stays.half.above"]
+
+[[plant]]
+name = "count the rows that have gone"
+file = "vt/kept.lu"
+within = "fn drop_oldest("
+edits = [["    k.rows -= 1\n", ""]]
+family = "hostile"
+red = ["hostile.kept.at.the.cap"]
+
+[[plant]]
+name = "let the store outgrow its room again and again"
+file = "vt/kept.lu"
+within = "fn grow("
+edits = [["        (mut k.data).reserve(k.room - k.data.len)\n", ""]]
+family = "window"
+red = ["window.memory.history"]
+
+[[plant]]
+name = "draw the cursor over what is above it"
+file = "look/look.lu"
+within = "pub fn caret("
+edits = [["let row = c.row + vt.above(t)", "let row = c.row"]]
+family = "window"
+red = ["window.view.wheel"]
+
+[[plant]]
+name = "type below what is seen"
+file = "hollow.lu"
+within = "fn heed("
+edits = [["        if b.len > 0 { bottom(mut h) }\n", ""]]
+family = "window"
+red = ["window.view.typed"]
+
+[[plant]]
+name = "take every row for one of plain letters"
+file = "vt/kept.lu"
+within = "fn pack_letters("
+edits = [["    all < 128", "    all < 128 || true"]]
+family = "hostile"
+red = ["hostile.kept"]
