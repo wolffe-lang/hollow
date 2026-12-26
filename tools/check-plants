@@ -36,9 +36,8 @@ def fresh():
     (COPY / ".deps").symlink_to(ROOT / ".deps")
 
 
-def spoil(plant):
-    path = COPY / plant["file"]
-    text = path.read_text()
+def spoiled(plant, text):
+    """The file with the fault in it."""
     # `within` limits the edits to one function; without it they are anywhere in the file, each in one place.
     start = text.index(plant["within"]) if "within" in plant else 0
     end = text.index("\n}\n", start) if "within" in plant else len(text)
@@ -47,7 +46,12 @@ def spoil(plant):
         if old not in part:
             raise SystemExit(f"FAIL {plant['name']}: {old!r} is not in {plant.get('within', 'the file')}")
         part = part.replace(old, new)
-    path.write_text(text[:start] + part + text[end:])
+    return text[:start] + part + text[end:]
+
+
+def spoil(plant):
+    path = COPY / plant["file"]
+    path.write_text(spoiled(plant, path.read_text()))
 
 
 def rows(family, server):
@@ -68,8 +72,11 @@ def main():
     p.add_argument("--server", type=Path)
     a = p.parse_args()
     only, server = a.only, str(a.server.resolve()) if a.server else None
-    plants = [x for x in tomllib.loads((ROOT / "tests/plants.toml").read_text())["plant"]
-              if not only or only in x["name"]]
+    plants = tomllib.loads((ROOT / "tests/plants.toml").read_text())["plant"]
+    # All of them, before anything is built: code that was renamed leaves its fault without a place.
+    for x in plants:
+        spoiled(x, (ROOT / x["file"]).read_text())
+    plants = [x for x in plants if not only or only in x["name"]]
     if not server and any(x["family"] in SERVED for x in plants):
         plants = [x for x in plants if x["family"] not in SERVED]
         print("NOTE the plants of the window and of idle were not run: they need --server PATH")
