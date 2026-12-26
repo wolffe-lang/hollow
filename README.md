@@ -18,8 +18,8 @@ display server's clipboard. Programs do not get the mouse, and nothing has run o
   and no answer hollow sends contains text a program chose.
 - **Idle means zero.** With nothing changing, hollow does not wake: the tests leave it alone for a minute, and none of its
   threads may run in that time.
-- **Your program gets the keys.** hollow will keep only these for itself, and only once each does something: Ctrl+Shift with C
-  (copy), V (paste), F (find), N (new window), `+`, `-` and 0 (text size). Every other Ctrl+Shift key goes to the program.
+- **Your program gets the keys.** hollow keeps Ctrl+Shift+F (find) for itself, and will keep only these besides, once each does
+  something: Ctrl+Shift with C (copy), V (paste), N (new window), `+`, `-` and 0 (text size). Every other Ctrl+Shift key goes to the program.
   Shift with PageUp, PageDown, Home and End moves the view, but not while a program has the whole window: then it gets them.
 - **Tests first.** A row is committed failing before the code that turns it green, and planted faults show that the rows can
   fail.
@@ -39,6 +39,14 @@ Drag with the left button; a double click takes a word, a triple click a line, a
 word is what blanks, quotes and brackets leave together, so a path or an address is one. Shift and a click move the nearer
 end. Held beyond the upper or lower edge, the view moves along. What is selected stays on its text while more is written, and
 ends when that text changes, with the next click, or with a key that sends something.
+
+## Finding
+
+Ctrl+Shift+F opens a line at the foot of the window, and what you type into it is looked for upwards, in everything that is
+kept. Enter goes on to older matches, Shift and Enter back to newer ones, Escape closes the line. Small and capital letters
+are the same until you type a capital. There are no patterns: a point is a point. A match may go over the edge of a row, but
+not from one line to the next. It is selected like anything else, and stays so when the line is gone. While the line is
+there, your program gets no keys; it is not told anything, and goes on writing.
 
 There are no tabs and no splits, and there will be none: the desktop arranges windows. The cursor does not blink.
 
