@@ -30,11 +30,10 @@ are written here. With --take the memory of one window goes to that directory.
 import argparse
 import collections
 import hashlib
-import importlib.machinery
-import importlib.util
 import json
 import os
 import re
+import runpy
 import shutil
 import subprocess
 import sys
@@ -307,11 +306,11 @@ def window(server, keep, quiet, failures):
     # The pixels. The server compares none, so its memory is read here: a second name for the pool's file is made before
     # the server takes the first away, and one of the two buffers in it must be the picture that tools/draw-goldens
     # draws of the same screen.
-    drawer = importlib.machinery.SourceFileLoader("drawer", str(ROOT / "tools/draw-goldens")).load_module()
+    drawer = runpy.run_path(str(ROOT / "tools/draw-goldens"))
     scene = {"name": "window", "grid": [33, 106], "size": [849, 529], "behind": "101418", "input": "",
              "draw": ["cell 0 0 H d0d0d0 101418", "cell 0 1 i d0d0d0 101418", "cell 0 3 r d05050 101418 bold",
                       "cell 32 105 # 101418 60a860", "cell 2 0 > d0d0d0 101418", "fill 8 32 8 16 d0d0d0"]}
-    want = drawer.picture(scene, drawer.font())
+    want = drawer["picture"](scene, drawer["font"]())
     names = {x.split()[1]: bytes.fromhex(x.split()[2])[::-1] + b"\xff" for x in want if x.startswith("colour ")}
     want = b"".join(names[c] for x in want if x.startswith("row ") for c in x[4:])
     script = r"printf 'Hi \033[1;31mr\033[m\033[33;106H\033[7;32m#\033[m\033[3;1H>'; read x"
