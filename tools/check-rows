@@ -36,6 +36,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -381,6 +382,36 @@ def window(server, keep, quiet, failures):
     # behind is too little to see among pictures, of which there are only fifty a second; here it would be 100 MiB.
     memory("window.memory.of.writes", "t=0123456789; t=$t$t$t$t$t; t=$t$t$t$t; t=$t$t$t$t; i=0; "
            "while :; do i=$((i+1)); printf '\\033]2;%s %s\\007%s\\r' $i $t $i; done", steps, 1024)
+
+    # The server stops reading while a program sets twenty million bytes of titles. Only the newest is worth keeping for it,
+    # and that one must arrive once it reads again.
+    at = place()
+    (at / "steps").write_text("limit 60000\nwait windows 1\nwait title the last\nclose\nwait exit 0\n")
+    script = ("t=0123456789; t=$t$t$t$t$t; t=$t$t$t$t; t=$t$t$t$t; echo $PPID > ../outside; "
+              "until [ -e ../stopped ]; do sleep 0.1; done; i=0; "
+              "while [ $i -lt 20000 ]; do i=$((i+1)); printf '\\033]2;%s %s\\007' $i $t; done; "
+              "printf '\\033]2;the last\\007\\033[c'; stty -icanon -echo; dd bs=1 count=1 > /dev/null 2>&1; "
+              "echo > ../said; read -r x")
+    host = subprocess.Popen([str(server), "--scenario", str(at / "steps"), str(at / "server"), "--", str(program), "-e",
+                             "/bin/sh", "-c", script], cwd=at / "home", env=variables(at), stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, text=True)
+    until((at / "outside").exists)
+    time.sleep(1)
+    outside = int((at / "outside").read_text() or 0) if (at / "outside").exists() else 0
+    early = resident(outside) if outside else 0
+    host.send_signal(signal.SIGSTOP)
+    (at / "stopped").write_text("")
+    heard = until((at / "said").exists, seconds=40)
+    late = resident(outside) if outside else 0
+    host.send_signal(signal.SIGCONT)
+    try:
+        said, _ = host.communicate(timeout=70)
+    except subprocess.TimeoutExpired:
+        host.kill()
+        said, _ = host.communicate()
+    say("window.titles.wait.for.the.server", host.returncode == 0 and heard and 0 < late < early + 1024,
+        f"{early} KiB, after the titles {late} KiB; all heard: {heard}; exit {host.returncode} {said}")
+    shutil.rmtree(at, ignore_errors=True)
 
     # The server is killed under a running program.
     at = place()
