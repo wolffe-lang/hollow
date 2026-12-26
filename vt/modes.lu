@@ -229,6 +229,9 @@ pub fn resize(mut t: Vt, rows: int, cols: int) {
     if rows == t.rows && cols == t.cols { return }
     let shown = screen(t)
     let was = t.cols
+    let was_rows = t.rows
+    // On the screen the selection stays only if none of it is cut off.
+    if t.marks.begun && (t.alternate || t.marks.alternate || is_cut(t, cols)) { unmark(mut t) }
     var cells = List[Cell]()
     var wrapped = List[bool]()
     var lost: List[int] = [0, 0]
@@ -244,7 +247,14 @@ pub fn resize(mut t: Vt, rows: int, cols: int) {
         let drop = if spare < 0 then 0 else if spare > row then row else spare
         lost[s] = drop
         // What leaves the main screen is kept.
-        if s == 0 { for q in 0..drop { keep(mut t, q) } }
+        if s == 0 {
+            for q in 0..drop {
+                keep(mut t, q)
+                if t.marks.begun {
+                    marks_kept(mut t, q, if t.kept.rows == 0 then -1 else newest(t.kept))
+                }
+            }
+        }
         for q in 0..rows {
             let from = q + drop
             let there = from < t.rows
@@ -290,6 +300,8 @@ pub fn resize(mut t: Vt, rows: int, cols: int) {
     t.joins = false
     t.sync = false
     t.redraw = true
+    if t.marks.begun { marks_moved(mut t, was_rows - 1, lost[0]) }
+    if t.marks.begun && t.marks.ends[1].row >= ON_SCREEN + rows { unmark(mut t) }
     // The view stays on the same text, as nearly as rows of another width allow.
     if t.kept.line >= 0 {
         let line = t.kept.line

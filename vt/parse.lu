@@ -54,6 +54,7 @@ pub fn feed_update(mut t: Vt, b: List[byte], from: int, to: int) -> int {
             control(mut t, c)
             if t.closed {
                 t.closed = false
+                if t.marks.on { heed_marks(mut t) }
                 return i + 1
             }
         } else if t.state == COMMAND {
@@ -70,6 +71,7 @@ pub fn feed_update(mut t: Vt, b: List[byte], from: int, to: int) -> int {
         }
         i += 1
     }
+    if t.marks.on { heed_marks(mut t) }
     i
 }
 

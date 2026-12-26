@@ -1,4 +1,12 @@
-//! vt: what is selected with the mouse, and its text. So far nothing is.
+//! vt: what is selected with the mouse, and its text.
+//!
+//! A selection is a stretch of text between two places. A place is a row and how many cells of the
+//! row are before it, so it is between two characters. A row that is kept is named by its place in
+//! the store, a row of the screen by its number and `ON_SCREEN`; so of two places the smaller one
+//! comes first. When a row leaves the screen and is kept, the places in it change their name with it.
+//!
+//! What is marked must be what one gets. The cells of the screen that are marked are remembered, and
+//! when they are not the same any more the selection ends. Nothing that writes has to know of it.
 
 /// A drag selects characters.
 pub const CHARACTERS: int = 1
@@ -9,43 +17,426 @@ pub const WORDS: int = 2
 /// A drag selects lines, from the triple click on.
 pub const LINES: int = 3
 
-/// Begin a selection at a place of the view.
+const ON_SCREEN: int = 2305843009213693952
+
+// Further to the right than any cell.
+const FAR: int = 1048576
+
+struct Place {
+    row: int,
+    cell: int,
+}
+
+struct Marks {
+    // Whether anything is selected: from `ends[0]` up to `ends[1]`.
+    on: bool,
+    // Whether it can still grow: `ends[2]` to `ends[3]` is what the first click was on.
+    begun: bool,
+    // Whether the button is down.
+    held: bool,
+    ends: List[Place],
+    unit: int,
+    // The screen it is on.
+    alternate: bool,
+    // The marked cells of the screen, two numbers each, and behind each row whether it goes on.
+    were: List[int],
+}
+
+fn no_marks() -> Marks {
+    var ends = List[Place]()
+    for i in 0..4 { (mut ends).push(Place { row: 0, cell: 0 }) }
+    Marks {
+        on: false,
+        begun: false,
+        held: false,
+        ends: ends,
+        unit: CHARACTERS,
+        alternate: false,
+        were: List[int](),
+    }
+}
+
+fn is_before(a: Place, b: Place) -> bool {
+    a.row < b.row || a.row == b.row && a.cell < b.cell
+}
+
+// ---- rows by their names
+
+// The cells of a row, without the blank at its end that is there because a wide character was not
+// to be cut.
+fn cells_of(mut t: Vt, row: int) -> List[Cell] {
+    var out = List[Cell]()
+    if row >= ON_SCREEN {
+        let r = row - ON_SCREEN
+        let s = start(t, r)
+        for i in 0..t.cols { (mut out).push(Cell { text: t.cells[s + i].text, ink: t.cells[s + i].ink }) }
+        if t.wrapped[(if t.alternate then t.rows else 0) + ring(t, r)] && r + 1 < t.rows {
+            let next = t.cells[start(t, r + 1)].text
+            if t.cols > 1 && next >> WIDTH_BIT & 3 == 2 && filled(t.cells, s, t.cols) < t.cols {
+                let _pad = (mut out).pop()
+            }
+        }
+        return out
+    }
+    unpack(mut t, row, mut out)
+    out
+}
+
+fn is_continued(t: Vt, row: int) -> bool {
+    if row < ON_SCREEN { return goes_on(t.kept, row) }
+    t.wrapped[(if t.alternate then t.rows else 0) + ring(t, row - ON_SCREEN)]
+}
+
+// The row below, or -1.
+fn row_below(t: Vt, row: int) -> int {
+    if row >= ON_SCREEN { return if row - ON_SCREEN + 1 < t.rows then row + 1 else -1 }
+    let next = after(t.kept, row)
+    if next < 0 then ON_SCREEN else next
+}
+
+// The row above, or -1.
+fn row_above(t: Vt, row: int) -> int {
+    if row > ON_SCREEN { return row - 1 }
+    if row < ON_SCREEN { return before(t.kept, row) }
+    if t.alternate || t.kept.rows == 0 then -1 else newest(t.kept)
+}
+
+// The place of a cell of the view. It must have been arranged.
+fn place_at(t: Vt, row: int, col: int) -> Place {
+    if row >= t.kept.above { return Place { row: ON_SCREEN + row - t.kept.above, cell: col } }
+    let at = row * t.cols + col
+    Place { row: t.kept.of_row[at], cell: t.kept.of_cell[at] }
+}
+
+// ---- words and lines
+
+// Whether a cell belongs to a word: blanks and what often stands around a word do not, nor does a
+// colon with nothing behind it. So a path, an address and an option are one word.
+fn in_word(t: Vt, cells: List[Cell], i: int, continued: bool) -> bool {
+    let at = if i > 0 && width(cells[i]) == 0 then i - 1 else i
+    let text = cells[at].text
+    if text & CLUSTER != 0 { return true }
+    let c = text & CODE_ALL
+    if c == 58 {
+        if at + 1 >= cells.len { return continued }
+        return in_word(t, cells, at + 1, continued)
+    }
+    if c >= 128 { return c != 160 && c != 12288 }
+    for x in " \"'()[]\u{7b}\u{7d}<>|;,".bytes() { if x as int == c { return false } }
+    true
+}
+
+// The word around a place, or the one character that belongs to none.
+fn word_around(mut t: Vt, p: Place) -> (Place, Place) {
+    var cells = cells_of(mut t, p.row)
+    var goes = is_continued(t, p.row)
+    if p.cell >= cells.len || !in_word(t, cells, p.cell, goes) {
+        return (copy p, Place { row: p.row, cell: p.cell + 1 })
+    }
+    var row = p.row
+    var i = p.cell
+    loop {
+        while i > 0 && in_word(t, cells, i - 1, goes) { i -= 1 }
+        if i > 0 { break }
+        let above = row_above(t, row)
+        if above < 0 || !is_continued(t, above) { break }
+        cells = cells_of(mut t, above)
+        goes = true
+        if cells.len == 0 || !in_word(t, cells, cells.len - 1, goes) { break }
+        row = above
+        i = cells.len
+    }
+    let from = Place { row: row, cell: i }
+    row = p.row
+    i = p.cell
+    cells = cells_of(mut t, row)
+    loop {
+        goes = is_continued(t, row)
+        while i < cells.len && in_word(t, cells, i, goes) { i += 1 }
+        if i < cells.len || !goes { break }
+        let below = row_below(t, row)
+        if below < 0 { break }
+        cells = cells_of(mut t, below)
+        if cells.len == 0 || !in_word(t, cells, 0, is_continued(t, below)) { break }
+        row = below
+        i = 0
+    }
+    (from, Place { row: row, cell: i })
+}
+
+// The line that a place is in, whole.
+fn line_around(t: Vt, p: Place) -> (Place, Place) {
+    var from = p.row
+    loop {
+        let above = row_above(t, from)
+        if above < 0 || !is_continued(t, above) { break }
+        from = above
+    }
+    var to = p.row
+    while is_continued(t, to) {
+        let below = row_below(t, to)
+        if below < 0 { break }
+        to = below
+    }
+    (Place { row: from, cell: 0 }, Place { row: to, cell: FAR })
+}
+
+// What a click at this place of the view is on. `half` counts halves of cells from the left, since
+// characters are parted where the pointer is nearest.
+fn touched(mut t: Vt, row: int, half: int) -> (Place, Place) {
+    if t.marks.unit == CHARACTERS {
+        let col = (half + 1) / 2
+        var p = place_at(t, row, if col < t.cols then col else t.cols - 1)
+        if col >= t.cols { p.cell += 1 }
+        return (copy p, p)
+    }
+    let p = place_at(t, row, if half / 2 < t.cols then half / 2 else t.cols - 1)
+    if t.marks.unit == WORDS then word_around(mut t, p) else line_around(t, p)
+}
+
+// ---- selecting
+
+/// Begin a selection at a place of the view; `unit` says what a drag goes by. What was selected
+/// is not any more. Here and below the view must have been arranged; `half` counts halves of cells.
 pub fn press(mut t: Vt, row: int, half: int, unit: int) {
-    t.redraw = true
+    unmark(mut t)
+    t.marks.unit = unit
+    t.marks.alternate = t.alternate
+    let (a, b) = touched(mut t, row, half)
+    t.marks.ends[2] = a
+    t.marks.ends[3] = b
+    t.marks.begun = true
+    t.marks.held = true
+    span(mut t, copy t.marks.ends[2], copy t.marks.ends[3])
 }
 
 /// Go on to another place of the view.
 pub fn drag(mut t: Vt, row: int, half: int) {
-    t.redraw = true
+    if !t.marks.begun || t.marks.alternate != t.alternate { return }
+    let (a, b) = touched(mut t, row, half)
+    let from = if is_before(a, t.marks.ends[2]) then a else copy t.marks.ends[2]
+    let to = if is_before(t.marks.ends[3], b) then b else copy t.marks.ends[3]
+    span(mut t, from, to)
 }
 
-/// Move the nearer end to a place of the view.
+/// Move the end that is nearer to a place of the view there. Without a selection it begins one.
 pub fn extend(mut t: Vt, row: int, half: int) {
-    t.redraw = true
+    if !t.marks.on {
+        press(mut t, row, half, CHARACTERS)
+        return
+    }
+    // An end that is out of sight is further away than any that is not.
+    let here = row * t.cols + half / 2
+    var first = -1
+    var last = -1
+    for r in 0..t.rows {
+        for c in 0..t.cols {
+            if marked(t, r, c) {
+                if first < 0 { first = r * t.cols + c }
+                last = r * t.cols + c + 1
+            }
+        }
+    }
+    let p = place_at(t, row, 0)
+    let above = first < 0 && is_before(p, t.marks.ends[0]) ||
+        first >= 0 && here - first < last - here
+    let still = copy t.marks.ends[if above then 1 else 0]
+    t.marks.ends[2] = copy still
+    t.marks.ends[3] = still
+    t.marks.held = true
+    drag(mut t, row, half)
 }
 
-/// The button is up.
+/// The button is up. A click that marked nothing has left nothing.
 pub fn let_go(mut t: Vt) {
-    t.redraw = true
+    t.marks.held = false
+    if !t.marks.on { t.marks.begun = false }
 }
 
 /// Select nothing.
 pub fn unmark(mut t: Vt) {
-    t.redraw = true
+    if t.marks.on { t.redraw = true }
+    t.marks.on = false
+    t.marks.begun = false
 }
 
 /// Whether anything is selected on the screen that is shown.
 pub fn has_marks(t: Vt) -> bool {
-    false
+    t.marks.on && t.marks.alternate == t.alternate
 }
 
 /// Whether a cell of the view is.
 pub fn marked(t: Vt, row: int, col: int) -> bool {
+    if !has_marks(t) { return false }
+    let p = place_at(t, row, col)
+    !is_before(p, t.marks.ends[0]) && is_before(p, t.marks.ends[1])
+}
+
+// Select from one place to another. No character is cut in half.
+fn span(mut t: Vt, from: Place, to: Place) {
+    t.redraw = true
+    t.marks.on = is_before(from, to)
+    if !t.marks.on { return }
+    var a = copy from
+    var b = copy to
+    let first = cells_of(mut t, a.row)
+    if a.cell > 0 && a.cell < first.len && width(first[a.cell]) == 0 { a.cell -= 1 }
+    let last = cells_of(mut t, b.row)
+    if b.cell > 0 && b.cell < last.len && width(last[b.cell]) == 0 { b.cell += 1 }
+    t.marks.ends[0] = a
+    t.marks.ends[1] = b
+    remember(mut t)
+}
+
+// ---- for how long
+
+// The columns of a row of the screen that are marked: from the first up to the second.
+fn columns_marked(t: Vt, r: int) -> (int, int) {
+    let row = ON_SCREEN + r
+    let a = copy t.marks.ends[0]
+    let b = copy t.marks.ends[1]
+    if a.row > row || b.row < row { return (0, 0) }
+    let to = if b.row > row || b.cell > t.cols then t.cols else b.cell
+    (if a.row < row then 0 else a.cell, to)
+}
+
+// Whether the text goes on from this row to the next without a line feed, as a number.
+fn joined_below(t: Vt, r: int) -> int {
+    let row = ON_SCREEN + r
+    let within = row >= t.marks.ends[0].row && row < t.marks.ends[1].row
+    if within && is_continued(t, row) then 1 else 0
+}
+
+fn remember(mut t: Vt) {
+    (mut t.marks.were).reset()
+    if t.marks.ends[1].row < ON_SCREEN { return }
+    for r in 0..t.rows {
+        let (a, b) = columns_marked(t, r)
+        let s = start(t, r)
+        for c in a..b {
+            (mut t.marks.were).push(t.cells[s + c].text)
+            (mut t.marks.were).push(t.cells[s + c].ink)
+        }
+        (mut t.marks.were).push(joined_below(t, r))
+    }
+}
+
+// End the selection when what is marked on the screen is not what it was.
+fn heed_marks(mut t: Vt) {
+    if !has_marks(t) || t.marks.ends[1].row < ON_SCREEN { return }
+    var i: int = 0
+    var same = true
+    for r in 0..t.rows {
+        let (a, b) = columns_marked(t, r)
+        let s = start(t, r)
+        for c in a..b {
+            if t.cells[s + c].text != t.marks.were[i] || t.cells[s + c].ink != t.marks.were[i + 1] {
+                same = false
+            }
+            i += 2
+        }
+        if joined_below(t, r) != t.marks.were[i] { same = false }
+        i += 1
+    }
+    if !same { lose_marks(mut t) }
+}
+
+// The text is not there any more, but a button may still be held.
+fn lose_marks(mut t: Vt) {
+    t.marks.on = false
+    t.marks.begun = t.marks.held
+    t.redraw = true
+}
+
+// A row of the main screen is kept now, or was not if `p` is -1.
+fn marks_kept(mut t: Vt, r: int, p: int) {
+    for i in 0..4 {
+        if t.marks.ends[i].row == ON_SCREEN + r {
+            if p < 0 {
+                unmark(mut t)
+                return
+            }
+            t.marks.ends[i].row = p
+        }
+    }
+    heed_oldest(mut t)
+}
+
+// End a selection whose text has gone from the store.
+fn heed_oldest(mut t: Vt) {
+    let least = if t.kept.rows == 0 then ON_SCREEN else oldest(t.kept)
+    for i in 0..4 {
+        if t.marks.ends[i].row < least && (i > 1 || t.marks.on) {
+            unmark(mut t)
+            return
+        }
+    }
+}
+
+// The rows of the screen down to `b` have gone up by `n`, after the first of them left it.
+fn marks_moved(mut t: Vt, b: int, n: int) {
+    let low = ON_SCREEN + b
+    var inside = false
+    var outside = false
+    for i in 0..4 {
+        if i < 2 && !t.marks.on { continue }
+        if t.marks.ends[i].row > low { outside = true } else { inside = true }
+        if t.marks.ends[i].row >= ON_SCREEN && t.marks.ends[i].row <= low {
+            t.marks.ends[i].row -= n
+        }
+    }
+    // A footing that stays where it is does not follow any more on what went up.
+    if inside && outside {
+        unmark(mut t)
+    } else if t.marks.on {
+        remember(mut t)
+    }
+}
+
+// Whether a screen of so many columns loses some of what is marked, or parts a line of it.
+fn is_cut(t: Vt, cols: int) -> bool {
+    if !t.marks.on || cols == t.cols { return false }
+    for r in 0..t.rows {
+        if joined_below(t, r) == 1 { return true }
+        let (a, b) = columns_marked(t, r)
+        let s = start(t, r)
+        for c in a..b {
+            if c >= cols - 1 && t.cells[s + c].text & CODE_ALL + CLUSTER != 32 { return true }
+        }
+    }
     false
 }
 
-/// The text of what is selected.
+// ---- the text
+
+/// The text of what is selected: the rows of a line as one, no blanks at the end of a line, a line
+/// feed between two. Never a control character that was not printed.
 pub fn marked_text(mut t: Vt) -> List[byte] {
-    t.redraw = true
-    List[byte]()
+    var out = List[byte]()
+    if !has_marks(t) { return out }
+    let a = copy t.marks.ends[0]
+    let b = copy t.marks.ends[1]
+    var row = a.row
+    var solid: int = 0
+    while row >= 0 && row <= b.row {
+        let cells = cells_of(mut t, row)
+        let from = if row == a.row then a.cell else 0
+        let to = if row < b.row || b.cell > cells.len then cells.len else b.cell
+        for i in from..to {
+            if width(cells[i]) == 0 { continue }
+            for x in cell_text(t, cells[i]).bytes() { (mut out).push(x) }
+            if cells[i].text & CODE_ALL + CLUSTER != 32 { solid = out.len }
+        }
+        if !is_continued(t, row) {
+            var rest = true
+            for i in to..cells.len {
+                if cells[i].text & CODE_ALL + CLUSTER != 32 { rest = false }
+            }
+            if rest { while out.len > solid { let _blank = (mut out).pop() } }
+            if row < b.row { (mut out).push(10 as byte) }
+            solid = out.len
+        }
+        row = row_below(t, row)
+    }
+    out
 }

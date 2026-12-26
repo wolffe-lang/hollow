@@ -107,7 +107,7 @@ pub fn caret(t: vt.Vt, focused: bool) -> Caret {
 /// The look of the cell at a place, with the cursor at `c`.
 pub fn look(t: vt.Vt, row: int, col: int, c: Caret) -> Look {
     let flipped = vt.modes(t).reverse
-    at(t, row, col, c, flipped)
+    at(t, row, col, c, flipped != vt.marked(t, row, col))
 }
 
 fn rgb(t: vt.Vt, colour: int, usual: int) -> int {
@@ -280,8 +280,9 @@ pub fn changes(mut s: Shown, t: vt.Vt, row: int, c: Caret) -> List[Run] {
     var out = List[Run]()
     var from = -1
     var whole = 0
+    let some = vt.has_marks(t)
     for col in 0..s.cols {
-        let new = at(t, row, col, c, flipped)
+        let new = at(t, row, col, c, flipped != (some && vt.marked(t, row, col)))
         let i = row * s.cols + col
         let same = s.looks[i].face == new.face &&
             s.looks[i].colours == new.colours &&

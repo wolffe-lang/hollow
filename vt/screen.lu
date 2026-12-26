@@ -126,11 +126,19 @@ fn scroll_region(mut t: Vt, n: int) {
     let a = t.first
     let b = t.last
     if n > 0 {
+        let k = if n > b + 1 then b + 1 else n
+        let follow = a == 0 && t.marks.begun && t.marks.alternate == t.alternate
+        if follow { heed_marks(mut t) }
         if a == 0 && !t.alternate {
-            let k = if n > b + 1 then b + 1 else n
-            for r in 0..k { keep(mut t, r) }
+            for r in 0..k {
+                keep(mut t, r)
+                if follow { marks_kept(mut t, r, if t.kept.rows == 0 then -1 else newest(t.kept)) }
+            }
+        } else if follow {
+            for r in 0..k { marks_kept(mut t, r, -1) }
         }
         scroll_up(mut t, a, b, n)
+        if follow && t.marks.begun { marks_moved(mut t, b, k) }
     } else {
         scroll_down(mut t, a, b, -n)
     }
