@@ -96,7 +96,7 @@ pub fn caret(t: vt.Vt, focused: bool) -> Caret {
     }
     // With the view above the bottom, the cursor is further down, or out of sight.
     let row = c.row + vt.above(t)
-    let sight = row < vt.rows(t)
+    let sight = row < vt.rows(t) && !vt.covered(t, row)
     Caret {
         row: if sight then row else 0,
         col: if half then c.col - 1 else c.col,

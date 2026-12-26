@@ -271,7 +271,11 @@ pub fn has_marks(t: Vt) -> bool {
 
 /// Whether a cell of the view is.
 pub fn marked(t: Vt, row: int, col: int) -> bool {
-    if !has_marks(t) { return false }
+    has_marks(t) && row != t.cover_row && is_marked(t, row, col)
+}
+
+// Whether it is, or would be if no line lay over it.
+fn is_marked(t: Vt, row: int, col: int) -> bool {
     let p = place_at(t, row, col)
     !is_before(p, t.marks.ends[0]) && is_before(p, t.marks.ends[1])
 }

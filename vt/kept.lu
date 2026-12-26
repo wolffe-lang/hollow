@@ -478,6 +478,9 @@ fn keep(mut t: Vt, row: int) {
 
 // Where the next character of a line goes, and which rows of the line are wanted.
 struct Setting {
+    // The cell that it goes on to, and no further, if there is one.
+    last_of: int,
+    last_cell: int,
     // The kept row, and how many of its cells were put down.
     of: int,
     cell: int,
@@ -509,6 +512,7 @@ fn set_down(mut t: Vt, mut s: Setting, text: int, ink: int) -> bool {
             t.kept.of_cell[at + 1] = s.cell + 1
         }
     }
+    if s.of == s.last_of && s.cell == s.last_cell { return false }
     s.col += w
     s.cell += w
     true
@@ -518,7 +522,24 @@ fn set_down(mut t: Vt, mut s: Setting, text: int, ink: int) -> bool {
 // view from row `to` on, as far as there are `room` of them. Answers how many rows it has, or, when
 // there was no more room, a number of which so many are filled.
 fn lay_out(mut t: Vt, p: int, skip: int, to: int, room: int) -> int {
-    var s = Setting { of: p, cell: 0, row: 0, col: 0, skip: skip, to: to, room: room }
+    var s = Setting {
+        last_of: -1,
+        last_cell: 0,
+        of: p,
+        cell: 0,
+        row: 0,
+        col: 0,
+        skip: skip,
+        to: to,
+        room: room,
+    }
+    lay_down(mut t, mut s, p)
+}
+
+fn lay_down(mut t: Vt, mut s: Setting, p: int) -> int {
+    let skip = s.skip
+    let to = s.to
+    let room = s.room
     var at: int = p
     while at >= 0 {
         let b = block_of(t.kept, at)
@@ -644,6 +665,22 @@ fn cluster_at(mut t: Vt, b: int, i: int, n: int) -> int {
         (mut bytes).push((t.kept.blocks[b][i + k / 7] >> k % 7 * 8 & 255) as byte)
     }
     cluster(mut t, str_from_utf8(bytes) else "\u{fffd}")
+}
+
+// In which row of its line a cell is, at the width there is.
+fn row_within(mut t: Vt, line: int, row: int, cell: int) -> int {
+    var s = Setting {
+        last_of: row,
+        last_cell: cell,
+        of: line,
+        cell: 0,
+        row: 0,
+        col: 0,
+        skip: 0,
+        to: 0,
+        room: 0,
+    }
+    lay_down(mut t, mut s, line)
 }
 
 fn rows_of(mut t: Vt, p: int) -> int {
@@ -781,6 +818,7 @@ pub fn above(t: Vt) -> int {
 
 /// The cell that the view shows at a place, both counted from 0.
 pub fn seen(t: Vt, row: int, col: int) -> Cell {
+    if row == t.cover_row { return Cell { text: t.cover[col].text, ink: 0 } }
     if row >= t.kept.above { return cell(t, row - t.kept.above, col) }
     let at = row * t.cols + col
     Cell { text: t.kept.cells[at].text, ink: t.kept.cells[at].ink }

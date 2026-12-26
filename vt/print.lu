@@ -311,6 +311,7 @@ fn collect(mut t: Vt) {
         let text = t.kept.cells[i].text
         if text & CLUSTER != 0 { used[text & CODE_ALL] = true }
     }
+    for c in t.cover { if c.text & CLUSTER != 0 { used[c.text & CODE_ALL] = true } }
     if t.latest & CLUSTER != 0 { used[t.latest & CODE_ALL] = true }
     var numbers = Map[str, int]()
     for i in 0..used.len {

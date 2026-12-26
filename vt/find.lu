@@ -1,5 +1,9 @@
-//! vt: looking for text in everything there is, and the line that one types it into. So far nothing is
-//! found, and there is no line.
+//! vt: looking for text in everything there is, and the line that one types it into.
+//!
+//! What is sought is a run of bytes that begins and ends with whole characters. The rows of one line
+//! are read as one. A row is looked at as a whole, with as much of the rows behind it as a match may
+//! need. A search goes from row to row and can stop between any two, so nobody waits for a long one.
+//! What it finds is selected.
 
 /// The search is not over.
 pub const SEARCHING: int = 0
@@ -10,33 +14,462 @@ pub const FOUND: int = 1
 /// There is nothing more in that direction.
 pub const NOTHING: int = 2
 
-/// Look for a text, to older text or to newer.
+struct Search {
+    // -1 to older text, 1 to newer, 0 when there is no search.
+    going: int,
+    // The row to look at next, and the place that a match must begin before, or behind.
+    row: int,
+    from: Place,
+    alternate: bool,
+    sought: List[byte],
+    // The same as code points.
+    codes: List[int],
+    // A row while it is compared, as code points; see `write_out`.
+    row_codes: List[int],
+    // Whether capitals are the same as small letters.
+    fold: bool,
+}
+
+fn no_search() -> Search {
+    Search {
+        going: 0,
+        row: 0,
+        from: Place { row: 0, cell: 0 },
+        alternate: false,
+        sought: List[byte](),
+        codes: List[int](),
+        row_codes: List[int](),
+        fold: false,
+    }
+}
+
+fn small(x: int) -> int {
+    if x >= 65 && x <= 90 then x + 32 else x
+}
+
+/// Look for a text, to older text or to newer. `next` passes over what is selected; without it that
+/// may be found again. With nothing selected it begins with what the view shows. `search` does
+/// the work. The view must have been arranged.
 pub fn find(mut t: Vt, text: List[byte], older: bool, next: bool) {
-    t.redraw = true
+    t.search.going = 0
+    if text.len == 0 { return }
+    (mut t.search.sought).reset()
+    t.search.fold = true
+    for x in text {
+        (mut t.search.sought).push(x)
+        if small(x as int) != x as int { t.search.fold = false }
+    }
+    (mut t.search.codes).reset()
+    var i = 0
+    while i < text.len {
+        let what = whole(text, i, text.len)
+        // Not a character of its own: nothing that is printed looks like that.
+        if what == 0 { return }
+        (mut t.search.codes).push(what / 8)
+        i += what & 7
+    }
+    var from = place_at(t, if older then t.rows - 1 else 0, 0)
+    if has_marks(t) {
+        from = copy t.marks.ends[0]
+        // Up to and with this place, or from it on.
+        if next { from.cell += if older then -1 else 1 }
+    } else if older {
+        from.cell = FAR
+    }
+    t.search.row = from.row
+    t.search.from = from
+    t.search.alternate = t.alternate
+    t.search.going = if older then -1 else 1
 }
 
 /// Go on with the search through at most so many rows that left the screen.
 pub fn search(mut t: Vt, rows: int) -> int {
-    t.redraw = true
-    NOTHING
+    if t.search.going == 0 { return NOTHING }
+    var left = rows
+    while left > 0 {
+        let row = t.search.row
+        let gone = row < ON_SCREEN && (t.kept.rows == 0 || row < oldest(t.kept))
+        if row < 0 || gone || t.search.alternate != t.alternate {
+            t.search.going = 0
+            return NOTHING
+        }
+        if row < ON_SCREEN { left -= 1 }
+        if may_begin(mut t, row) {
+            var found = false
+            region one { found = match_in(mut t, row) }
+            if found {
+                t.search.going = 0
+                return FOUND
+            }
+        }
+        t.search.row = if t.search.going < 0 then row_above(t, row) else row_below(t, row)
+    }
+    SEARCHING
 }
 
-/// The first row of the view that has something selected in it, and the last.
+// ---- which rows to look at
+
+const EVERY_PLACE: int = 567382630219905
+
+const EVERY_HIGH: int = 36312488334073920
+
+// Whether one of eight packed letters is this one. A letter that is the one sought becomes 0, and
+// only a 0 borrows from the bit above it.
+fn is_among(word: int, letter: int) -> bool {
+    let x = word ^ letter * EVERY_PLACE
+    x - EVERY_PLACE & (x ^ EVERY_HIGH) & EVERY_HIGH != 0
+}
+
+// Whether a match begins in this row, as far as can be seen without taking it apart. Yes may be
+// wrong, and then `match_in` finds out; no never is. Few rows get as far as that, so nearly all the
+// time of a search is spent here.
+fn may_begin(mut t: Vt, row: int) -> bool {
+    if row >= ON_SCREEN { return true }
+    let b = block_of(t.kept, row)
+    let from: int = row & SPAN - 1
+    let what: int = t.kept.blocks[b][from]
+    let end: int = from + (what & SIZE_ALL)
+    let more = is_continued(t, row)
+    let first = t.search.codes[0]
+    let other = capital(t.search.fold, first)
+    if what & LETTERS != 0 {
+        let n: int = (end - from - 1) * 8 - (what >> SPARE_AT & 7)
+        if first >= 128 { return false }
+        return letters_begin(t.kept.blocks[b], from + 1, n, t.search.codes, t.search.fold, more)
+    }
+    if !holds_code(t.kept.blocks[b], from + 1, end, first, other) { return false }
+    let n = write_out(mut t.search.row_codes, t.kept.blocks[b], from + 1, end)
+    for i in 0..n {
+        let c = t.search.row_codes[i]
+        if c != first && c != other && c >= 0 { continue }
+        if agrees(t.search.row_codes, i, n, t.search.codes, t.search.fold, more) { return true }
+    }
+    false
+}
+
+// Whether the codes sought begin at `i` in a row of packed letters, for any `i`.
+fn letters_begin(d: List[int], at: int, n: int, codes: List[int], fold: bool, more: bool) -> bool {
+    let first = codes[0]
+    let other = capital(fold, first)
+    var from: int = 0
+    while from < n {
+        let word: int = d[at + (from >> 3)]
+        if is_among(word, first) || other != first && is_among(word, other) {
+            for i in from..if n < from + 8 then n else from + 8 {
+                var k: int = 0
+                while k < codes.len && i + k < n {
+                    let c: int = d[at + (i + k >> 3)] >> (i + k & 7) * 7 & 127
+                    if (if fold then small(c) else c) != codes[k] { break }
+                    k += 1
+                }
+                if k == codes.len || more && i + k == n { return true }
+            }
+        }
+        from += 8
+    }
+    false
+}
+
+// The same for a row that was written out.
+fn agrees(row: List[int], i: int, n: int, codes: List[int], fold: bool, more: bool) -> bool {
+    for k in 0..codes.len {
+        if i + k >= n { return more }
+        let c = row[i + k]
+        // How many code points a cluster has is not known here, only how it begins.
+        if c < 0 { return -c - 1 == leading(codes[k]) || fold && small(-c - 1) == codes[k] }
+        if (if fold then small(c) else c) != codes[k] { return false }
+    }
+    true
+}
+
+// The first byte of a code point.
+fn leading(code: int) -> int {
+    if code < 128 {
+        code
+    } else if code < 2048 {
+        192 + code / 64
+    } else if code < 65536 {
+        224 + code / 4096
+    } else {
+        240 + code / 262144
+    }
+}
+
+// Write runs out as code points, one each. A cluster is one number too, and less than 0: its first
+// byte and one more, negative. Answers how many there are.
+fn write_out(mut out: List[int], d: List[int], from: int, end: int) -> int {
+    var to: int = 0
+    var i: int = from
+    while i < end {
+        let run: int = d[i]
+        let n: int = run >> COUNT_AT & COUNT_ALL
+        let kind: int = run >> KIND_AT & 3
+        i += if run & HAS_COLOURS != 0 then 2 else 1
+        for k in out.len..to + n { (mut out).push(0) }
+        if kind == RUN_LETTERS {
+            for k in 0..n { out[to + k] = d[i + (k >> 3)] >> (k & 7) * 7 & 127 }
+            to += n
+            i += (n + 7) / 8
+        } else if kind == RUN_CHARACTERS {
+            for k in 0..n { out[to + k] = d[i + (k >> 1)] >> (k & 1) * 24 & CODE_ALL }
+            to += n
+            i += (n + 1) / 2
+        } else {
+            // Its first byte lies above its width.
+            out[to] = -(d[i] >> 8 & 255) - 1
+            to += 1
+            i += (n + 6) / 7
+        }
+    }
+    to
+}
+
+// Whether a code point is anywhere in these runs, or a cluster that begins like it.
+fn holds_code(d: List[int], from: int, end: int, one: int, other: int) -> bool {
+    let lead = leading(one)
+    var i: int = from
+    while i < end {
+        let run: int = d[i]
+        let n: int = run >> COUNT_AT & COUNT_ALL
+        let kind: int = run >> KIND_AT & 3
+        i += if run & HAS_COLOURS != 0 then 2 else 1
+        if kind == RUN_LETTERS {
+            let to: int = i + (n + 7) / 8
+            if one < 128 && holds_letter(d, i, to, one, other) { return true }
+            i = to
+        } else if kind == RUN_CHARACTERS {
+            if holds_character(d, i, n, one, other) { return true }
+            i += (n + 1) / 2
+        } else {
+            let x: int = d[i] >> 8 & 255
+            if x == lead || x == other { return true }
+            i += (n + 6) / 7
+        }
+    }
+    false
+}
+
+// The capital of a letter if that is as good, or the letter itself.
+fn capital(fold: bool, x: int) -> int {
+    if fold && x >= 97 && x <= 122 then x - 32 else x
+}
+
+fn holds_character(d: List[int], from: int, n: int, one: int, other: int) -> bool {
+    for k in 0..n {
+        let c: int = d[from + (k >> 1)] >> (k & 1) * 24 & CODE_ALL
+        if c == one || c == other { return true }
+    }
+    false
+}
+
+fn holds_letter(d: List[int], from: int, to: int, one: int, other: int) -> bool {
+    for i in from..to {
+        let word: int = d[i]
+        if is_among(word, one) || one != other && is_among(word, other) { return true }
+    }
+    false
+}
+
+// ---- a match
+
+// Append the text of a row: its bytes, and for each the cell of the character that begins there,
+// or -1 within one.
+fn spell(mut t: Vt, row: int, mut out: List[byte], mut at: List[int]) {
+    let cells = cells_of(mut t, row)
+    let filled = filled_text(cells)
+    // The blanks at the end of a line are not there, also when it has rows that are all blank.
+    let n = if filled < cells.len && !goes_on_with_text(mut t, row) then filled else cells.len
+    for i in 0..n {
+        if width(cells[i]) == 0 { continue }
+        let text = cells[i].text
+        if text & CLUSTER == 0 && text & CODE_ALL < 128 {
+            (mut out).push((text & 127) as byte)
+            (mut at).push(i)
+            continue
+        }
+        var place = i
+        for x in cell_text(t, cells[i]).bytes() {
+            (mut out).push(x)
+            (mut at).push(place)
+            place = -1
+        }
+    }
+}
+
+// Whether there is anything but blanks in the rows of the line behind this one.
+fn goes_on_with_text(mut t: Vt, row: int) -> bool {
+    var at = row
+    while is_continued(t, at) {
+        at = row_below(t, at)
+        if at < 0 { return false }
+        if filled_text(cells_of(mut t, at)) > 0 { return true }
+    }
+    false
+}
+
+// How many cells there are up to the last that shows a character.
+fn filled_text(cells: List[Cell]) -> int {
+    var n = cells.len
+    while n > 0 && cells[n - 1].text & CODE_ALL + CLUSTER == 32 { n -= 1 }
+    n
+}
+
+// Find the match nearest to where the search began among those that begin in this row, and select it.
+fn match_in(mut t: Vt, row: int) -> bool {
+    var text = List[byte]()
+    var at = List[int]()
+    // Where in the text each row begins, and which it is.
+    var begins: List[int] = [0]
+    var names: List[int] = [row]
+    spell(mut t, row, mut text, mut at)
+    let own = text.len
+    let n = t.search.sought.len
+    var last = row
+    while text.len < own + n - 1 && is_continued(t, last) {
+        last = row_below(t, last)
+        if last < 0 { break }
+        (mut begins).push(text.len)
+        (mut names).push(last)
+        spell(mut t, last, mut text, mut at)
+    }
+    let bound = t.search.from.row == row
+    let limit = t.search.from.cell
+    let older = t.search.going < 0
+    var found = -1
+    for i in 0..own {
+        if i + n > text.len || at[i] < 0 { continue }
+        if bound && (if older then at[i] > limit else at[i] < limit) { continue }
+        if i + n < text.len && at[i + n] < 0 { continue }
+        if !is_here(t.search, text, i) { continue }
+        found = i
+        if !older { break }
+    }
+    if found < 0 { return false }
+    var tail = found + n - 1
+    while at[tail] < 0 { tail -= 1 }
+    var k = names.len - 1
+    while begins[k] > tail { k -= 1 }
+    let from = Place { row: row, cell: at[found] }
+    let to = Place { row: names[k], cell: at[tail] + 1 }
+    t.marks.unit = CHARACTERS
+    t.marks.alternate = t.alternate
+    t.marks.held = false
+    t.marks.begun = true
+    t.marks.ends[2] = copy from
+    t.marks.ends[3] = copy from
+    span(mut t, from, to)
+    show_place(mut t, t.marks.ends[0].row, t.marks.ends[0].cell)
+    true
+}
+
+fn is_here(s: Search, text: List[byte], at: int) -> bool {
+    for i in 0..s.sought.len {
+        let x = text[at + i] as int
+        let y = s.sought[i] as int
+        if (if s.fold then small(x) else x) != y { return false }
+    }
+    true
+}
+
+// ---- the view
+
+// Which row of the view shows this cell, or -1.
+fn row_showing(t: Vt, row: int, cell: int) -> int {
+    for r in 0..t.rows {
+        for c in 0..t.cols {
+            let p = place_at(t, r, c)
+            if p.row == row && p.cell == cell { return r }
+        }
+    }
+    -1
+}
+
+// Move the view to a place, if it is not in it: so that it is in the middle, as far as there is
+// text enough.
+fn show_place(mut t: Vt, row: int, cell: int) {
+    arrange(mut t)
+    if row_showing(t, row, cell) >= 0 { return }
+    if row >= ON_SCREEN {
+        view_newest(mut t)
+        return
+    }
+    let line = line_of(t.kept, row)
+    let under = row_within(mut t, line, row, cell)
+    show_from(mut t, line, under)
+    scroll_view(mut t, t.rows / 2)
+    arrange(mut t)
+}
+
+/// The first row of the view that has something selected in it, and the last, whether a line lies over
+/// it or not; -1 when none has.
 pub fn rows_marked(t: Vt) -> (int, int) {
-    (-1, -1)
+    var first = -1
+    var last = -1
+    if !has_marks(t) { return (first, last) }
+    for r in 0..t.rows {
+        for c in 0..t.cols {
+            if is_marked(t, r, c) {
+                if first < 0 { first = r }
+                last = r
+            }
+        }
+    }
+    (first, last)
 }
 
-/// Lay a line over a row of the view.
+// ---- the line
+
+/// Lay a line over a row of the view: some text with a cursor behind it, and at the right what is
+/// to be said. Of a text that is too long the end is shown.
 pub fn cover(mut t: Vt, row: int, text: str, said: str) {
+    (mut t.cover).reset()
+    t.cover_row = row
     t.redraw = true
+    let style: int = REVERSE * ATTR_AT
+    for i in 0..t.cols { (mut t.cover).push(Cell { text: style + EMPTY, ink: 0 }) }
+    // A blank, the text, the cursor, a blank, what is said, a blank.
+    let end = put_line(mut t, said, t.cols, true)
+    let room = (if end < t.cols then end - 1 else t.cols) - 2
+    if room < 1 { return }
+    let behind = put_line(mut t, text, 1 + room, false)
+    t.cover[behind] = Cell { text: EMPTY, ink: 0 }
+}
+
+// Put a text into the line, before the column `to` at the right, or from the second column on.
+// Answers where it begins or, at the left, where it ends.
+fn put_line(mut t: Vt, s: str, to: int, right: bool) -> int {
+    let b = s.bytes()
+    // A character takes no more columns than bytes.
+    var line = new(1, b.len + 1, t.theme)
+    feed(mut line, b, b.len)
+    let n = line.col
+    let room = to - 1
+    if n == 0 || right && n > room - 1 { return if right then t.cols else 1 }
+    var from = if n > room then n - room else 0
+    if from > 0 && width(line.cells[from]) == 0 { from += 1 }
+    let first = if right then to - 1 - n else 1
+    for i in from..n {
+        let text: int = line.cells[i].text
+        let number = if text & CLUSTER != 0 {
+            cluster(mut t, line.clusters[text & CODE_ALL])
+        } else {
+            text & CODE_ALL + CLUSTER
+        }
+        t.cover[first + i - from] = Cell {
+            text: REVERSE * ATTR_AT + width(line.cells[i]) * WIDTH_AT + number,
+            ink: 0,
+        }
+    }
+    if right then first else first + n - from
 }
 
 /// Take the line away.
 pub fn uncover(mut t: Vt) {
-    t.redraw = true
+    if t.cover_row >= 0 { t.redraw = true }
+    t.cover_row = -1
 }
 
 /// Whether the line covers a row of the view.
 pub fn covered(t: Vt, row: int) -> bool {
-    false
+    row == t.cover_row
 }
