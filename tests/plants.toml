@@ -392,7 +392,7 @@ red = ["kept.nothing.of.the.alternate.screen"]
 name = "forget that a line goes on"
 file = "vt/kept.lu"
 within = "fn keep("
-edits = [["var ends = if on then GOES_ON else ENDS", "var ends = ENDS"]]
+edits = [["var ends: int = if on then GOES_ON else ENDS", "var ends: int = ENDS"]]
 family = "vt"
 red = ["kept.wider", "kept.a.blank.in.the.line"]
 
