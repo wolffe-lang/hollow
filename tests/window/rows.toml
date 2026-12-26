@@ -1,6 +1,7 @@
 # Rows for the whole program, played by the display server without a screen. Each has a file of steps, in the form the
 # server documents; `run` is what follows `hollow` on its command line, and the shell is /bin/sh in an empty home.
-# What the program in the window prints cannot be compared as pixels here, so it says what it saw in the title.
+# What the program in the window prints is not compared as pixels here, so it says what it saw in the title. With `says`,
+# standard error must hold that too.
 
 [[row]]
 name = "window.first.picture"
@@ -167,4 +168,16 @@ name = "window.program.gets.no.handles"
 run = ["-e", "/bin/sh", "-c", "s=none; for n in 3 4 5 6 7 8 9; do if ( : <&$n ) 2>/dev/null; then s=\"$s $n\"; fi; done; printf '\\033]2;%s\\007' \"$s\"; read x"]
 steps = '''
 wait title none
+'''
+
+# The protocol has no pool of this size, so the client library refuses to ask for it and only remembers that. Nobody would
+# answer, and the window would keep its old picture for ever.
+[[row]]
+name = "window.refused.request.is.told"
+says = "hollow: a request to the display server could not be written: desk.make_pool"
+steps = '''
+wait windows 1
+wait size 849 529
+resize 16000 8000
+wait exit 1
 '''
