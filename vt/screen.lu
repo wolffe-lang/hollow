@@ -49,13 +49,19 @@ fn halve(mut t: Vt, at: int) {
     t.cells[at + 1] = Cell { text: EMPTY, ink: ink }
 }
 
+// Blank cells from `from` up to `to`. The list comes by itself, since a loop over a list inside `Vt`
+// looks up where the list is for every cell.
+fn blank(mut cells: List[Cell], from: int, to: int, behind: int) {
+    for i in from..to { cells[i] = Cell { text: EMPTY, ink: behind } }
+}
+
 fn erase(mut t: Vt, row: int, from: int, to: int) {
     let b = if to > t.cols then t.cols else to
     if from >= b { return }
     split(mut t, row, from, b)
     let s = start(t, row)
     let behind = back(t)
-    for i in from..b { t.cells[s + i] = Cell { text: EMPTY, ink: behind } }
+    blank(mut t.cells, s + from, s + b, behind)
     if b == t.cols { wrap_mark(mut t, row, false) }
     t.waiting = false
     t.dirty[row] = true
@@ -88,7 +94,7 @@ fn copy_row(mut t: Vt, from: int, to: int) {
 fn wipe(mut t: Vt, row: int) {
     let s = start(t, row)
     let behind = back(t)
-    for i in 0..t.cols { t.cells[s + i] = Cell { text: EMPTY, ink: behind } }
+    blank(mut t.cells, s, s + t.cols, behind)
     wrap_mark(mut t, row, false)
     t.dirty[row] = true
 }

@@ -27,6 +27,11 @@ fn next_line(mut t: Vt) {
     down_or_scroll(mut t)
 }
 
+// The same letters as cells.
+fn lay(mut cells: List[Cell], at: int, b: List[byte], from: int, n: int, pen: int, ink: int) {
+    for i in 0..n { cells[at + i] = Cell { text: pen + b[from + i] as int, ink: ink } }
+}
+
 // Store printable ASCII from `b[from]` up to the end of the line; answers where it stopped.
 fn run(mut t: Vt, b: List[byte], from: int, n: int) -> int {
     if t.waiting { next_line(mut t) }
@@ -41,7 +46,7 @@ fn run(mut t: Vt, b: List[byte], from: int, n: int) -> int {
     let at = start(t, t.row) + t.col
     let pen = t.pen_text + WIDTH_AT
     let ink = t.pen_ink
-    for i in 0..k { t.cells[at + i] = Cell { text: pen + b[from + i] as int, ink: ink } }
+    lay(mut t.cells, at, b, from, k, pen, ink)
     t.dirty[t.row] = true
     t.grouping = unicode.gb_init()
     let _starts = unicode.gb_boundary(mut t.grouping, b[from + k - 1] as int)
