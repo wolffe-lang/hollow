@@ -42,6 +42,13 @@ pub fn feed_update(mut t: Vt, b: List[byte], from: int, to: int) -> int {
                 i = run(mut t, b, i, n)
                 continue
             }
+            if c > 193 && t.need == 0 {
+                let next = text(mut t, b, i, n)
+                if next > i {
+                    i = next
+                    continue
+                }
+            }
             ground(mut t, c)
         } else if t.state == CONTROL {
             control(mut t, c)
@@ -108,7 +115,7 @@ struct Opening {
 // follow, and the bounds of the next one. The bounds leave out what UTF-8 forbids.
 // Nothing follows a byte that cannot begin a character.
 fn opening(c: int) -> Opening {
-    var need = 0
+    var need: int = 0
     if c >= 194 && c < 224 { need = 1 }
     if c >= 224 && c < 240 { need = 2 }
     if c >= 240 && c < 245 { need = 3 }

@@ -12,6 +12,12 @@ const CLUSTERS: int = 65536
 // The class of characters that join what follows them.
 const PREPENDS: int = 7
 
+// How many answers about characters, and how many about what joins what, are kept. A power of two.
+const ANSWERS: int = 1024
+
+// The number of a code point is below this.
+const CODES: int = 2097152
+
 fn drawing(t: Vt) -> bool {
     if t.shift == 0 then t.drawing0 else t.drawing1
 }
@@ -56,6 +62,99 @@ fn run(mut t: Vt, b: List[byte], from: int, n: int) -> int {
     t.latest = WIDTH_AT + b[from + k - 1] as int
     advance(mut t, k)
     from + k
+}
+
+// A character that begins anew after any other such character: its width, and the state of the
+// segmenter after it, `width + class * 4 + flags * 64`. 0 for one that needs a closer look.
+fn kind(mut t: Vt, c: int) -> int {
+    let at = c & ANSWERS - 1
+    if t.kind_of[at] == c { return t.kinds[at] }
+    let rec = unicode.u_rec(c)
+    let class = rec & unicode.U_GCB_MASK
+    let w = unicode.cp_width(c)
+    var k: int = 0
+    if stands_alone(class) && rec & unicode.U_INCB_MASK == 0 && (w == 1 || w == 2) {
+        var after = unicode.gb_init()
+        let _starts = unicode.gb_boundary(mut after, c)
+        k = w + after.prev_gcb * 4 + after.flags * 64
+    }
+    t.kind_of[at] = c
+    t.kinds[at] = k
+    k
+}
+
+// Whether two characters of such classes are never one cluster.
+fn stands_alone(class: int) -> bool {
+    class == unicode.GCB_OTHER || class == unicode.GCB_LV || class == unicode.GCB_LVT
+}
+
+// The whole character at `b[i]` as `code * 8 + bytes`; 0 when it is broken, or not all there yet,
+// or no character to be seen.
+fn whole(b: List[byte], i: int, n: int) -> int {
+    let c = b[i] as int
+    if c < 128 { return if c >= 32 && c < 127 then c * 8 + 1 else 0 }
+    let o = opening(c)
+    if o.need == 0 || i + o.need >= n { return 0 }
+    var code = o.code
+    for k in 1..o.need + 1 {
+        let x = b[i + k] as int
+        if x < 128 || x > 191 { return 0 }
+        if k == 1 && (x < o.lowest || x > o.highest) { return 0 }
+        code = code * 64 + (x & 63)
+    }
+    if code < 160 then 0 else code * 8 + o.need + 1
+}
+
+// Store whole characters of which each stands alone, from `b[from]` up to the end of the line;
+// answers where it stopped, which is `from` when the first one needs a closer look.
+fn text(mut t: Vt, b: List[byte], from: int, n: int) -> int {
+    if t.insert || !stands_alone(t.grouping.prev_gcb) { return from }
+    let ascii = !drawing(t)
+    var i = from
+    var row: int = 0
+    var begun: int = 0
+    var col: int = 0
+    var last: int = 0
+    var last_kind: int = 0
+    while i < n {
+        let what = whole(b, i, n)
+        let c = what / 8
+        if what == 0 || c < 128 && !ascii { break }
+        let k = kind(mut t, c)
+        let w = k & 3
+        if k == 0 || w > t.cols { break }
+        if i == from {
+            if t.waiting { next_line(mut t) }
+            col = t.col
+            begun = col
+            row = start(t, t.row)
+        }
+        if col + w > t.cols { break }
+        if i == from && col > 0 && width(t.cells[row + col]) == 0 { halve(mut t, row + col - 1) }
+        let pen = t.pen_text
+        let ink = t.pen_ink
+        // What the last of these cuts in half is mended below, so its half must still be seen there.
+        t.cells[row + col] = Cell { text: pen + w * WIDTH_AT + c, ink: ink }
+        if w == 2 { t.cells[row + col + 1] = Cell { text: pen, ink: ink } }
+        col += w
+        last = w * WIDTH_AT + c
+        last_kind = k
+        i += what & 7
+        if col >= t.cols { break }
+    }
+    if i == from { return from }
+    if col < t.cols && width(t.cells[row + col]) == 0 {
+        let ink = t.cells[row + col].ink
+        t.cells[row + col] = Cell { text: EMPTY, ink: ink }
+    }
+    t.dirty[t.row] = true
+    t.grouping = unicode.GbState { prev_gcb: last_kind / 4 & 15, flags: last_kind / 64 }
+    t.joins = true
+    t.last_row = t.row
+    t.last_col = col - last / WIDTH_AT
+    t.latest = last
+    advance(mut t, col - begun)
+    i
 }
 
 fn advance(mut t: Vt, n: int) {
@@ -127,16 +226,20 @@ fn put(mut t: Vt, what: int) {
 // Add a code point to the character printed last. It may grow to two columns.
 fn join(mut t: Vt, c: int) {
     let at = start(t, t.last_row) + t.last_col
-    let old = copy t.cells[at]
-    var b = List[byte]()
-    for x in cell_text(t, old).bytes() { (mut b).push(x) }
-    let _added = unicode.utf8_encode_into(mut b, c)
-    if b.len > LONGEST { return }
-    let whole = str_from_utf8(b) else "\u{fffd}"
-    let grown = wide(whole) && width(old) == 1 && t.last_col + 1 < t.cols
+    let old = Cell { text: t.cells[at].text, ink: t.cells[at].ink }
+    let shown: int = old.text & CLUSTER + CODE_ALL
+    // The same characters come together again and again, so what comes of them is kept.
+    let both = shown * CODES + c
+    let slot = shown * 31 + c * 7 & ANSWERS - 1
+    let became = if t.joined_of[slot] == both {
+        t.joined[slot]
+    } else {
+        learn(mut t, old, c, slot, both)
+    }
+    if became == 0 { return }
+    let grown = became >= WIDTH_AT && width(old) == 1 && t.last_col + 1 < t.cols
     let w = if grown then 2 else width(old)
-    let number = cluster(mut t, whole)
-    t.latest = w * WIDTH_AT + number
+    t.latest = w * WIDTH_AT + (became & CLUSTER + CODE_ALL)
     let pen = old.text / ATTR_AT * ATTR_AT
     if grown {
         split(mut t, t.last_row, t.last_col + 1, t.last_col + 2)
@@ -145,6 +248,25 @@ fn join(mut t: Vt, c: int) {
     }
     t.cells[at] = Cell { text: pen + t.latest, ink: old.ink }
     t.dirty[t.last_row] = true
+}
+
+// What the character of a cell and one more code point become: a cluster's number, and `WIDTH_AT`
+// more if it takes two columns. 0 when they would be too long, and the cell stays as it is.
+fn learn(mut t: Vt, old: Cell, c: int, slot: int, both: int) -> int {
+    var b = List[byte]()
+    for x in cell_text(t, old).bytes() { (mut b).push(x) }
+    let _added = unicode.utf8_encode_into(mut b, c)
+    var became: int = 0
+    if b.len <= LONGEST {
+        let s = str_from_utf8(b) else "\u{fffd}"
+        let number = cluster(mut t, s)
+        became = number + (if wide(s) then WIDTH_AT else 0)
+        // There was no room for it now. There may be the next time.
+        if number & CLUSTER == 0 { return became }
+    }
+    t.joined_of[slot] = both
+    t.joined[slot] = became
+    became
 }
 
 // Whether a cluster takes two columns.
@@ -187,6 +309,8 @@ fn collect(mut t: Vt) {
         if used[i] { numbers[copy t.clusters[i]] = i } else { (mut t.unused).push(i) }
     }
     t.numbers = copy numbers
+    // What was kept speaks of the old numbers.
+    for i in 0..ANSWERS { t.joined_of[i] = -1 }
     t.redraw = true
 }
 

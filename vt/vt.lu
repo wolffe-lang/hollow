@@ -97,6 +97,11 @@ pub struct Vt {
     clusters: List[str],
     numbers: Map[str, int],
     unused: List[int],
+    // What was found out about characters and need not be looked up again: see print.lu.
+    kind_of: List[int],
+    kinds: List[int],
+    joined_of: List[int],
+    joined: List[int],
 }
 
 /// Where the cursor is and how it looks.
@@ -205,6 +210,10 @@ pub fn new(rows: int, cols: int, theme: Theme) -> Vt {
         clusters: List[str](),
         numbers: Map[str, int](),
         unused: List[int](),
+        kind_of: numbers_of(ANSWERS, -1),
+        kinds: numbers_of(ANSWERS, 0),
+        joined_of: numbers_of(ANSWERS, -1),
+        joined: numbers_of(ANSWERS, 0),
     }
 }
 
