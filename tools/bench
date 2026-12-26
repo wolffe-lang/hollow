@@ -17,7 +17,7 @@
 Every figure comes with the peak memory of the process that did the work: resident memory on Linux, the footprint that the
 system keeps on macOS. The machine's other work is part of every time, so a figure for the record needs a machine of its own.
 A wrong answer, a picture that is not whole and a hollow faster than `reader` end the run with status 1. --quick does everything
-once with little text, to see that it still works; its figures mean nothing. --program measures another build of hollow.
+once with little text, to see that it still works; its figures mean nothing, so none of them is judged. --program measures another build of hollow.
 """
 import argparse
 import ctypes
@@ -202,6 +202,12 @@ def windowed(command, env, at, seconds):
     return at, most
 
 
+def too_fast(middle, quick):
+    """Whether hollow seems to be faster than a program that only reads, so that something is wrong with the taking of the
+    time. Not with --quick: one take of half a megabyte says nothing about that."""
+    return not quick and middle["hollow"] > middle["reader"] * 1.05
+
+
 def pour(a, program, files):
     subjects = {"reader": lambda path: reader(path, 600)}
 
@@ -250,7 +256,7 @@ def pour(a, program, files):
             if "hollow" in middle and "reader" in middle:
                 print(f"pour.{name} hollow has {100 * middle['hollow'] / middle['reader']:.0f} percent of the rate of reader"
                       + (f" and {middle['hollow'] / middle['xterm']:.2f} times that of xterm" if "xterm" in middle else ""))
-                if middle["hollow"] > middle["reader"] * 1.05:
+                if too_fast(middle, a.quick):
                     wrong(f"pour.{name}: hollow cannot be faster than reader")
     finally:
         if shown:
