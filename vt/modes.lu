@@ -243,6 +243,8 @@ pub fn resize(mut t: Vt, rows: int, cols: int) {
         }
         let drop = if spare < 0 then 0 else if spare > row then row else spare
         lost[s] = drop
+        // What leaves the main screen is kept.
+        if s == 0 { for q in 0..drop { keep(mut t, q) } }
         for q in 0..rows {
             let from = q + drop
             let there = from < t.rows

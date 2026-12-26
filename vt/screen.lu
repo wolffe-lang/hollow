@@ -105,6 +105,10 @@ fn scroll_region(mut t: Vt, n: int) {
     let a = t.first
     let b = t.last
     if n > 0 {
+        if a == 0 && !t.alternate {
+            let k = if n > b + 1 then b + 1 else n
+            for r in 0..k { keep(mut t, r) }
+        }
         scroll_up(mut t, a, b, n)
     } else {
         scroll_down(mut t, a, b, -n)
