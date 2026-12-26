@@ -1,0 +1,296 @@
+//! What hollow's own modules cost, without a window: `main parse MEGABYTES TURNS` and
+//! `main draw PICTURES`. tools/bench runs it. A line for each figure, then `hold`, and the
+//! program waits for a line, so that its memory can be read before it ends.
+
+use look
+use paint
+use pigment
+use std.env
+use std.fs
+use std.time
+use vt
+
+const WIDTH: int = 2560
+
+const HEIGHT: int = 1440
+
+const ROWS: int = 90
+
+const COLS: int = 320
+
+const PICTURE: int = WIDTH * HEIGHT * 4
+
+fn theme() -> vt.Theme {
+    vt.Theme {
+        foreground: 0xd0d0d0,
+        background: 0x101418,
+        cursor: 0xd0d0d0,
+        sixteen: [
+            0x1c2024,
+            0xd05050,
+            0x60a860,
+            0xc09040,
+            0x5080c8,
+            0xa060b0,
+            0x40a0a0,
+            0xc0c0c0,
+            0x606870,
+            0xf07070,
+            0x80d080,
+            0xe8c060,
+            0x70a0f0,
+            0xc880d8,
+            0x60c8c8,
+            0xf0f0f0,
+        ],
+    }
+}
+
+fn number(s: str) -> int {
+    var v = 0
+    for x in s.bytes() { v = v * 10 + x as int - 48 }
+    v
+}
+
+fn least(times: List[int]) -> int {
+    var v = times[0]
+    for x in times { if x < v { v = x } }
+    v
+}
+
+// The one in the middle, or the lower of the two there.
+fn middle(times: List[int]) -> int {
+    for x in times {
+        var under = 0
+        var same = 0
+        for y in times {
+            if y < x { under += 1 }
+            if y == x { same += 1 }
+        }
+        let place = (times.len - 1) / 2
+        if under <= place && place < under + same { return x }
+    }
+    -1
+}
+
+fn tell(name: str, times: List[int]) {
+    print("{name} us median {middle(times) / 1000} least {least(times) / 1000}")
+}
+
+// ---- the parser
+
+// Whether the last lines of the text are on the screen: each begins with its number, up to 999,
+// and the cursor is under them.
+fn read_all(mut t: vt.Vt) -> bool {
+    let c = vt.cursor(t)
+    if c.row != 32 || c.col != 0 { return false }
+    for r in 0..32 {
+        var got = ""
+        for k in 0..4 { got = got + vt.cell_text(t, vt.cell(t, r, k)) }
+        if got != " {968 + r}" { return false }
+    }
+    true
+}
+
+fn parse(path: str, megabytes: int, turns: int) -> !int {
+    let piece = fs.read_bytes(path)?
+    var times = List[int]()
+    let rounds = (megabytes * 1000000 + piece.len - 1) / piece.len
+    for turn in 0..turns {
+        region one {
+            var t = vt.new(33, 106, theme())
+            var read = 0
+            let start = time.monotonic_ns()
+            for k in 0..rounds {
+                var at = 0
+                while at < piece.len {
+                    let end = if at + 65536 < piece.len then at + 65536 else piece.len
+                    region two { while at < end { at = vt.feed_update(mut t, piece, at, end) } }
+                }
+                read += at
+                region three {
+                    let _changed = vt.take_changed(mut t)
+                    let _replies = vt.take_replies(mut t)
+                }
+            }
+            let took = time.monotonic_ns() - start
+            (mut times).push(took)
+            if !read_all(mut t) { print("WRONG the last lines are not on the screen") }
+            if read != rounds * piece.len { print("WRONG only {read} bytes were read") }
+        }
+    }
+    let bytes = rounds * piece.len
+    let median = bytes * 1000 / middle(times)
+    let best = bytes * 1000 / least(times)
+    print("MB/s median {median} most {best} ({bytes / 1000000} MB, {turns} times)")
+    0
+}
+
+// ---- the picture
+
+// Every cell holds another letter than at the turn before.
+fn fill(mut t: vt.Vt, style: str, turn: int) {
+    var b = List[byte]()
+    for r in 0..ROWS {
+        for x in "\x1b[{r + 1};1H{style}".bytes() { (mut b).push(x) }
+        for c in 0..COLS { (mut b).push((97 + (r + c + turn) % 26) as byte) }
+    }
+    vt.feed(mut t, b, b.len)
+}
+
+fn rows(only: int) -> List[bool] {
+    var out = List[bool]()
+    for i in 0..ROWS { (mut out).push(only < 0 || i == only) }
+    out
+}
+
+fn draw(style: str, name: str, pictures: int, mut pool: paint.Memory) -> !bool {
+    var whole = true
+    var t = vt.new(ROWS, COLS, theme())
+    var c = paint.canvas(WIDTH, HEIGHT, paint.Place { left: 0, top: 0, rows: ROWS, cols: COLS })?
+    var shown = look.unshown(ROWS, COLS)
+    var compared = List[int]()
+    var drew = List[int]()
+    var stored = List[int]()
+    var both = List[int]()
+    var line = List[int]()
+    // The first picture is not timed: it fills what surrounds the cells too.
+    for turn in 0..pictures + 1 {
+        region one {
+            fill(mut t, style, turn)
+            let all = rows(-1)
+            let caret = look.caret(t, true)
+            let a = time.monotonic_ns()
+            var runs = 0
+            for r in 0..ROWS { runs += look.changes(mut shown, t, r, caret).len }
+            let b = time.monotonic_ns()
+            let parts = paint.draw(mut c, t, all, true)
+            let d = time.monotonic_ns()
+            paint.store(mut c, mut pool, turn % 2, turn % 2 * PICTURE)?
+            let e = time.monotonic_ns()
+            var area = 0
+            for p in parts { area += p.w * p.h }
+            if area != WIDTH * HEIGHT || runs < ROWS { whole = false }
+            if turn > 0 {
+                (mut compared).push(b - a)
+                (mut drew).push(d - b)
+                (mut stored).push(e - d)
+                (mut both).push(e - b)
+            }
+        }
+    }
+    for turn in 0..pictures {
+        region one {
+            let text = "\x1b[40;1H{turn} a line that changes from one end to the other {turn * 7919}\x1b[K".
+                bytes()
+            vt.feed(mut t, text, text.len)
+            let one = rows(39)
+            let a = time.monotonic_ns()
+            let _parts = paint.draw(mut c, t, one, true)
+            paint.store(mut c, mut pool, turn % 2, turn % 2 * PICTURE)?
+            let b = time.monotonic_ns()
+            (mut line).push(b - a)
+        }
+    }
+    paint.end(take c)
+    tell("compare.{name}", compared)
+    tell("draw.{name}", drew)
+    tell("store.{name}", stored)
+    tell("draw+store.{name}", both)
+    tell("line.{name}", line)
+    whole
+}
+
+// The same pictures timed as one, for a clock that moves in steps: two screens that differ in every
+// cell take turns, and nothing is written into them meanwhile.
+fn together(style: str, name: str, pictures: int, mut pool: paint.Memory) -> !int {
+    var one = vt.new(ROWS, COLS, theme())
+    var two = vt.new(ROWS, COLS, theme())
+    fill(mut one, style, 0)
+    fill(mut two, style, 1)
+    var c = paint.canvas(WIDTH, HEIGHT, paint.Place { left: 0, top: 0, rows: ROWS, cols: COLS })?
+    let all = rows(-1)
+    let _first = paint.draw(mut c, two, all, true)
+    let start = time.monotonic_ns()
+    for turn in 0..pictures {
+        region part {
+            let _parts = if turn % 2 == 0 {
+                paint.draw(mut c, one, all, true)
+            } else {
+                paint.draw(mut c, two, all, true)
+            }
+            paint.store(mut c, mut pool, turn % 2, turn % 2 * PICTURE)?
+        }
+    }
+    let took = time.monotonic_ns() - start
+    print("draw+store.{name} us mean {took / pictures / 1000} ({pictures} pictures as one)")
+    paint.end(take c)
+    0
+}
+
+// The library alone, with the same letters.
+fn library(bold: bool, name: str, pictures: int) -> !int {
+    let f = pigment.console_font()?
+    var b = pigment.bitmap(WIDTH, HEIGHT, pigment.BGRX)?
+    let all = pigment.area(b)
+    let ink = pigment.rgb(0xd0, 0xd0, 0xd0)
+    let paper = pigment.rgb(0x10, 0x14, 0x18)
+    var times = List[int]()
+    let begun = time.monotonic_ns()
+    for turn in 0..pictures {
+        let start = time.monotonic_ns()
+        for r in 0..ROWS {
+            for c in 0..COLS {
+                let code = 97 + (r + c + turn) % 26
+                if bold {
+                    pigment.bold_cell(mut b, all, c * 8, r * 16, code, f, ink, paper)
+                } else {
+                    pigment.cell(mut b, all, c * 8, r * 16, code, f, ink, paper)
+                }
+            }
+        }
+        (mut times).push(time.monotonic_ns() - start)
+    }
+    let took = time.monotonic_ns() - begun
+    tell("library.{name}", times)
+    print("library.{name} us mean {took / pictures / 1000} ({pictures} pictures as one)")
+    pigment.end_bitmap(take b)
+    pigment.end_font(take f)
+    0
+}
+
+fn pictures(count: int) -> !int {
+    var zeros = List[byte]()
+    for i in 0..65536 { (mut zeros).push(0 as byte) }
+    var f = fs.create("pool")?
+    for i in 0..(PICTURE * 2 + 65535) / 65536 { fs.write_chunk(mut f, zeros)? }
+    fs.close(take f)?
+    var pool = paint.open_pool("pool", PICTURE * 2)?
+    let plain = draw("", "plain", count, mut pool)?
+    let bold = draw("\x1b[1m", "bold", count, mut pool)?
+    let _plain = together("", "plain", count, mut pool)?
+    let _bold = together("\x1b[1m", "bold", count, mut pool)?
+    paint.close_pool(take pool)
+    fs.remove("pool")?
+    let _alone = library(false, "plain", count)?
+    let _again = library(true, "bold", count)?
+    if !plain || !bold {
+        print("WRONG a picture was not the whole screen")
+        return 1
+    }
+    0
+}
+
+fn main() -> !int {
+    let args = env.args()
+    let code = if args[0] == "parse" {
+        parse(args[1], number(args[2]), number(args[3]))?
+    } else {
+        pictures(number(args[1]))?
+    }
+    print("hold")
+    var end = List[byte]()
+    var input = fs.stdin()
+    let _n = fs.read_into(mut input, mut end, 1) else |_| 0
+    code
+}

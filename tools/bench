@@ -1,0 +1,365 @@
+#!/usr/bin/env python3
+"""How fast hollow is, beside what it is compared with.
+
+    python3 -I tools/bench --server PATH [--megabytes 50] [--turns 5] [--presses 20] [--pictures 200]
+                           [--only pour,keys,parse,draw] [--xterm PATH --xvfb PATH] [--program PATH] [--quick]
+
+    pour     a program writes many megabytes and then asks for the cursor's place. The clock stops at the right answer, so all
+             of it was read and understood. `reader` only reads and throws away: nothing can be faster than that. `hollow` runs
+             in the display server without a screen. `xterm` is a black box under Xvfb, with its default settings.
+    keys     Ctrl+C while a program writes without end, and in a window where nothing happens. `signal` is the time until the
+             program has it, `seen` until the server knows the title that the program set after it, for which hollow must have
+             read everything before. Both begin when the server's word that it presses the keys arrives here, which is right to
+             about a tenth of a millisecond.
+    parse    hollow's parser alone, from memory.
+    draw     a picture of 2560x1440 with every cell changed: compared, drawn and stored, beside the drawing library alone.
+
+Every figure comes with the peak memory of the process that did the work: resident memory on Linux, the footprint that the
+system keeps on macOS. The machine's other work is part of every time, so a figure for the record needs a machine of its own.
+A wrong answer, a picture that is not whole and a hollow faster than `reader` end the run with status 1. --quick does everything
+once with little text, to see that it still works; its figures mean nothing. --program measures another build of hollow.
+"""
+import argparse
+import ctypes
+import json
+import os
+import platform
+import re
+import shutil
+import statistics
+import struct
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+WOLF = (ROOT / ".wolf-bin" / "bin" / "wolf").resolve()
+WORK = ROOT / ".work" / "bench"
+ROWS, COLS = 33, 106
+WRONG = []
+
+# In the terminal that is measured: write a file, ask for the cursor, and say when the answer came.
+WRITER = """
+import json, os, sys, time, tty
+path, out, done = sys.argv[1:]
+tty.setraw(0)
+with open(path, "rb") as f:
+    data = memoryview(f.read())
+size, at = os.get_terminal_size(0), 0
+begin = time.monotonic_ns()
+while at < len(data):
+    at += os.write(1, data[at:at + 65536])
+written = time.monotonic_ns()
+os.write(1, b"\\x1b[7;9H\\x1b[6n")
+answer = b""
+while not answer.endswith(b"R"):
+    answer += os.read(0, 64)
+end = time.monotonic_ns()
+with open(out + ".new", "w") as f:
+    json.dump({"ns": end - begin, "written": written - begin, "answer": answer.decode("latin-1"), "terminal": os.getppid(),
+               "rows": size.lines, "cols": size.columns}, f)
+os.rename(out + ".new", out)
+while not os.path.exists(done):
+    time.sleep(0.01)
+"""
+
+# Flood the terminal, or do nothing, until Ctrl+C; say when it came, and set a title.
+FLOODER = """
+import os, sys, time
+out, times, flood = sys.argv[1], int(sys.argv[2]), sys.argv[3] == "flood"
+block = b"".join(b"%d a line of a program that does not stop\\r\\n" % i for i in range(200))
+for n in range(times):
+    try:
+        os.write(1, b"\\x1b]2;begun %d\\x07" % n)
+        while True:
+            if flood:
+                os.write(1, block)
+            else:
+                time.sleep(60)
+    except KeyboardInterrupt:
+        now = time.monotonic_ns()
+    os.write(1, b"\\x1b]2;stopped %d\\x07" % n)
+    with open(out, "a") as f:
+        f.write("%d\\n" % now)
+    time.sleep(0.3)
+"""
+
+
+def wrong(text):
+    WRONG.append(text)
+    print("WRONG", text, flush=True)
+
+
+def peak(pid):
+    """The most memory a process ever had, in KiB, or 0 when that cannot be read."""
+    if sys.platform == "darwin":
+        # proc_pid_rusage, version 4: 16 bytes, then numbers of 64 bits, of which the 29th is ri_lifetime_max_phys_footprint.
+        room = ctypes.create_string_buffer(1024)
+        if ctypes.CDLL("/usr/lib/libproc.dylib").proc_pid_rusage(pid, 4, room) != 0:
+            return 0
+        return struct.unpack_from("29Q", room.raw, 16)[28] // 1024
+    try:
+        return int(re.search(r"VmHWM:\s+(\d+)", Path(f"/proc/{pid}/status").read_text())[1])
+    except (OSError, TypeError):
+        return 0
+
+
+def until(done, seconds):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if done():
+            return True
+        time.sleep(0.01)
+    return False
+
+
+def place():
+    # The server wants a directory of the user's own, and the path of a socket is short.
+    at = Path(tempfile.mkdtemp(prefix="hollow-", dir="/tmp")).resolve()
+    (at / "home").mkdir()
+    (at / "server").mkdir(mode=0o700)
+    return at
+
+
+def variables(at, **more):
+    return {"PATH": "/usr/bin:/bin", "HOME": f"{at}/home", "SHELL": "/bin/sh", "LANG": "C.UTF-8", **more}
+
+
+def build(source, cwd, out, *flags):
+    got = subprocess.run([WOLF, "build", "--release", *flags, source, "-o", out], cwd=cwd, capture_output=True, text=True,
+                         env={**os.environ, "WOLF_STD": str(WOLF.parent / "std")})
+    if got.returncode != 0:
+        print((got.stdout + got.stderr)[-4000:])
+        raise SystemExit(f"FAIL {source} does not build")
+
+
+# ---- texts
+
+def texts(size):
+    """Three files of about `size` bytes: whole blocks of a thousand lines, no two of them alike."""
+    words = "the quick brown fox jumps over a lazy dog while seven terminals print what nobody reads".split()
+    wide = ["日本語の", "テキスト", "中文", "한국어", "👨‍👩‍👧", "é", "naïve", "text"]
+    lines = {"plain": [], "colours": [], "wide": []}
+    for i in range(1000):
+        pick = [words[(i * 7 + k * (i % 5 + 1)) % len(words)] for k in range(14)]
+        lines["plain"].append(f"{i:4} " + " ".join(pick))
+        lines["colours"].append(f"{i:4} " + " ".join(f"\x1b[{31 + (i + k) % 7}m{w}\x1b[m" for k, w in enumerate(pick)))
+        lines["wide"].append(f"{i:4} " + " ".join(wide[(i + k * 3) % len(wide)] for k in range(12)))
+    out = {}
+    for name, some in lines.items():
+        block = "".join(x + "\r\n" for x in some).encode()
+        path = WORK / f"{name}.txt"
+        path.write_bytes(block * max(1, round(size / len(block))))
+        (WORK / f"{name}.block").write_bytes(block)
+        out[name] = path
+    return out
+
+
+# ---- throughput
+
+def reader(path, seconds):
+    """The other end of the terminal, read and thrown away; the question at the end is answered."""
+    import fcntl
+    import termios
+    at = place()
+    master, slave = os.openpty()
+    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("4H", ROWS, COLS, 0, 0))
+    guest = subprocess.Popen([sys.executable, "-I", "-c", WRITER, path, at / "out", at / "done"], stdin=slave, stdout=slave,
+                             env=variables(at), start_new_session=True)
+    os.close(slave)
+    clock = threading.Timer(seconds, guest.kill)
+    clock.start()
+    tail = b""
+    while not tail.endswith(b"\x1b[6n"):
+        try:
+            tail = (tail + os.read(master, 65536))[-8:]
+        except OSError:
+            break
+    if tail:
+        os.write(master, b"\x1b[7;9R")
+    until((at / "out").exists, 10)
+    (at / "done").write_text("")
+    guest.wait()
+    clock.cancel()
+    os.close(master)
+    return at, 0
+
+
+def windowed(command, env, at, seconds):
+    host = subprocess.Popen([str(x) for x in command], cwd=at / "home", env=env, stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL)
+    until(lambda: (at / "out").exists() or host.poll() is not None, seconds)
+    most = peak(json.loads((at / "out").read_text())["terminal"]) if (at / "out").exists() else 0
+    (at / "done").write_text("")
+    try:
+        host.wait(20)
+    except subprocess.TimeoutExpired:
+        host.kill()
+        host.wait()
+    return at, most
+
+
+def pour(a, program, files):
+    subjects = {"reader": lambda path: reader(path, 600)}
+
+    def hollow(path):
+        at = place()
+        (at / "steps").write_text("limit 600000\nwait windows 1\nwait exit 0\n")
+        return windowed([a.server, "--scenario", at / "steps", at / "server", "--", program, "-e", sys.executable, "-I", "-c",
+                         WRITER, path, at / "out", at / "done"], variables(at), at, 600)
+
+    def xterm(path):
+        at = place()
+        return windowed([a.xterm, "-geometry", f"{COLS}x{ROWS}", "-e", sys.executable, "-I", "-c", WRITER, path, at / "out",
+                         at / "done"], variables(at, DISPLAY=screen), at, 600)
+
+    subjects["hollow"] = hollow
+    shown = None
+    if a.xterm:
+        screen = ":97"
+        shown = subprocess.Popen([a.xvfb, screen, "-screen", "0", "1280x800x24", "-nolisten", "tcp"], stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL)
+        time.sleep(2)
+        subjects["xterm"] = xterm
+    else:
+        print("NOTE xterm was not run: it needs --xterm PATH and --xvfb PATH")
+    try:
+        for name, path in files.items():
+            size = path.stat().st_size
+            rates, most = {x: [] for x in subjects}, dict.fromkeys(subjects, 0)
+            # In turns, so that whatever drifts meets all of them.
+            for _ in range(a.turns):
+                for subject, run in subjects.items():
+                    at, memory = run(path)
+                    got = json.loads((at / "out").read_text()) if (at / "out").exists() else {}
+                    shutil.rmtree(at, ignore_errors=True)
+                    if got.get("answer") != "\x1b[7;9R" or (got["rows"], got["cols"]) != (ROWS, COLS):
+                        wrong(f"pour.{name}.{subject}: {got}")
+                        continue
+                    rates[subject].append(size * 1000 / got["ns"])
+                    most[subject] = max(most[subject], memory)
+            for subject, r in rates.items():
+                if r:
+                    print(f"pour.{name}.{subject} MB/s median {statistics.median(r):.1f} least {min(r):.1f} most {max(r):.1f}"
+                          + (f" peak {most[subject]} KiB" if most[subject] else "") + f" ({size / 1e6:.1f} MB, {len(r)} times)",
+                          flush=True)
+            middle = {x: statistics.median(r) for x, r in rates.items() if r}
+            if "hollow" in middle and "reader" in middle:
+                print(f"pour.{name} hollow has {100 * middle['hollow'] / middle['reader']:.0f} percent of the rate of reader"
+                      + (f" and {middle['hollow'] / middle['xterm']:.2f} times that of xterm" if "xterm" in middle else ""))
+                if middle["hollow"] > middle["reader"] * 1.05:
+                    wrong(f"pour.{name}: hollow cannot be faster than reader")
+    finally:
+        if shown:
+            shown.terminate()
+            shown.wait()
+
+
+# ---- Ctrl+C
+
+def keys(a, program):
+    for kind in ("quiet", "flood"):
+        at = place()
+        steps = ["limit 20000", "wait windows 1"]
+        for n in range(a.presses):
+            steps += [f"wait title begun {n}", "pause 300", "say press", "key ctrl+c", f"wait title stopped {n}", "say seen"]
+        (at / "steps").write_text("\n".join([*steps, "wait exit 0", ""]))
+        host = subprocess.Popen([str(x) for x in [a.server, "--scenario", at / "steps", at / "server", "--", program, "-e",
+                                                  sys.executable, "-I", "-c", FLOODER, at / "out", a.presses, kind]],
+                                cwd=at / "home", env=variables(at), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        clock = threading.Timer(30 + 5 * a.presses, host.kill)
+        clock.start()
+        told = {b"press\n": [], b"seen\n": []}
+        for line in host.stdout:
+            told.get(line, []).append(time.monotonic_ns())
+        host.stdout.close()
+        host.wait()
+        clock.cancel()
+        came = [int(x) for x in (at / "out").read_text().split()] if (at / "out").exists() else []
+        shutil.rmtree(at, ignore_errors=True)
+        press, seen = told[b"press\n"], told[b"seen\n"]
+        if host.returncode != 0 or not len(press) == len(seen) == len(came) == a.presses:
+            wrong(f"keys.{kind}: exit {host.returncode}, {len(press)} presses, {len(came)} signals, {len(seen)} titles")
+            continue
+        for name, ends in (("signal", came), ("seen", seen)):
+            took = [(e - b) / 1e6 for b, e in zip(press, ends)]
+            print(f"keys.{kind}.{name} ms median {statistics.median(took):.2f} worst {max(took):.2f} ({len(took)} presses)",
+                  flush=True)
+
+
+# ---- without a window
+
+def alone(name, program, *args):
+    at = place()
+    host = subprocess.Popen([str(x) for x in [program, *args]], cwd=at, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    for line in host.stdout:
+        if line == "hold\n":
+            print(f"{name} peak {peak(host.pid)} KiB", flush=True)
+            host.stdin.write("\n")
+            host.stdin.close()
+        elif line.startswith("WRONG"):
+            wrong(f"{name}: {line[6:].strip()}")
+        else:
+            print((f"{name} " if name.startswith("parse.") else "") + line.strip(), flush=True)
+    host.stdout.close()
+    if host.wait() != 0:
+        wrong(f"{name}: exit {host.returncode}")
+    shutil.rmtree(at, ignore_errors=True)
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--server", type=Path)
+    p.add_argument("--program", type=Path)
+    p.add_argument("--megabytes", type=float, default=50)
+    p.add_argument("--turns", type=int, default=5)
+    p.add_argument("--presses", type=int, default=20)
+    p.add_argument("--pictures", type=int, default=200)
+    p.add_argument("--only", default="pour,keys,parse,draw")
+    p.add_argument("--xterm", type=Path)
+    p.add_argument("--xvfb", type=Path)
+    p.add_argument("--quick", action="store_true")
+    a = p.parse_args()
+    if a.quick:
+        a.megabytes, a.turns, a.presses, a.pictures = 0.5, 1, 2, 2
+    if bool(a.xterm) != bool(a.xvfb):
+        p.error("--xterm and --xvfb go together")
+    parts = a.only.split(",")
+    if not a.server and {"pour", "keys"} & set(parts):
+        p.error("pour and keys need --server PATH")
+    a.server, a.xterm, a.xvfb = (x.resolve() if x else None for x in (a.server, a.xterm, a.xvfb))
+    shutil.rmtree(WORK, ignore_errors=True)
+    WORK.mkdir(parents=True)
+    print(f"host {platform.system()} {platform.machine()}, {os.cpu_count()} processors, load {os.getloadavg()[0]:.1f}, "
+          f"python {platform.python_version()}")
+    program = a.program.resolve() if a.program else WORK / "hollow"
+    if not a.program and {"pour", "keys"} & set(parts):
+        build("hollow.lu", ROOT, program, "--deny-warnings")
+    if {"parse", "draw"} & set(parts):
+        home = WORK / "alone"
+        home.mkdir()
+        shutil.copy(ROOT / "bench" / "main.lu", home / "main.lu")
+        for name in ("vt", "unicode", "look", "paint"):
+            (home / name).symlink_to(ROOT / name)
+        (home / "pigment").symlink_to(ROOT / ".deps" / "pigment")
+        build("main.lu", home, home / "main.bin")
+    files = texts(a.megabytes * 1e6)
+    if "pour" in parts:
+        pour(a, program, files)
+    if "keys" in parts:
+        keys(a, program)
+    if "parse" in parts:
+        for name in files:
+            alone(f"parse.{name}", home / "main.bin", "parse", WORK / f"{name}.block", max(1, int(a.megabytes)), a.turns)
+    if "draw" in parts:
+        alone("draw", home / "main.bin", "draw", a.pictures)
+    print(f"load {os.getloadavg()[0]:.1f} at the end")
+    print("RED bench" if WRONG else "GREEN bench", f"{len(WRONG)} wrong")
+    return 1 if WRONG else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

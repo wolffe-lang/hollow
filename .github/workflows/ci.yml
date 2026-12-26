@@ -36,6 +36,8 @@ jobs:
         run: python3 -I tools/check-rows --server .work/server/horizon-headless
       - name: plants
         run: python3 -I tools/check-plants --server .work/server/horizon-headless
+      - name: the benchmark still runs, and its figures here mean nothing
+        run: python3 -I tools/bench --quick --server .work/server/horizon-headless
 
   # wolf compiles nothing for this host yet, so the rows run on the interpreter and the checked machine alone.
   interpreted:
