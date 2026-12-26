@@ -33,6 +33,64 @@ fn sow(mut s: int, mut out: List[byte], n: int) {
     }
 }
 
+// Mostly whole characters, of every kind that joins, grows or is wide, with a little that moves the
+// cursor or changes how characters are put on the screen.
+fn write(mut s: int, mut out: List[byte], n: int) {
+    let pieces: List[str] = [
+        "a",
+        "plain text ",
+        "é",
+        "привет",
+        "中",
+        "文字測試",
+        "한국어",
+        "\u{1112}\u{1161}\u{11ab}",
+        "\u{ac00}\u{11a8}",
+        "\u{301}",
+        "e\u{301}\u{323}",
+        "🚀",
+        "👨\u{200d}👩\u{200d}👧",
+        "👍\u{1f3fd}",
+        "❤\u{fe0f}",
+        "\u{1f1e9}\u{1f1ea}\u{1f1eb}",
+        "\u{600}中",
+        "\u{915}\u{94d}\u{937}",
+        "\u{200d}",
+        "\u{200b}",
+        "\u{ad}",
+        "│─┘",
+        "~q",
+        "\r\n",
+        "\x08",
+        "\x1b[3G",
+        "\x1b[31m",
+        "\x1b[4h",
+        "\x1b[4l",
+        "\x1b[?7l",
+        "\x1b[?7h",
+        "\x1b(0",
+        "\x1b(B",
+        "\x1b[2b",
+    ]
+    for i in 0..n { for x in pieces[next(mut s) % pieces.len].bytes() { (mut out).push(x) } }
+}
+
+// Cluster `i` of many: a letter and three marks.
+fn marked(i: int) -> List[byte] {
+    let m = i / 26 % 48
+    let n = i / 1248 % 64
+    let out: List[byte] = [
+        (97 + i % 26) as byte,
+        204 as byte,
+        (128 + m) as byte,
+        205 as byte,
+        (128 + n % 15) as byte,
+        204 as byte,
+        (128 + n / 15) as byte,
+    ]
+    out
+}
+
 fn check(name: str, ok: bool, got: str) {
     if ok { print("PASS {name}") } else { print("FAIL {name} (got {got})") }
 }
@@ -113,6 +171,32 @@ fn main() {
     check("hostile.whole", bad == "", bad)
     check("hostile.cut.the.same", same, "a difference")
     check("hostile.answers", said, "other characters")
+    // Text a piece at a time and text a byte at a time.
+    var text = ""
+    for round in 0..if full then 6000 else 4 {
+        let rows = 1 + next(mut s) % 4
+        let cols = 1 + next(mut s) % 24
+        var t = vt.new(rows, cols, state.theme())
+        var u = vt.new(rows, cols, state.theme())
+        for part in 0..3 {
+            var b = List[byte]()
+            write(mut s, mut b, if full then 60 else 25)
+            vt.feed(mut t, b, b.len)
+            for x in b {
+                let one: List[byte] = [x]
+                vt.feed(mut u, one, 1)
+            }
+            if text == "" {
+                text = broken(mut t)
+                let got = state.lines(mut t, List[byte]())
+                let want = state.lines(mut u, List[byte]())
+                if text == "" && got != want {
+                    text = "round {round}, {cols} columns:\n{got}not\n{want}"
+                }
+            }
+        }
+    }
+    check("hostile.text.cut.the.same", text == "", text)
     // Strings and numbers without an end are read and forgotten.
     var t = vt.new(3, 10, state.theme())
     let endless: List[str] = [
@@ -137,31 +221,25 @@ fn main() {
     vt.feed(mut t, ok, ok.len)
     let got = state.lines(mut t, List[byte]())
     check("hostile.endless", got == "|ok        |\n|          |\n|          |\ncursor 1 3\n", got)
-    // More different clusters than are kept: the last ones are right, and old cells too.
+    // More different clusters than are kept, so that their numbers come to mean others. Each is
+    // followed by one that has just left the screen, and what the screen shows is right all the time.
     var many = vt.new(2, 8, state.theme())
-    var b = List[byte]()
-    let rounds = if full then 70000 else 300
-    for i in 0..rounds {
-        // A letter and two marks out of 112 each.
-        (mut b).push((97 + i % 26) as byte)
-        let m = i / 26 % 48
-        (mut b).push(204 as byte)
-        (mut b).push((128 + m) as byte)
-        let n = i / 1248 % 64
-        (mut b).push(205 as byte)
-        (mut b).push((128 + n % 15) as byte)
-        (mut b).push(204 as byte)
-        (mut b).push((128 + n / 15) as byte)
+    var wrong = ""
+    for i in 0..if full then 70000 else 80 {
+        var b = marked(i)
+        let earlier = if i < 40 then i else i - 40
+        for x in marked(earlier) { (mut b).push(x) }
+        vt.feed(mut many, b, b.len)
+        if wrong != "" { continue }
+        let c = vt.cursor(many)
+        let end = c.col + (if c.waiting then 1 else 0)
+        let one = vt.cell_text(many, vt.cell(many, c.row, end - 2))
+        let two = vt.cell_text(many, vt.cell(many, c.row, end - 1))
+        if one != (str_from_utf8(marked(i)) else "") { wrong = "cluster {i} is {one}" }
+        if two != (str_from_utf8(marked(earlier)) else "") {
+            wrong = "cluster {earlier} is {two} after {i}"
+        }
     }
-    vt.feed(mut many, b, b.len)
-    let at = vt.cursor(many)
-    let final_cell = vt.cell(many, 1, if at.waiting then at.col else at.col - 1)
-    let last = vt.cell_text(many, final_cell)
-    let i = rounds - 1
-    check(
-        "hostile.many.clusters",
-        last.len == 7 && last.bytes()[0] as int == 97 + i % 26,
-        "{last.len} bytes",
-    )
+    check("hostile.many.clusters", wrong == "", wrong)
     print("DONE hostile")
 }
