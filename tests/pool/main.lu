@@ -1,0 +1,108 @@
+//! The picture in the memory that the display server reads: a file of the row's own stands
+//! for the pool, and is read back byte by byte.
+
+use paint
+use state
+use std.fs
+use vt
+
+fn check(name: str, ok: bool, got: str) {
+    if ok { print("PASS {name}") } else { print("FAIL {name} (got {got})") }
+}
+
+const WIDE: int = 85
+
+const HIGH: int = 50
+
+const BYTES: int = 65536
+
+const SECOND: int = 17024
+
+fn feed(mut t: vt.Vt, s: str) {
+    let b = s.bytes()
+    vt.feed(mut t, b, b.len)
+}
+
+fn all() -> List[bool] {
+    [true, true, true]
+}
+
+// How many of the picture's pixels a buffer has not got, and how many bytes around it are not 7.
+fn compare(c: paint.Canvas, at: int) -> (int, int) {
+    let b = fs.read_bytes("pool") else |_| List[byte]()
+    if b.len != BYTES { return (-1, -1) }
+    var wrong: int = 0
+    for y in 0..HIGH {
+        for x in 0..WIDE {
+            let i = at + (y * WIDE + x) * 4
+            let got = b[i] as int + b[i + 1] as int * 256 + b[i + 2] as int * 65536
+            if got != paint.pixel(c, x, y) || b[i + 3] as int != 255 { wrong += 1 }
+        }
+    }
+    var spilt: int = 0
+    let size = WIDE * HIGH * 4
+    for i in 0..BYTES {
+        let inside = i < size || i >= SECOND && i < SECOND + size
+        if !inside && b[i] as int != 7 { spilt += 1 }
+    }
+    (wrong, spilt)
+}
+
+fn main() -> !int {
+    var sevens = List[byte]()
+    for i in 0..BYTES { (mut sevens).push(7 as byte) }
+    fs.write_bytes("pool", sevens)?
+    var t = vt.new(3, 10, state.theme())
+    let place = paint.Place { left: 5, top: 1, rows: 3, cols: 10 }
+    var c = paint.canvas(WIDE, HIGH, place)?
+    var p = paint.open_pool("pool", BYTES)?
+    feed(mut t, "first \x1b[44mpicture")
+    let _one = paint.draw(mut c, mut t, all(), true)
+    paint.store(mut c, mut p, 0, 0)?
+    let (wrong, spilt) = compare(c, 0)
+    check("pool.first.picture", wrong == 0 && spilt == 0, "{wrong} pixels, {spilt} bytes around it")
+    feed(mut t, "\x1b[3;1Hsecond")
+    let _two = paint.draw(mut c, mut t, all(), true)
+    paint.store(mut c, mut p, 1, SECOND)?
+    let (other, more) = compare(c, SECOND)
+    check("pool.second.buffer", other == 0 && more == 0, "{other} pixels, {more} bytes around it")
+    let (old, _) = compare(c, 0)
+    check("pool.first.is.left.alone", old > 0, "{old} pixels")
+    feed(mut t, "\x1b[1;1Hx")
+    let _three = paint.draw(mut c, mut t, all(), true)
+    paint.store(mut c, mut p, 0, 0)?
+    let (late, _) = compare(c, 0)
+    check("pool.first.catches.up", late == 0, "{late} pixels")
+    let left = paint.missed(c, 0).len
+    check("pool.nothing.missed.after", left == 0, "{left} pieces")
+    // A buffer in a new place has nothing yet.
+    fs.write_bytes("pool", sevens)?
+    paint.renew(mut c, 1)
+    paint.store(mut c, mut p, 1, SECOND)?
+    let (anew, _) = compare(c, SECOND)
+    check("pool.new.buffer", anew == 0, "{anew} pixels")
+    var row = "stored"
+    paint.renew(mut c, 1)
+    paint.store(mut c, mut p, 1, BYTES - 64) else |e| { row = "{e}" }
+    check("pool.outside", row.contains("outside"), row)
+    // Another size, with the same pool.
+    let larger = paint.Place { left: 0, top: 0, rows: 2, cols: 4 }
+    paint.resize(mut c, 40, 33, larger)?
+    vt.resize(mut t, 2, 4)
+    let parts = paint.draw(mut c, mut t, all(), true)
+    check(
+        "pool.new.size",
+        parts.len == 1 && parts[0].w == 40 && parts[0].h == 33,
+        "{parts.len} parts",
+    )
+    paint.close_pool(take p)
+    paint.end(take c)
+    row = "opened"
+    let _q = paint.open_pool("nowhere", BYTES) else |e| {
+        row = "{e}"
+        paint.open_pool("pool", BYTES)?
+    }
+    check("pool.none", row.contains("no_pool"), row)
+    print("DONE pool")
+    0
+}

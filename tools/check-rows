@@ -14,7 +14,7 @@ The family `vt` runs once for each file in tests/cases, and must print one line 
 Natively each case is cut in two at every place, on the slower engines at three. Every line of tests/cases/SET
 must be named by a case.
 The family `keys` prints one line for every line of tests/keys/table.txt, and five of its own.
-The family `child` forks, so it runs natively only. The family `session` plays tests/session/editor.txt against
+The family `child` forks, and the family `pool` maps a file, so they run natively only. The family `session` plays tests/session/editor.txt against
 the editor given with --editor, in a scratch home, and compares every state with tests/session/editor.golden and
 the saved file with tests/session/saved. The bytes the editor wrote then go through the games' terminal model,
 which must agree on every row without wide characters and on the cursor. The family `decoder` reads the key table
@@ -469,6 +469,11 @@ def main():
             checked += whole("child", ["native"], printed("child"), a.quiet, failures)
         else:
             print("NOTE child was not run: only a native program can fork")
+    if a.family in (None, "pool"):
+        if "native" in engines:
+            checked += whole("pool", ["native"], printed("pool"), a.quiet, failures)
+        else:
+            print("NOTE pool was not run: only a native program can map a file")
     if a.family in (None, "session"):
         if a.editor and "native" in engines:
             checked += session(a.editor, a.take, failures)

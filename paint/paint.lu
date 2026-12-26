@@ -190,3 +190,32 @@ pub fn missed(c: Canvas, which: int) -> List[pigment.Rect] {
 pub fn caught_up(mut c: Canvas, which: int) {
     if which == 0 { (mut c.first).reset() } else { (mut c.second).reset() }
 }
+
+/// Why there is no memory to put pictures in.
+pub error NoPool = {
+    /// The file is not there, or not one of that length, or the system refused.
+    no_pool,
+}
+
+/// The memory that the display server reads pictures from.
+pub struct Pool {
+    bytes: int,
+}
+
+/// Open the file the server made, of exactly this many bytes.
+pub fn open_pool(path: str, bytes: int) -> Pool ! NoPool {
+    Pool { bytes: bytes }
+}
+
+/// Let go of it.
+pub fn close_pool(take p: Pool) {}
+
+/// Put into buffer 0 or 1, which begins at the byte `at`, what it has missed. `outside`: it
+/// does not lie in the pool.
+pub fn store(mut c: Canvas, mut p: Pool, which: int, at: int) -> () ! {outside} {}
+
+/// The buffer is a new one, with nothing in it.
+pub fn renew(mut c: Canvas, which: int) {}
+
+/// Take another size; everything is drawn anew.
+pub fn resize(mut c: Canvas, width: int, height: int, at: Place) -> () ! {no_memory} {}
