@@ -356,6 +356,8 @@ def main():
             alone(f"parse.{name}", home / "main.bin", "parse", WORK / f"{name}.block", max(1, int(a.megabytes)), a.turns)
     if "draw" in parts:
         alone("draw", home / "main.bin", "draw", a.pictures)
+    for path in files.values():
+        path.unlink()
     print(f"load {os.getloadavg()[0]:.1f} at the end")
     print("RED bench" if WRONG else "GREEN bench", f"{len(WRONG)} wrong")
     return 1 if WRONG else 0
