@@ -24,8 +24,10 @@ same, and the states and the saved file go to that directory, for a person to lo
 The family `paint` compares pictures of small screens with those that tools/draw-goldens drew. Every program is built
 beside the pinned tree of pigment, tools/fetch-pigment's, and nothing runs with another.
 The family `window` runs hollow itself against the display server without a screen, given with --server
-(tools/build-server makes it): each row of tests/window/rows.toml is a file of steps for the server, and seven rows
-are written here. With --take the memory of one window goes to that directory.
+(tools/build-server makes it): each row of tests/window/rows.toml is a file of steps for the server, and the others are
+written here. `window.replay` shows the bytes that the editor wrote in its session, tests/session/record, and compares the
+server's whole screen with tests/session/editor.golden; `window.editor` does it with the editor itself, given with --editor.
+With --take the memory of one window and the screens go to that directory.
 """
 import argparse
 import collections
@@ -41,6 +43,7 @@ import sys
 import tempfile
 import time
 import tomllib
+import unicodedata
 import warnings
 from pathlib import Path
 
@@ -262,7 +265,82 @@ def session(editor, take, failures):
     return len(want)
 
 
-def window(server, keep, quiet, failures):
+def parted(line):
+    """The cells of a line of a golden as (column, text, columns). What a joiner joins is one character."""
+    out, col, joined = [], 0, False
+    for c in line:
+        if out and (joined or unicodedata.combining(c) or c == "\u200d"):
+            out[-1][1] += c
+            joined = c == "\u200d"
+            continue
+        out.append([col, c, 2 if unicodedata.east_asian_width(c) in "WF" else 1])
+        col += out[-1][2]
+    return out, col
+
+
+def screens(drawer):
+    """Each state of tests/session/editor.golden as hollow's window must show it: (rows, columns, rows of pixels). The colours
+    of the theme are the ones of hollow.lu."""
+    ink, paper, glyphs, out = "d0d0d0", "101418", drawer["font"](), {}
+    for part in (ROOT / "tests/session/editor.golden").read_text().replace("DONE session\n", "").split("STATE ")[1:]:
+        name, *lines = part.splitlines()
+        text = [x[1:-1] for x in lines if x[:1] == "|"]
+        marks = [x[1:-1] for x in lines if x[:1] == ":"]
+        styles = {".": (ink, paper, False)}
+        for x in lines:
+            if re.match(r"[a-zA-Z] =", x):
+                words = x[4:].split()
+                own = {w[:2]: w[3:] for w in words if w[:3] in ("fg#", "bg#")}
+                if len(own) + ("bold" in words) != len(words):
+                    raise SystemExit(f"FAIL the golden's {name} has a style this cannot draw: {x}")
+                styles[x[0]] = own.get("fg", ink), own.get("bg", paper), "bold" in words
+        at = next(x.split() for x in lines if x.startswith("cursor "))
+        shape = int(at[at.index("shape") + 1]) if "shape" in at else 0
+        caret = (int(at[1]) - 1, int(at[2]) - 1)
+        rows, cols, draw = len(text), len(marks[0]) if marks else 80, []
+        for row, line in enumerate(text):
+            cells, wide = parted(line)
+            cols = cols if marks else wide
+            if wide != cols:
+                raise SystemExit(f"FAIL the golden's {name} has {wide} columns in line {row + 1}, not {cols}")
+            for col, char, across in cells:
+                front, back, bold = styles[marks[row][col] if marks else "."]
+                here = caret == (row, col)
+                if here and shape < 3:
+                    front, back = back, front
+                if char == " ":
+                    draw.append(f"fill {col * 8} {row * 16} 8 16 {back}")
+                elif len(char) == 1 and ord(char) in glyphs and across == 1:
+                    draw.append(f"cell {row} {col} {char} {front} {back}" + " bold" * bold)
+                else:
+                    draw.append(f"box {row} {col} {across} {front} {back}")
+                if here and shape > 4:
+                    draw.append(f"fill {col * 8} {row * 16} 2 16 {ink}")
+        got = drawer["picture"]({"name": name, "grid": [rows, cols], "behind": paper, "input": "", "draw": draw}, glyphs)
+        names = {x.split()[1]: x.split()[2] for x in got if x.startswith("colour ")}
+        out[name] = rows, cols, ["".join(names[c] for c in x[4:]) for x in got if x.startswith("row ")]
+    return out
+
+
+def unlike(saved, want):
+    """Why the picture `want` is not on the screen that the server saved, or nothing."""
+    if not saved.exists():
+        return "the server saved nothing"
+    have = []
+    for line in saved.read_text().splitlines()[1:]:
+        runs = (x.split("*") for x in line.split(" "))
+        have.append("".join(x[-1] * (int(x[0]) if len(x) == 2 else 1) for x in runs))
+    best = ""
+    for y in range(len(have) - len(want) + 1):
+        for x in (m.start() for m in re.finditer(f"(?={want[0]})", have[y])):
+            wrong = [i for i, row in enumerate(want) if have[y + i][x:x + len(row)] != row]
+            if x % 6 == 0 and not wrong:
+                return ""
+            best = best or f"found at {x // 6} {y}, but its row {(wrong or [0])[0]} of pixels is another"
+    return best or "its first row of pixels is nowhere on the screen"
+
+
+def window(server, keep, editor, quiet, failures):
     """hollow itself, against the display server without a screen; answers how many rows there were."""
     # Built as it is shipped, by its manifest and with every warning refused, and not beside the modules like the other programs.
     program = WORK / "hollow"
@@ -271,6 +349,8 @@ def window(server, keep, quiet, failures):
     if got.returncode != 0:
         print((got.stdout + got.stderr)[-4000:])
         raise SystemExit("FAIL window: hollow does not build")
+    if keep:
+        keep.mkdir(parents=True, exist_ok=True)
     rows = tomllib.loads((ROOT / "tests/window/rows.toml").read_text())["row"]
     named = []
 
@@ -299,7 +379,7 @@ def window(server, keep, quiet, failures):
         try:
             got = subprocess.run([str(a) for a in args], cwd=at / "home", env=variables(at),
                                  capture_output=True, text=True, errors="replace", timeout=60)
-            say(row["name"], got.returncode == 0, f"exit {got.returncode} {got.stdout} {got.stderr}")
+            say(row["name"], got.returncode == 0 and row.get("says", "") in got.stderr, f"exit {got.returncode} {got.stdout} {got.stderr}")
         except subprocess.TimeoutExpired:
             say(row["name"], False, "no end after 60 s")
         shutil.rmtree(at, ignore_errors=True)
@@ -343,6 +423,77 @@ def window(server, keep, quiet, failures):
                 (keep / "pool").write_bytes(pool)
             break
     say("window.pixels.arrive", not seen, seen)
+
+    # The editor in the window. What the server's screen shows must be the picture of the grid that the editor's session has,
+    # drawn without hollow. First the bytes that the editor wrote in that session: each part goes out when the window has its
+    # size, and the next when the server has saved the screen.
+    here = ROOT / "tests" / "session"
+    want = screens(drawer)
+    at = place()
+    record, begun, size, steps, script = (here / "record").read_bytes(), 0, None, [], "stty raw -echo; "
+    for line in (here / "record.marks").read_text().splitlines():
+        what, *w = line.split()
+        if what != "state":
+            size = [int(x) for x in w[-2:]]
+            steps.append(f"resize {size[1] * 8} {size[0] * 16}")
+            script += f"until [ \"$(stty size)\" = '{size[0]} {size[1]}' ]; do sleep 0.05; done; "
+            continue
+        (at / f"{w[1]}.part").write_bytes(record[begun:int(w[0])])
+        begun = int(w[0])
+        script += f"cat ../{w[1]}.part; printf '\\033]2;{w[1]}\\007'; until [ -e ../{w[1]}.px ]; do sleep 0.05; done; "
+        steps += [f"wait title {w[1]}", "pause 400", f"save {at}/{w[1]}.px"]
+    (at / "steps").write_text("\n".join(["limit 20000", "wait windows 1", "screen 0 0", *steps, "wait exit 0", ""]))
+    said = scene_of(server, at, at / "home", variables(at), [program, "-e", "/bin/sh", "-c", script])
+    for name, (_, _, picture) in want.items():
+        why = unlike(at / f"{name}.px", picture)
+        say(f"window.replay.{name}", not why, f"{why}; {said}")
+        if keep and (at / f"{name}.px").exists():
+            shutil.copy(at / f"{name}.px", keep / f"replay-{name}.px")
+    shutil.rmtree(at, ignore_errors=True)
+
+    # Then the editor itself, with the same script on the keyboard of the server.
+    if editor:
+        at = place()
+        (at / "work").mkdir()
+        shutil.copy(here / "notes.txt", at / "work" / "notes.txt")
+        held, steps, size = {"-": "", "s": "shift+", "c": "ctrl+", "cs": "ctrl+shift+"}, [], None
+        for line in (here / "editor.txt").read_text().splitlines():
+            what, _, rest = line.partition(" ")
+            w = rest.split()
+            if what == "size":
+                size = size or w
+                steps += [f"resize {int(w[1]) * 8} {int(w[0]) * 16}", f"wait size {int(w[1]) * 8} {int(w[0]) * 16}"]
+            elif what == "key":
+                steps.append(f"key {held[w[0]]}{w[1]}")
+            elif what == "type":
+                steps.append(line)
+            elif what in ("see", "quiet"):
+                steps.append(f"pause {3000 if what == 'see' else 900}")
+            elif what == "state" and rest != "after":
+                steps.append(f"save {at}/{rest}.px")
+            elif what == "ended":
+                steps.append("wait exit 0")
+        (at / "steps").write_text("\n".join(["limit 20000", "wait windows 1", "screen 0 0", *steps, ""]))
+        script = f"until [ \"$(stty size)\" = '{size[0]} {size[1]}' ]; do sleep 0.05; done; exec \"$0\" notes.txt"
+        for x in ("tmp", "c", "s", "k"):
+            (at / "home" / x).mkdir()
+        more = {"TMPDIR": f"{at}/home/tmp", "XDG_CONFIG_HOME": f"{at}/home/c", "XDG_STATE_HOME": f"{at}/home/s",
+                "XDG_CACHE_HOME": f"{at}/home/k"}
+        said = scene_of(server, at, at / "work", {**variables(at), **more},
+                        [program, "-e", "/bin/sh", "-c", script, editor.resolve()])
+        for name, (_, _, picture) in want.items():
+            if name == "after":
+                continue
+            why = unlike(at / f"{name}.px", picture)
+            say(f"window.editor.{name}", not why, f"{why}; {said}")
+            if keep and (at / f"{name}.px").exists():
+                shutil.copy(at / f"{name}.px", keep / f"editor-{name}.px")
+        say("window.editor.ends", said.startswith("exit 0 "), said)
+        say("window.editor.saves", (at / "work" / "notes.txt").read_bytes() == (here / "saved").read_bytes(),
+            "the saved file is not tests/session/saved")
+        shutil.rmtree(at, ignore_errors=True)
+    else:
+        print("NOTE the editor itself was not run in the window: it needs --editor PATH")
 
     def alone(*args, env=None):
         got = subprocess.run([program, *args], env={"PATH": "/usr/bin:/bin", **(env or {})}, capture_output=True, text=True,
@@ -441,6 +592,17 @@ def window(server, keep, quiet, failures):
                 x.wait()
         shutil.rmtree(at, ignore_errors=True)
     return len(named)
+
+
+def scene_of(server, at, cwd, env, program):
+    """The steps in `at` with this program in the window; answers how that ended."""
+    args = [server, "--scenario", at / "steps", at / "server", "--", *program]
+    try:
+        got = subprocess.run([str(a) for a in args], cwd=cwd, env=env, capture_output=True, text=True, errors="replace",
+                             timeout=120)
+        return f"exit {got.returncode} {got.stdout} {got.stderr}"
+    except subprocess.TimeoutExpired:
+        return "no end after 120 s"
 
 
 def until(done, seconds=5, pause=0.02):
@@ -574,7 +736,7 @@ def main():
             print("NOTE session was not run: it needs the native engine and --editor PATH")
     if a.family in (None, "window"):
         if a.server and "native" in engines:
-            checked += window(a.server.resolve(), a.take, a.quiet, failures)
+            checked += window(a.server.resolve(), a.take, a.editor, a.quiet, failures)
         else:
             print("NOTE window was not run: it needs the native engine and --server PATH")
     if a.family in (None, "decoder"):

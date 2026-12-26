@@ -1,0 +1,13 @@
+start 24 80
+state 3201 opened
+state 3438 inserted
+state 3615 selected
+state 3986 undone
+state 4225 redone
+state 4420 command
+size 4420 12 50
+state 5708 smaller
+size 5708 30 100
+state 10152 larger
+state 10473 saved
+state 10596 after
