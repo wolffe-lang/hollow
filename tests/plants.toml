@@ -408,17 +408,25 @@ red = ["kept.view.stays.half.above"]
 name = "count the rows that have gone"
 file = "vt/kept.lu"
 within = "fn drop_oldest("
-edits = [["    k.rows -= 1\n", ""]]
+edits = [["    k.rows -= k.counts[k.first % k.most]\n", ""]]
 family = "hostile"
 red = ["hostile.kept.at.the.cap"]
 
 [[plant]]
-name = "let the store outgrow its room again and again"
+name = "set the whole store aside for the first row"
 file = "vt/kept.lu"
-within = "fn grow("
-edits = [["        (mut k.data).reserve(k.room - k.data.len)\n", ""]]
+within = "fn make_room("
+edits = [["else k.size)", "else k.size * 512)"]]
 family = "window"
-red = ["window.memory.history"]
+red = ["window.memory.short.history"]
+
+[[plant]]
+name = "leave the view on a row that has gone"
+file = "vt/kept.lu"
+within = "fn drop_oldest("
+edits = [["k.line >= 0 && k.line < oldest(k)", "false"]]
+family = "hostile"
+red = ["hostile.kept.view.of.the.oldest"]
 
 [[plant]]
 name = "draw the cursor over what is above it"

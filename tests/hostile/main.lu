@@ -107,11 +107,14 @@ fn shown(t: vt.Vt, row: int) -> str {
     out
 }
 
+// Enough for every text here, in blocks that are small enough for some to be filled.
+const HISTORY: int = 65536
+
 // What is wrong with the rows that are kept of this text, or nothing. A repeated character may
 // write rows and push them out with one byte, so after one the count begins anew.
 fn departed(rows: int, cols: int, b: List[byte]) -> str {
     var t = vt.new(rows, cols, state.theme())
-    vt.keep_most(mut t, 1048576)
+    vt.keep_most(mut t, HISTORY)
     var left = List[str]()
     for x in b {
         var now = List[str]()
@@ -122,7 +125,7 @@ fn departed(rows: int, cols: int, b: List[byte]) -> str {
         let more = vt.kept(t) - before
         if more > 0 && x as int == 98 {
             left = List[str]()
-            vt.keep_most(mut t, 1048576)
+            vt.keep_most(mut t, HISTORY)
             continue
         }
         if more < 0 { left = List[str]() }
@@ -190,6 +193,8 @@ fn main() {
         let cols = 1 + next(mut s) % 14
         var t = vt.new(rows, cols, state.theme())
         var u = vt.new(rows, cols, state.theme())
+        vt.keep_most(mut t, HISTORY)
+        vt.keep_most(mut u, HISTORY)
         var heard = List[byte]()
         var heard_u = List[byte]()
         for part in 0..3 {
@@ -229,6 +234,8 @@ fn main() {
         let cols = 1 + next(mut s) % 24
         var t = vt.new(rows, cols, state.theme())
         var u = vt.new(rows, cols, state.theme())
+        vt.keep_most(mut t, HISTORY)
+        vt.keep_most(mut u, HISTORY)
         for part in 0..3 {
             var b = List[byte]()
             write(mut s, mut b, if full then 60 else 25)
@@ -310,7 +317,7 @@ fn main() {
     check("hostile.kept", lost.len == 0, str_from_utf8(lost) else "?")
     // At the cap the oldest go. The rows are numbered, and of any length.
     var over = ""
-    for most in [600, 1000, 4096] {
+    for most in [4096, 10000, 40000] {
         var t = vt.new(3, 30, state.theme())
         vt.keep_most(mut t, most)
         for i in 0..if full then 3000 else 60 {
@@ -321,7 +328,10 @@ fn main() {
         }
         let last = (if full then 3000 else 60) - 3
         let first = last + 1 - vt.kept(t)
-        if vt.kept(t) < 5 { over = "only {vt.kept(t)} rows in {most}" }
+        // A block goes at a time, of which there are some sixteen.
+        if full && vt.kept_bytes(t) < most * 7 / 8 {
+            over = "only {vt.kept_bytes(t)} bytes of {most}"
+        }
         vt.view_oldest(mut t)
         for i in first..last + 1 {
             vt.arrange(mut t)
@@ -331,5 +341,62 @@ fn main() {
         }
     }
     check("hostile.kept.at.the.cap", over == "", over)
+    // A view of the oldest row, which goes while more is written.
+    var u = vt.new(2, 30, state.theme())
+    vt.keep_most(mut u, 4096)
+    var strayed: int = -1
+    for i in 0..if full then 2000 else 160 {
+        region round {
+            let line = "{i} and the rest of a row\r\n".bytes()
+            vt.feed(mut u, line, line.len)
+            if i == 20 { vt.view_oldest(mut u) }
+            if i > 20 && i % 7 == 0 {
+                vt.arrange(mut u)
+                let got = shown(u, 0)
+                let first = i - vt.kept(u)
+                let most = if first > 0 then first else 0
+                if strayed < 0 && !got.starts_with("{most} ") { strayed = i }
+            }
+        }
+    }
+    check(
+        "hostile.kept.view.of.the.oldest",
+        strayed < 0,
+        "the view has another row after row {strayed}",
+    )
+    // With so little allowed, a row in which every cell has its own style is longer than a block.
+    var t = vt.new(2, 40, state.theme())
+    vt.keep_most(mut t, 4096)
+    var bad: int = -1
+    let long_rows = if full then 60 else 20
+    for i in 0..long_rows {
+        region round {
+            var line = List[byte]()
+            for c in 0..40 {
+                let one = "\x1b[38;5;{(i + c) % 200 + 16}m{(i + c) % 10}"
+                for x in one.bytes() { (mut line).push(x) }
+            }
+            for x in "\x1b[m\r\n".bytes() { (mut line).push(x) }
+            vt.feed(mut t, line, line.len)
+        }
+    }
+    let first = long_rows - 1 - vt.kept(t)
+    vt.view_oldest(mut t)
+    for i in first..long_rows - 1 {
+        region round {
+            vt.arrange(mut t)
+            var right = true
+            for c in 0..40 {
+                let cell = vt.seen(t, 0, c)
+                right = right &&
+                    vt.cell_text(t, cell) == "{(i + c) % 10}" &&
+                    vt.foreground(cell) != 0
+            }
+            if !right && bad < 0 { bad = i }
+            vt.scroll_view(mut t, -1)
+        }
+    }
+    let long = "{vt.kept(t)} rows, row {bad} is not what it was"
+    check("hostile.kept.longer.than.a.block", bad < 0 && vt.kept(t) >= 10, long)
     print("DONE hostile")
 }

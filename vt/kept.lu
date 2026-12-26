@@ -1,7 +1,9 @@
 //! vt: the rows that left the top of the main screen, and the view that shows them.
 //!
-//! Rows are packed into one store of whole numbers, the newest behind the one before it. When the
-//! store has its full size it is used in a circle, and the oldest rows make room. A row is one
+//! Rows are packed into blocks of whole numbers, each behind the one before it. A block is made when
+//! the last one is full, so an empty history takes nothing and a kept row is never moved. When
+//! there are as many blocks as there may be, the oldest is used again, and its rows are gone. A row
+//! lies in one block and is one
 //! number that describes it, from the lowest bit: its size (24 bits), the size of the row before
 //! it (24), how it ends (2), whether it is only letters (1), and how many places in its last
 //! number are empty (3). Blanks at the end are left out.
@@ -12,7 +14,8 @@
 //! come letters, eight to a number; or characters of one code point, two to a number, each as in
 //! `Cell.text`; or the bytes of one cluster, seven to a number, before them its width.
 //!
-//! The view hangs on a place in the store and not on a number of rows. So what is written below
+//! The place of a row is `block * SPAN + place in it`, with the blocks counted from the first that
+//! ever was. The view hangs on such a place and not on a number of rows. So what is written below
 //! does not move it, and a line is laid out for the width there is when it is shown.
 
 // What a run has.
@@ -57,21 +60,30 @@ const SPARE_AT: int = 51
 /// letters.
 pub const USUAL_HISTORY: int = 33554432
 
+const SPAN: int = 16777216
+
+// How many numbers a block has: 64 KiB. Less when there is little room, so that some rows stay
+// when a block goes.
+const BLOCK: int = 8192
+
 struct Kept {
-    data: List[int],
-    // Where a row is put together before its size is known.
-    bench: List[int],
-    // The most numbers, 0 to keep nothing, or -1 for no end.
+    // The first is there from the beginning, but empty: a list that is made while the terminal is
+    // at work belongs to that piece of work, and only a copy of one that is here already may stay.
+    blocks: List[List[int]],
+    none: List[int],
+    // Of each block, how much of it is used and how many rows it has.
+    used: List[int],
+    counts: List[int],
+    // How many numbers a block has, and how many blocks there may be.
+    size: int,
     most: int,
-    // What was set aside for the store so far.
-    room: int,
+    // The oldest block and the newest. Before the first row `last` is less than `first`.
+    first: int,
+    last: int,
     rows: int,
-    // The oldest row, the end of the newest, and the newest. When the store has been gone round, rows are from
-    // `head` to `turn` and then from 0 to `tail`; before that `turn` is -1.
-    head: int,
-    tail: int,
-    newest: int,
-    turn: int,
+    // Where a row is put together before its size is known, and the size of the newest row.
+    bench: List[int],
+    before: int,
     // The view: the row that begins the line at its top, or -1 when it is at the bottom, and how
     // many rows of that line are above the top.
     line: int,
@@ -83,45 +95,72 @@ struct Kept {
 }
 
 fn nothing_kept() -> Kept {
-    Kept {
-        data: List[int](),
-        bench: List[int](),
-        most: USUAL_HISTORY / 8,
-        room: 0,
+    var k = Kept {
+        blocks: [List[int]()],
+        none: List[int](),
+        used: [0],
+        counts: [0],
+        size: 0,
+        most: 0,
+        first: 0,
+        last: -1,
         rows: 0,
-        head: 0,
-        tail: 0,
-        newest: 0,
-        turn: -1,
+        bench: List[int](),
+        before: 0,
         line: -1,
         under: 0,
         cells: List[Cell](),
         above: 0,
         stale: false,
     }
+    allow(mut k, USUAL_HISTORY)
+    k
 }
 
 // ---- the store
 
+// How many bytes there may be: 0 for nothing, -1 for no end.
+fn allow(mut k: Kept, bytes: int) {
+    let all = if bytes < 0 then USUAL_HISTORY / 8 else bytes / 8
+    let some = all / 16
+    k.size = if some > BLOCK then BLOCK else if some < 32 then 32 else some
+    k.most = if bytes < 0 then 1099511627776 else if all < k.size * 2 then 0 else all / k.size
+}
+
+fn block_of(k: Kept, p: int) -> int {
+    p / SPAN % k.most
+}
+
+// The number that describes the row at `p`.
+fn about(k: Kept, p: int) -> int {
+    k.blocks[block_of(k, p)][p & SPAN - 1]
+}
+
+fn oldest(k: Kept) -> int {
+    k.first * SPAN
+}
+
+fn newest(k: Kept) -> int {
+    k.last * SPAN + k.used[k.last % k.most] - k.before
+}
+
 // The row after the one at `p`, or -1.
 fn after(k: Kept, p: int) -> int {
-    let q: int = p + (k.data[p] & SIZE_ALL)
-    if k.turn >= 0 && p >= k.head {
-        if q < k.turn { return q }
-        return if k.tail > 0 then 0 else -1
-    }
-    if q < k.tail then q else -1
+    let q: int = p + (about(k, p) & SIZE_ALL)
+    if q & SPAN - 1 < k.used[block_of(k, p)] { return q }
+    if p / SPAN < k.last then (p / SPAN + 1) * SPAN else -1
 }
 
 // The row before it, or -1.
 fn before(k: Kept, p: int) -> int {
-    if p == k.head { return -1 }
-    let end: int = if p == 0 then k.turn else p
-    end - (k.data[p] >> BEFORE_AT & SIZE_ALL)
+    let size: int = about(k, p) >> BEFORE_AT & SIZE_ALL
+    if p & SPAN - 1 != 0 { return p - size }
+    let other: int = p / SPAN - 1
+    if other < k.first then -1 else other * SPAN + k.used[other % k.most] - size
 }
 
 fn goes_on(k: Kept, p: int) -> bool {
-    k.data[p] >> ENDS_AT & 3 != ENDS
+    about(k, p) >> ENDS_AT & 3 != ENDS
 }
 
 // The row that begins the line which the row at `p` is part of.
@@ -142,63 +181,58 @@ fn line_after(k: Kept, p: int) -> int {
 }
 
 fn drop_oldest(mut k: Kept) {
-    let next = after(k, k.head)
-    if k.line == k.head {
-        k.line = next
+    k.rows -= k.counts[k.first % k.most]
+    k.first += 1
+    if k.line >= 0 && k.line < oldest(k) {
+        k.line = oldest(k)
         k.under = 0
         k.stale = true
     }
-    k.rows -= 1
-    if next < 0 {
-        k.head = 0
-        k.tail = 0
-        k.turn = -1
-        return
-    }
-    if next < k.head { k.turn = -1 }
-    k.head = next
 }
 
-// A place for `n` numbers one after another, or -1 when there can be none.
-fn make_room(mut k: Kept, n: int) -> int {
-    if k.most >= 0 && n > k.most { return -1 }
-    loop {
-        if k.turn < 0 {
-            let end: int = k.tail + n
-            if k.most < 0 || end <= k.most {
-                if end > k.data.len { grow(mut k, end) }
-                return k.tail
-            }
-            k.turn = k.tail
-            k.tail = 0
-        }
-        if k.tail + n <= k.head { return k.tail }
-        drop_oldest(mut k)
-    }
-}
-
-// A list that outgrows its room leaves the old one behind for good. So all that the store may ever
-// have is set aside at once, which costs nothing until it is used; without an end, four times as
-// much as before, which leaves a third behind at most.
-fn grow(mut k: Kept, end: int) {
-    if end > k.room {
-        k.room = if k.most >= 0 {
-            k.most
-        } else if end * 4 > USUAL_HISTORY / 8 {
-            end * 4
+fn next_block(mut k: Kept) {
+    if k.last - k.first + 1 == k.most { drop_oldest(mut k) }
+    k.last += 1
+    let i = k.last % k.most
+    if i == k.blocks.len {
+        // What is in it does not matter, and a copy is quicker than numbers one by one. But one that
+        // had to be longer is no pattern for the others.
+        if k.blocks[0].len > k.size {
+            (mut k.blocks).push(copy k.none)
         } else {
-            USUAL_HISTORY / 8
+            (mut k.blocks).push(copy k.blocks[0])
         }
-        (mut k.data).reserve(k.room - k.data.len)
+        (mut k.used).push(0)
+        (mut k.counts).push(0)
     }
-    for i in k.data.len..end { (mut k.data).push(0) }
+    k.used[i] = 0
+    k.counts[i] = 0
+}
+
+fn lengthen(mut b: List[int], n: int) {
+    if n <= b.len { return }
+    (mut b).reserve(n - b.len)
+    for i in b.len..n { (mut b).push(0) }
+}
+
+// A place for `n` numbers one after another.
+fn make_room(mut k: Kept, n: int) -> int {
+    if k.last < k.first { next_block(mut k) }
+    var i = k.last % k.most
+    let has: int = if k.blocks[i].len > k.size then k.blocks[i].len else k.size
+    if k.used[i] > 0 && k.used[i] + n > has {
+        next_block(mut k)
+        i = k.last % k.most
+    }
+    // A row that is longer than a block has one that is longer.
+    lengthen(mut k.blocks[i], if n > k.size then n else k.size)
+    k.last * SPAN + k.used[i]
 }
 
 fn forget_kept(mut t: Vt) {
     t.kept.rows = 0
-    t.kept.head = 0
-    t.kept.tail = 0
-    t.kept.turn = -1
+    t.kept.first = 0
+    t.kept.last = -1
     if t.kept.line >= 0 { t.redraw = true }
     t.kept.line = -1
     t.kept.above = 0
@@ -360,9 +394,10 @@ fn keep(mut t: Vt, row: int) {
     var spare: int = size * 8 - 8 - n
     var kind: int = LETTERS
     var at: int = make_room(mut t.kept, size)
-    if at < 0 { return }
+    var b = block_of(t.kept, at)
+    var from: int = at & SPAN - 1
     let likely = n == 0 || usual(t, s) && usual(t, s + n / 2) && usual(t, s + n - 1)
-    if !likely || !pack_letters(mut t.kept.data, at + 1, t.cells, s, n) {
+    if !likely || !pack_letters(mut t.kept.blocks[b], from + 1, t.cells, s, n) {
         // The most that a cell can take: a run of its own, with colours, for the longest cluster.
         let most: int = n * (2 + (LONGEST + 7) / 7)
         for i in t.kept.bench.len..most { (mut t.kept.bench).push(0) }
@@ -371,13 +406,19 @@ fn keep(mut t: Vt, row: int) {
         spare = 0
         kind = 0
         at = make_room(mut t.kept, size)
-        if at < 0 { return }
-        copy_numbers(mut t.kept.data, at + 1, t.kept.bench, numbers)
+        b = block_of(t.kept, at)
+        from = at & SPAN - 1
+        copy_numbers(mut t.kept.blocks[b], from + 1, t.kept.bench, numbers)
     }
-    let last: int = if t.kept.rows == 0 then 0 else t.kept.data[t.kept.newest] & SIZE_ALL
-    t.kept.data[at] = size + (last << BEFORE_AT) + (ends << ENDS_AT) + kind + (spare << SPARE_AT)
-    t.kept.newest = at
-    t.kept.tail = at + size
+    let last: int = if t.kept.rows == 0 then 0 else t.kept.before
+    t.kept.blocks[b][from] = size +
+        (last << BEFORE_AT) +
+        (ends << ENDS_AT) +
+        kind +
+        (spare << SPARE_AT)
+    t.kept.used[b] = from + size
+    t.kept.counts[b] += 1
+    t.kept.before = size
     t.kept.rows += 1
     if t.kept.line >= 0 && t.kept.above < t.rows { t.kept.stale = true }
 }
@@ -419,55 +460,59 @@ fn lay_out(mut t: Vt, p: int, skip: int, to: int, room: int) -> int {
     var s = Setting { row: 0, col: 0, skip: skip, to: to, room: room }
     var at: int = p
     while at >= 0 {
-        let about: int = t.kept.data[at]
-        let size: int = about & SIZE_ALL
+        let b = block_of(t.kept, at)
+        let from: int = at & SPAN - 1
+        let what: int = t.kept.blocks[b][from]
+        let size: int = what & SIZE_ALL
         if size == 1 && s.col == t.cols {
             // The line went on here, and what it had here was erased.
             s.row += 1
             s.col = 0
             if room > 0 && s.row >= skip + room { return s.row }
         }
-        if about & LETTERS != 0 {
-            let n: int = (size - 1) * 8 - (about >> SPARE_AT & 7)
-            if !letters_down(mut t, mut s, at + 1, n, 0, 0) { return s.row }
+        if what & LETTERS != 0 {
+            let n: int = (size - 1) * 8 - (what >> SPARE_AT & 7)
+            if !letters_down(mut t, mut s, b, from + 1, n, 0, 0) { return s.row }
         } else {
-            var i: int = at + 1
-            while i < at + size {
-                let run: int = t.kept.data[i]
+            var i: int = from + 1
+            while i < from + size {
+                let run: int = t.kept.blocks[b][i]
                 let style: int = (run & STYLE_ALL) * ATTR_AT
                 let n: int = run >> COUNT_AT & COUNT_ALL
                 let kind: int = run >> KIND_AT & 3
                 i += 1
                 var ink: int = 0
                 if run & HAS_COLOURS != 0 {
-                    ink = t.kept.data[i]
+                    ink = t.kept.blocks[b][i]
                     i += 1
                 }
                 if kind == RUN_LETTERS {
-                    if !letters_down(mut t, mut s, i, n, style, ink) { return s.row }
+                    if !letters_down(mut t, mut s, b, i, n, style, ink) { return s.row }
                     i += (n + 7) / 8
                 } else if kind == RUN_CHARACTERS {
                     for k in 0..n {
-                        let c: int = t.kept.data[i + (k >> 1)] >> (k & 1) * 24 & CHARACTER_ALL
+                        let c: int = t.kept.blocks[b][i + (k >> 1)] >> (k & 1) * 24 & CHARACTER_ALL
                         if !set_down(mut t, mut s, style + c, ink) { return s.row }
                     }
                     i += (n + 1) / 2
                 } else {
-                    let w: int = t.kept.data[i] & 255
+                    let w: int = t.kept.blocks[b][i] & 255
                     var number: int = 0
                     if room > 0 {
-                        var b = List[byte]()
+                        var bytes = List[byte]()
                         for k in 1..n {
-                            (mut b).push((t.kept.data[i + k / 7] >> k % 7 * 8 & 255) as byte)
+                            (mut bytes).push(
+                                (t.kept.blocks[b][i + k / 7] >> k % 7 * 8 & 255) as byte,
+                            )
                         }
-                        number = cluster(mut t, str_from_utf8(b) else "\u{fffd}")
+                        number = cluster(mut t, str_from_utf8(bytes) else "\u{fffd}")
                     }
                     if !set_down(mut t, mut s, style + w * WIDTH_AT + number, ink) { return s.row }
                     i += (n + 6) / 7
                 }
             }
         }
-        let ends: int = about >> ENDS_AT & 3
+        let ends: int = what >> ENDS_AT & 3
         if ends == ENDS { break }
         // At the width it was written for, the blank is there again.
         if ends == DID_NOT_FIT && s.col == t.cols - 1 { s.col = t.cols }
@@ -476,9 +521,9 @@ fn lay_out(mut t: Vt, p: int, skip: int, to: int, room: int) -> int {
     s.row + 1
 }
 
-fn letters_down(mut t: Vt, mut s: Setting, at: int, n: int, style: int, ink: int) -> bool {
+fn letters_down(mut t: Vt, mut s: Setting, b: int, at: int, n: int, style: int, ink: int) -> bool {
     for i in 0..n {
-        let c: int = t.kept.data[at + (i >> 3)] >> (i & 7) * 7 & 127
+        let c: int = t.kept.blocks[b][at + (i >> 3)] >> (i & 7) * 7 & 127
         if !set_down(mut t, mut s, style + WIDTH_AT + c, ink) { return false }
     }
     true
@@ -492,7 +537,7 @@ fn rows_of(mut t: Vt, p: int) -> int {
 /// kept so far is forgotten.
 pub fn keep_most(mut t: Vt, bytes: int) {
     forget_kept(mut t)
-    t.kept.most = if bytes < 0 then -1 else bytes / 8
+    allow(mut t.kept, bytes)
 }
 
 /// How many rows are kept.
@@ -500,10 +545,12 @@ pub fn kept(t: Vt) -> int {
     t.kept.rows
 }
 
-/// How many bytes they take.
+/// How many bytes the blocks have that hold them. More than was allowed only when there are rows
+/// that are longer than a block.
 pub fn kept_bytes(t: Vt) -> int {
-    let k = if t.kept.turn < 0 then 0 else t.kept.turn
-    (k + t.kept.tail - t.kept.head) * 8
+    var all: int = 0
+    for i in t.kept.first..t.kept.last + 1 { all += t.kept.blocks[i % t.kept.most].len * 8 }
+    all
 }
 
 /// Whether the view is at the bottom, where the screen is.
@@ -519,7 +566,7 @@ pub fn scroll_view(mut t: Vt, n: int) {
     var under = t.kept.under
     var left = n
     if line < 0 {
-        line = line_of(t.kept, t.kept.newest)
+        line = line_of(t.kept, newest(t.kept))
         under = rows_of(mut t, line)
     }
     while left > 0 {
@@ -551,7 +598,7 @@ pub fn scroll_view(mut t: Vt, n: int) {
 /// Move the view to the oldest row.
 pub fn view_oldest(mut t: Vt) {
     if t.alternate || t.kept.rows == 0 { return }
-    show_from(mut t, t.kept.head, 0)
+    show_from(mut t, oldest(t.kept), 0)
 }
 
 /// Move the view to the bottom.
