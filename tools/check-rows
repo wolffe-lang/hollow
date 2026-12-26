@@ -569,6 +569,27 @@ def window(server, keep, editor, quiet, failures):
         shutil.rmtree(at, ignore_errors=True)
 
     steps = "wait windows 1\npause 9000\nwait picture\nclose\nwait exit 0\n"
+    # What a history sets aside before there is one. Some systems give memory only when it is used and some at once, so what
+    # counts is what the process asked for, used or not: against a hollow that keeps nothing. A hundred lines are kept. A
+    # system may set aside 12 MiB more for one start than for another, so it is the least of three.
+    asked = {"none": [], "32": []}
+    for kept in ("none", "32") * 3:
+        at = place()
+        script = "echo $PPID > ../outside; i=0; while [ $i -lt 133 ]; do i=$((i+1)); echo line $i; done; read x"
+        host = subprocess.Popen([str(server), str(at / "server"), "--", str(program), "--history", kept, "-e", "/bin/sh", "-c",
+                                 script], cwd=at / "home", env=variables(at), stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL)
+        until(lambda: (at / "outside").exists() and (at / "outside").read_text().endswith("\n"))
+        time.sleep(1.5)
+        pid = int((at / "outside").read_text() or 0) if (at / "outside").exists() else 0
+        asked[kept].append((whole_size(pid), resident(pid)) if pid else (0, 0))
+        host.terminate()
+        host.wait()
+        shutil.rmtree(at, ignore_errors=True)
+    more = [min(b) - min(a) for a, b in zip(zip(*asked["none"]), zip(*asked["32"]))]
+    say("window.memory.short.history", all(min(x) > 0 for one in asked.values() for x in one) and more[0] < 16384 and more[1] < 1024,
+        f"{asked}: {more[0]} KiB more asked for, {more[1]} KiB more in use")
+
     # With a small history, which is full before the first reading.
     memory("window.memory.stays", "i=0; while :; do i=$((i+1)); echo line $i of many; done", steps, 256, "--history", "1")
     # The usual history, filled to its cap in the first moments: more than 32 MiB are in use, not much
@@ -753,6 +774,12 @@ def lives(pid):
 def resident(pid):
     """A process's memory in KiB, or 0 when it has ended."""
     got = subprocess.run(["ps", "-o", "rss=", "-p", str(pid)], capture_output=True, text=True)
+    return int(got.stdout.strip() or 0)
+
+
+def whole_size(pid):
+    """All the memory a process has asked for in KiB, whether it is used or not."""
+    got = subprocess.run(["ps", "-o", "vsz=", "-p", str(pid)], capture_output=True, text=True)
     return int(got.stdout.strip() or 0)
 
 
