@@ -347,3 +347,27 @@ within = "fn text("
 edits = [["if col < t.cols && width(t.cells[row + col]) == 0 {", "if col > t.cols {"]]
 family = "hostile"
 red = ["hostile.whole", "hostile.text.cut.the.same"]
+
+[[plant]]
+name = "keep the colour of the text for the whole run"
+file = "paint/paint.lu"
+within = "fn cells("
+edits = [["if look.ink(l) != inks {", "if col == run.from {"]]
+family = "paint"
+red = ["paint.colours.in.turn"]
+
+[[plant]]
+name = "take one character's answer about the font for another's"
+file = "paint/paint.lu"
+within = "fn has_glyph("
+edits = [["if c.known[at] >> 1 != code {", "if c.known[at] < 0 {"]]
+family = "paint"
+red = ["paint.colours.in.turn"]
+
+[[plant]]
+name = "draw no lines without a cursor"
+file = "look/look.lu"
+within = "pub fn has_bars("
+edits = [["l.mark != 0 || l.face >= 0 && l.face >> UNDER_AT != 0", "l.mark != 0"]]
+family = "paint"
+red = ["paint.lines"]
