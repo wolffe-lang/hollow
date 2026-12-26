@@ -7,6 +7,16 @@ use std.process
 use std.signal
 use std.term
 
+/// Why a program did not start.
+pub error StartErrors = {
+    /// There is no such program.
+    not_found,
+    /// It may not be run.
+    denied,
+    /// The system gave no terminal or no process.
+    io,
+}
+
 /// A running program and hollow's end of its terminal.
 pub struct Child {
     pub master: fs.File,
@@ -65,7 +75,7 @@ pub fn start(
     cols: int,
     cell_wide: int,
     cell_high: int,
-) -> Child ! {not_found, denied, io} {
+) -> Child ! StartErrors {
     let pty = term.open_pty() else |_| { return io }
     let name = term.pty_name(pty.master) else |_| { return io }
     let size = term.Size { rows: rows, columns: cols }
@@ -121,14 +131,14 @@ fn become(name: str, argv: List[str], env: List[str], mut why: fs.File) {
 }
 
 /// Tell the program its new size.
-pub fn resize(mut c: Child, rows: int, cols: int, cell_wide: int, cell_high: int) {
+pub fn resize(c: Child, rows: int, cols: int, cell_wide: int, cell_high: int) {
     let size = term.Size { rows: rows, columns: cols }
     term.set_size(c.master, size, cols * cell_wide, rows * cell_high) else |_| {}
 }
 
 /// Whether the program has ended. Something it left behind may still hold the
 /// terminal. Ask after the signal that a child changed.
-pub fn ended(mut c: Child) -> bool {
+pub fn ended(c: Child) -> bool {
     loop {
         let change = process.poll() else |_| { return true }
         if !change.changed { return false }

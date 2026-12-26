@@ -7,7 +7,7 @@ const BEHIND_AT: int = 67108864
 const EMPTY: int = 4194336
 
 // The background in force, as erased cells take it.
-fn back(mut t: Vt) -> int {
+fn back(t: Vt) -> int {
     t.pen_ink / BEHIND_AT * BEHIND_AT
 }
 
@@ -20,25 +20,25 @@ fn move_cell(mut t: Vt, from: int, to: int) {
 }
 
 // Which row of the ring a row of the screen is.
-fn ring(mut t: Vt, row: int) -> int {
+fn ring(t: Vt, row: int) -> int {
     let r = t.top + row
     if r >= t.rows then r - t.rows else r
 }
 
 // Where a row begins in `cells`.
-fn start(mut t: Vt, row: int) -> int {
-    t.base + ring(mut t, row) * t.cols
+fn start(t: Vt, row: int) -> int {
+    t.base + ring(t, row) * t.cols
 }
 
 fn wrap_mark(mut t: Vt, row: int, on: bool) {
-    let r = ring(mut t, row)
+    let r = ring(t, row)
     t.wrapped[(if t.alternate then t.rows else 0) + r] = on
 }
 
 // Writing or erasing the columns from `a` up to `b` leaves no half of a wide
 // character at either edge.
 fn split(mut t: Vt, row: int, a: int, b: int) {
-    let s = start(mut t, row)
+    let s = start(t, row)
     if a > 0 && a < t.cols && width(t.cells[s + a]) == 0 { halve(mut t, s + a - 1) }
     if b > 0 && b < t.cols && width(t.cells[s + b]) == 0 { halve(mut t, s + b - 1) }
 }
@@ -53,8 +53,8 @@ fn erase(mut t: Vt, row: int, from: int, to: int) {
     let b = if to > t.cols then t.cols else to
     if from >= b { return }
     split(mut t, row, from, b)
-    let s = start(mut t, row)
-    let behind = back(mut t)
+    let s = start(t, row)
+    let behind = back(t)
     for i in from..b { t.cells[s + i] = Cell { text: EMPTY, ink: behind } }
     if b == t.cols { wrap_mark(mut t, row, false) }
     t.waiting = false
@@ -78,16 +78,16 @@ fn erase_line(mut t: Vt, which: int) {
 }
 
 fn copy_row(mut t: Vt, from: int, to: int) {
-    let a = start(mut t, from)
-    let b = start(mut t, to)
+    let a = start(t, from)
+    let b = start(t, to)
     for i in 0..t.cols { t.cells[b + i] = t.cells[a + i] }
     wrap_mark(mut t, to, false)
     t.dirty[to] = true
 }
 
 fn wipe(mut t: Vt, row: int) {
-    let s = start(mut t, row)
-    let behind = back(mut t)
+    let s = start(t, row)
+    let behind = back(t)
     for i in 0..t.cols { t.cells[s + i] = Cell { text: EMPTY, ink: behind } }
     wrap_mark(mut t, row, false)
     t.dirty[row] = true
@@ -139,13 +139,13 @@ fn delete_lines(mut t: Vt, n: int) {
 fn insert_cells(mut t: Vt, n: int) {
     let k = if n > t.cols - t.col then t.cols - t.col else n
     split(mut t, t.row, t.col, t.cols - k)
-    let s = start(mut t, t.row)
+    let s = start(t, t.row)
     var i = t.cols - 1
     while i - k >= t.col {
         move_cell(mut t, s + i - k, s + i)
         i -= 1
     }
-    let behind = back(mut t)
+    let behind = back(t)
     for j in t.col..t.col + k { t.cells[s + j] = Cell { text: EMPTY, ink: behind } }
     t.waiting = false
     t.dirty[t.row] = true
@@ -154,9 +154,9 @@ fn insert_cells(mut t: Vt, n: int) {
 fn delete_cells(mut t: Vt, n: int) {
     let k = if n > t.cols - t.col then t.cols - t.col else n
     split(mut t, t.row, t.col, t.col + k)
-    let s = start(mut t, t.row)
+    let s = start(t, t.row)
     for i in t.col..t.cols - k { t.cells[s + i] = t.cells[s + i + k] }
-    let behind = back(mut t)
+    let behind = back(t)
     for j in t.cols - k..t.cols { t.cells[s + j] = Cell { text: EMPTY, ink: behind } }
     t.waiting = false
     t.dirty[t.row] = true
@@ -244,7 +244,7 @@ fn test_pattern(mut t: Vt) {
     t.last = t.rows - 1
     go(mut t, 0, 0)
     for r in 0..t.rows {
-        let s = start(mut t, r)
+        let s = start(t, r)
         for i in 0..t.cols { t.cells[s + i] = Cell { text: WIDTH_AT + 69, ink: 0 } }
         wrap_mark(mut t, r, false)
         t.dirty[r] = true

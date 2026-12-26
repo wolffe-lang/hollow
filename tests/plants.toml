@@ -62,7 +62,7 @@ red = ["answers.modes"]
 name = "put the title into an answer"
 file = "vt/answers.lu"
 within = "fn answer_size("
-edits = [["    if what == 14", "    let shown = title(mut t)\n    if what == 21 { say(mut t, \"\\x1b]l\" + shown + \"\\x1b\\\\\") }\n    if what == 14"]]
+edits = [["    if what == 14", "    let shown = title(t)\n    if what == 21 { say(mut t, \"\\x1b]l\" + shown + \"\\x1b\\\\\") }\n    if what == 14"]]
 family = "vt"
 red = ["strings.title.not.told"]
 

@@ -39,9 +39,9 @@ fn check(name: str, ok: bool, got: str) {
 
 // What must hold after any input: the cursor inside, and no half of a wide character alone.
 fn broken(mut t: vt.Vt) -> str {
-    let rows = vt.rows(mut t)
-    let cols = vt.cols(mut t)
-    let c = vt.cursor(mut t)
+    let rows = vt.rows(t)
+    let cols = vt.cols(t)
+    let c = vt.cursor(t)
     if c.row < 0 || c.row >= rows || c.col < 0 || c.col >= cols {
         return "the cursor at {c.row},{c.col}"
     }
@@ -49,7 +49,7 @@ fn broken(mut t: vt.Vt) -> str {
     for r in 0..rows {
         var left = 1
         for k in 0..cols {
-            let w = vt.width(vt.cell(mut t, r, k))
+            let w = vt.width(vt.cell(t, r, k))
             if (w == 0) != (left == 2) { return "half a character at {r},{k}" }
             left = w
         }
@@ -154,9 +154,9 @@ fn main() {
         (mut b).push((128 + n / 15) as byte)
     }
     vt.feed(mut many, b, b.len)
-    let at = vt.cursor(mut many)
-    let final_cell = vt.cell(mut many, 1, if at.waiting then at.col else at.col - 1)
-    let last = vt.cell_text(mut many, final_cell)
+    let at = vt.cursor(many)
+    let final_cell = vt.cell(many, 1, if at.waiting then at.col else at.col - 1)
+    let last = vt.cell_text(many, final_cell)
     let i = rounds - 1
     check(
         "hostile.many.clusters",

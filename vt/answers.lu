@@ -29,9 +29,9 @@ fn answer_position(mut t: Vt, mark: str) {
 
 fn answer_mode(mut t: Vt) {
     if t.params.len != 1 { return }
-    let mode = choice(mut t, 0)
+    let mode = choice(t, 0)
     let mark = if t.prefix == 63 then "?" else ""
-    let state = mode_state(mut t, mode, t.prefix == 63)
+    let state = mode_state(t, mode, t.prefix == 63)
     say(mut t, "\x1b[{mark}{mode};{state}$y")
 }
 
@@ -109,7 +109,7 @@ fn four(v: int) -> str {
 
 fn set_or_say(mut t: Vt, words: List[byte], which: int, name: str, from: int, to: int, bell: bool) {
     if to - from == 1 && words[from] as int == 63 {
-        let v = colour(mut t, which)
+        let v = colour(t, which)
         let value = four(v / 65536) + "/" + four(v / 256 % 256) + "/" + four(v % 256)
         say(mut t, "\x1b]" + name + ";rgb:" + value + (if bell then "\x07" else "\x1b\\"))
         return
@@ -226,7 +226,7 @@ pub const CURSOR: int = 258
 
 /// What a colour is now, as `0xRRGGBB`: 0 to 255 in the palette, or one of the
 /// three numbers above.
-pub fn colour(mut t: Vt, which: int) -> int {
+pub fn colour(t: Vt, which: int) -> int {
     if t.palette[which] >= 0 { return t.palette[which] }
     if which < 16 { return t.theme.sixteen[which] }
     if which < 232 {
@@ -244,6 +244,6 @@ fn level(i: int) -> int {
 }
 
 /// Whether a program has changed that colour.
-pub fn colour_changed(mut t: Vt, which: int) -> bool {
+pub fn colour_changed(t: Vt, which: int) -> bool {
     t.palette[which] >= 0
 }

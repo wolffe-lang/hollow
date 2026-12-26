@@ -84,7 +84,7 @@ pub fn key(mut y: Typist, serial: int, k: Key, a: Asked) -> List[byte] {
 }
 
 /// The bytes for text; `cause` is the serial of the key it came from, or 0.
-pub fn text(mut y: Typist, cause: int, s: str) -> List[byte] {
+pub fn text(y: Typist, cause: int, s: str) -> List[byte] {
     var out = List[byte]()
     if cause != 0 && cause == y.sent { return out }
     for x in s.bytes() { (mut out).push(x) }

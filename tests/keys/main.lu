@@ -51,7 +51,7 @@ fn row(line: str) {
     }
     var y = keys.typist()
     let sent = keys.key(mut y, 7, k, keys.Asked { cursor_keys: app, flags: flags })
-    let after = keys.text(mut y, 7, "x")
+    let after = keys.text(y, 7, "x")
     var got = written(sent)
     if got == "" { got = if after.len != 0 then "(text)" else "(none)" }
     if got == f[3] && (f[3] == "(text)" || after.len == 0) {
@@ -79,9 +79,9 @@ fn main() -> !int {
         modifiers: keys.CTRL,
     }
     let _sent = keys.key(mut y, 3, c, a)
-    check("text without a key is typed", written(keys.text(mut y, 0, "é")) == "\\xc3\\xa9")
-    check("text of an earlier key is typed", written(keys.text(mut y, 2, "x")) == "x")
-    check("text of a sent key is not", keys.text(mut y, 3, "c").len == 0)
+    check("text without a key is typed", written(keys.text(y, 0, "é")) == "\\xc3\\xa9")
+    check("text of an earlier key is typed", written(keys.text(y, 2, "x")) == "x")
+    check("text of a sent key is not", keys.text(y, 3, "c").len == 0)
     check("focus gained", written(keys.focus(true)) == "\\e[I")
     check("focus lost", written(keys.focus(false)) == "\\e[O")
     print("DONE keys")

@@ -26,7 +26,7 @@ fn style(mut t: Vt) {
     }
     var i = 0
     while i < t.params.len {
-        let p = choice(mut t, i)
+        let p = choice(t, i)
         // The parameters that belong to this one, after colons.
         var end = i + 1
         while end < t.params.len && t.subs[end] { end += 1 }
@@ -83,7 +83,7 @@ fn attribute(mut t: Vt, p: int) {
 // parameters that follow, `38:5:n` only its own. Answers where to go on.
 fn colour_of(mut t: Vt, target: int, at: int, end: int) -> int {
     let own = end > at + 1
-    let kind = choice(mut t, at + 1)
+    let kind = choice(t, at + 1)
     let parts = if kind == 2 then 3 else 1
     // With colons and all six, the third names a colour space, which is ignored.
     let from = if own && kind == 2 && end - at >= 6 then at + 3 else at + 2
@@ -91,12 +91,12 @@ fn colour_of(mut t: Vt, target: int, at: int, end: int) -> int {
     let next = if own then end else at + 2 + parts
     if from + parts > (if own then end else t.params.len) { return next }
     if kind == 5 {
-        let v = choice(mut t, from)
+        let v = choice(t, from)
         if v < 256 { ink(mut t, target, INDEXED + v) }
     } else {
-        let r = choice(mut t, from)
-        let g = choice(mut t, from + 1)
-        let b = choice(mut t, from + 2)
+        let r = choice(t, from)
+        let g = choice(t, from + 1)
+        let b = choice(t, from + 2)
         if r < 256 && g < 256 && b < 256 { ink(mut t, target, DIRECT + r * 65536 + g * 256 + b) }
     }
     next

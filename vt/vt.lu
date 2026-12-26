@@ -209,29 +209,29 @@ pub fn new(rows: int, cols: int, theme: Theme) -> Vt {
 }
 
 /// How many rows there are.
-pub fn rows(mut t: Vt) -> int {
+pub fn rows(t: Vt) -> int {
     t.rows
 }
 
 /// How many columns there are.
-pub fn cols(mut t: Vt) -> int {
+pub fn cols(t: Vt) -> int {
     t.cols
 }
 
 /// The cell at a place, both counted from 0.
-pub fn cell(mut t: Vt, row: int, col: int) -> Cell {
-    let at = start(mut t, row) + col
+pub fn cell(t: Vt, row: int, col: int) -> Cell {
+    let at = start(t, row) + col
     copy t.cells[at]
 }
 
 /// The cursor.
-pub fn cursor(mut t: Vt) -> Cursor {
+pub fn cursor(t: Vt) -> Cursor {
     Cursor { row: t.row, col: t.col, waiting: t.waiting, visible: t.visible, shape: t.shape }
 }
 
 /// The modes.
-pub fn modes(mut t: Vt) -> Modes {
-    let keys = key_flags(mut t)
+pub fn modes(t: Vt) -> Modes {
+    let keys = key_flags(t)
     Modes {
         alternate: t.alternate,
         cursor_keys: t.cursor_keys,
@@ -248,7 +248,7 @@ pub fn modes(mut t: Vt) -> Modes {
 }
 
 /// The title a program set, or nothing.
-pub fn title(mut t: Vt) -> str {
+pub fn title(t: Vt) -> str {
     str_from_utf8(copy t.title) else ""
 }
 

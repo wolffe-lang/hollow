@@ -57,7 +57,7 @@ fn take_in(mut p: Player) -> bool {
         let replies = vt.take_replies(mut p.t)
         if replies.len != 0 { send(mut p, replies) }
     }
-    if !any && !p.over { p.over = child.ended(mut p.c) }
+    if !any && !p.over { p.over = child.ended(p.c) }
     any
 }
 
@@ -95,7 +95,7 @@ fn wait_end(mut p: Player) -> bool {
 
 fn press(mut p: Player, modifiers: str, name: str) {
     let s = typed.shape(name)
-    let m = vt.modes(mut p.t)
+    let m = vt.modes(p.t)
     let asked = keys.Asked { cursor_keys: m.cursor_keys, flags: m.keys }
     let held = typed.modifiers(modifiers)
     for press in [keys.PRESSED, keys.RELEASED] {
@@ -113,7 +113,7 @@ fn press(mut p: Player, modifiers: str, name: str) {
         if press == keys.PRESSED && s.symbol < keys.NAMED && held & keys.CTRL + keys.ALT == 0 {
             let c = if held & keys.SHIFT != 0 then s.shifted else s.symbol
             let one: List[byte] = [c as byte]
-            let b = keys.text(mut p.y, p.serial, str_from_utf8(one) else "")
+            let b = keys.text(p.y, p.serial, str_from_utf8(one) else "")
             if b.len != 0 { send(mut p, b) }
         }
     }
@@ -170,11 +170,11 @@ fn main() -> !int {
             let k = number(f[2])
             p.marks = p.marks + "size {p.record.len} {r} {k}\n"
             vt.resize(mut p.t, r, k)
-            child.resize(mut p.c, r, k, vt.CELL_WIDE, vt.CELL_HIGH)
+            child.resize(p.c, r, k, vt.CELL_WIDE, vt.CELL_HIGH)
         } else if f[0] == "key" {
             press(mut p, f[1], f[2])
         } else if f[0] == "type" {
-            let b = keys.text(mut p.y, 0, line[5..])
+            let b = keys.text(p.y, 0, line[5..])
             send(mut p, b)
         } else if f[0] == "see" {
             ok = wait_for(mut p, line[4..])

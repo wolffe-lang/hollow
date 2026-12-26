@@ -12,13 +12,13 @@ const CLUSTERS: int = 65536
 // The class of characters that join what follows them.
 const PREPENDS: int = 7
 
-fn drawing(mut t: Vt) -> bool {
+fn drawing(t: Vt) -> bool {
     if t.shift == 0 then t.drawing0 else t.drawing1
 }
 
 // Whether a run of printable ASCII can be stored without looking at each one.
-fn plain(mut t: Vt) -> bool {
-    !t.insert && !drawing(mut t) && t.grouping.prev_gcb != PREPENDS
+fn plain(t: Vt) -> bool {
+    !t.insert && !drawing(t) && t.grouping.prev_gcb != PREPENDS
 }
 
 fn next_line(mut t: Vt) {
@@ -38,7 +38,7 @@ fn run(mut t: Vt, b: List[byte], from: int, n: int) -> int {
         k += 1
     }
     split(mut t, t.row, t.col, t.col + k)
-    let at = start(mut t, t.row) + t.col
+    let at = start(t, t.row) + t.col
     let pen = t.pen_text + WIDTH_AT
     let ink = t.pen_ink
     for i in 0..k { t.cells[at + i] = Cell { text: pen + b[from + i] as int, ink: ink } }
@@ -63,7 +63,7 @@ fn advance(mut t: Vt, n: int) {
 
 // Print one code point.
 fn print_code(mut t: Vt, code: int) {
-    let c = if code >= 95 && code < 127 && drawing(mut t) then drawn(code) else code
+    let c = if code >= 95 && code < 127 && drawing(t) then drawn(code) else code
     let starts = unicode.gb_boundary(mut t.grouping, c)
     if !starts && t.joins {
         join(mut t, c)
@@ -108,7 +108,7 @@ fn put(mut t: Vt, what: int) {
     }
     if t.insert { insert_cells(mut t, w) }
     split(mut t, t.row, t.col, t.col + w)
-    let at = start(mut t, t.row) + t.col
+    let at = start(t, t.row) + t.col
     t.cells[at] = Cell { text: t.pen_text + what, ink: t.pen_ink }
     if w == 2 { t.cells[at + 1] = Cell { text: t.pen_text, ink: t.pen_ink } }
     t.dirty[t.row] = true
@@ -121,10 +121,10 @@ fn put(mut t: Vt, what: int) {
 
 // Add a code point to the character printed last. It may grow to two columns.
 fn join(mut t: Vt, c: int) {
-    let at = start(mut t, t.last_row) + t.last_col
+    let at = start(t, t.last_row) + t.last_col
     let old = copy t.cells[at]
     var b = List[byte]()
-    for x in cell_text(mut t, old).bytes() { (mut b).push(x) }
+    for x in cell_text(t, old).bytes() { (mut b).push(x) }
     let _added = unicode.utf8_encode_into(mut b, c)
     if b.len > LONGEST { return }
     let whole = str_from_utf8(b) else "\u{fffd}"
@@ -186,14 +186,14 @@ fn collect(mut t: Vt) {
 }
 
 /// The characters a cell shows: one, or several that belong together.
-pub fn cell_text(mut t: Vt, c: Cell) -> str {
+pub fn cell_text(t: Vt, c: Cell) -> str {
     let code = c.text & CODE_ALL
     if c.text & CLUSTER != 0 { return t.clusters[code] }
     str_from_utf8(unicode.utf8_encode(code)) else "\u{fffd}"
 }
 
 /// The first code point a cell shows, or 0 for a cell that was never written.
-pub fn code(mut t: Vt, c: Cell) -> int {
+pub fn code(t: Vt, c: Cell) -> int {
     let code = c.text & CODE_ALL
     if c.text & CLUSTER == 0 { return if c.text == EMPTY then 0 else code }
     for ch in t.clusters[code].chars() { return ch as int }

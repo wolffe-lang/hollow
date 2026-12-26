@@ -80,9 +80,9 @@ pub struct Shown {
 }
 
 /// The cursor of a terminal, in a window that has the keyboard or not.
-pub fn caret(mut t: vt.Vt, focused: bool) -> Caret {
-    let c = vt.cursor(mut t)
-    let half = c.col > 0 && vt.width(vt.cell(mut t, c.row, c.col)) == 0
+pub fn caret(t: vt.Vt, focused: bool) -> Caret {
+    let c = vt.cursor(t)
+    let half = c.col > 0 && vt.width(vt.cell(t, c.row, c.col)) == 0
     let form = if !c.visible {
         NONE
     } else if !focused {
@@ -98,14 +98,14 @@ pub fn caret(mut t: vt.Vt, focused: bool) -> Caret {
 }
 
 /// The look of the cell at a place, with the cursor at `c`.
-pub fn look(mut t: vt.Vt, row: int, col: int, c: Caret) -> Look {
-    let flipped = vt.modes(mut t).reverse
-    at(mut t, row, col, c, flipped)
+pub fn look(t: vt.Vt, row: int, col: int, c: Caret) -> Look {
+    let flipped = vt.modes(t).reverse
+    at(t, row, col, c, flipped)
 }
 
-fn rgb(mut t: vt.Vt, colour: int, usual: int) -> int {
+fn rgb(t: vt.Vt, colour: int, usual: int) -> int {
     if colour >= vt.DIRECT { return colour - vt.DIRECT }
-    vt.colour(mut t, if colour >= vt.INDEXED then colour - vt.INDEXED else usual)
+    vt.colour(t, if colour >= vt.INDEXED then colour - vt.INDEXED else usual)
 }
 
 // Two thirds of the text's colour and one of the paper's.
@@ -121,13 +121,13 @@ fn seen(paper: int, first: int, second: int) -> int {
     if second != paper then second else ALL - paper
 }
 
-fn at(mut t: vt.Vt, row: int, col: int, c: Caret, flipped: bool) -> Look {
-    let cell = vt.cell(mut t, row, col)
+fn at(t: vt.Vt, row: int, col: int, c: Caret, flipped: bool) -> Look {
+    let cell = vt.cell(t, row, col)
     let wide = vt.width(cell)
     if wide == 0 { return Look { face: SECOND, colours: 0, mark: 0 } }
     let a = vt.attributes(cell)
-    var ink = rgb(mut t, vt.foreground(cell), vt.FOREGROUND)
-    var paper = rgb(mut t, vt.background(cell), vt.BACKGROUND)
+    var ink = rgb(t, vt.foreground(cell), vt.FOREGROUND)
+    var paper = rgb(t, vt.background(cell), vt.BACKGROUND)
     if (a & vt.REVERSE != 0) != flipped {
         let was = ink
         ink = paper
@@ -138,10 +138,10 @@ fn at(mut t: vt.Vt, row: int, col: int, c: Caret, flipped: bool) -> Look {
     let form = if c.row == row && c.col == col then c.form else NONE
     var mark = 0
     if form != NONE {
-        let own = vt.colour(mut t, vt.CURSOR)
+        let own = vt.colour(t, vt.CURSOR)
         if form == BLOCK {
             let was = paper
-            paper = if vt.colour_changed(mut t, vt.CURSOR) {
+            paper = if vt.colour_changed(t, vt.CURSOR) {
                 seen(was, own, ink)
             } else {
                 seen(was, ink, own)
@@ -151,14 +151,14 @@ fn at(mut t: vt.Vt, row: int, col: int, c: Caret, flipped: bool) -> Look {
             mark = form + seen(paper, own, ink) * 8
         }
     }
-    var code = vt.code(mut t, cell)
+    var code = vt.code(t, cell)
     if code == 32 || code == HARD_SPACE || a & vt.CONCEAL != 0 { code = 0 }
     var face = code + (wide << COLUMNS_AT)
     if a & (vt.UNDER_ALL | vt.STRIKE | vt.OVER) != 0 && a & vt.CONCEAL == 0 {
         let under = (a & vt.UNDER_ALL) / vt.UNDER
         if under != 0 {
             let own = vt.line_colour(cell)
-            let line = if own == vt.DEFAULT then ink else rgb(mut t, own, vt.FOREGROUND)
+            let line = if own == vt.DEFAULT then ink else rgb(t, own, vt.FOREGROUND)
             face += (under << UNDER_AT) + (line << LINE_AT)
         }
         if a & vt.STRIKE != 0 { face += 1 << STRIKE_AT }
@@ -263,13 +263,13 @@ pub fn drawn(s: Shown, row: int, col: int) -> Look {
 
 /// The cells of a row that do not look as they were drawn, which counts them as drawn.
 /// A wide character is always whole in its run.
-pub fn changes(mut s: Shown, mut t: vt.Vt, row: int, c: Caret) -> List[Run] {
-    let flipped = vt.modes(mut t).reverse
+pub fn changes(mut s: Shown, t: vt.Vt, row: int, c: Caret) -> List[Run] {
+    let flipped = vt.modes(t).reverse
     var out = List[Run]()
     var from = -1
     var whole = 0
     for col in 0..s.cols {
-        let new = at(mut t, row, col, c, flipped)
+        let new = at(t, row, col, c, flipped)
         let i = row * s.cols + col
         let old = copy s.looks[i]
         let same = old.face == new.face && old.colours == new.colours && old.mark == new.mark

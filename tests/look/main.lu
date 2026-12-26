@@ -40,7 +40,7 @@ fn looks(name: str, s: str, want: str) {
     var t = vt.new(3, 10, state.theme())
     feed(mut t, s)
     let none = look.Caret { row: 0, col: 0, form: look.NONE }
-    let got = say(look.look(mut t, 0, 0, none))
+    let got = say(look.look(t, 0, 0, none))
     check(name, got == want, got)
 }
 
@@ -48,8 +48,8 @@ fn looks(name: str, s: str, want: str) {
 fn caret(name: str, s: str, focused: bool, want: str) {
     var t = vt.new(3, 10, state.theme())
     feed(mut t, s)
-    let c = look.caret(mut t, focused)
-    let got = "{c.row} {c.col} " + say(look.look(mut t, c.row, c.col, c))
+    let c = look.caret(t, focused)
+    let got = "{c.row} {c.col} " + say(look.look(t, c.row, c.col, c))
     check(name, got == want, got)
 }
 
@@ -59,13 +59,13 @@ fn runs(name: str, before: str, s: str, want: str) {
     feed(mut t, before)
     var shown = look.unshown(2, 10)
     for r in 0..2 {
-        let c = look.caret(mut t, true)
-        let _all = look.changes(mut shown, mut t, r, c)
+        let c = look.caret(t, true)
+        let _all = look.changes(mut shown, t, r, c)
     }
     feed(mut t, s)
-    let c = look.caret(mut t, true)
+    let c = look.caret(t, true)
     var got = ""
-    for x in look.changes(mut shown, mut t, 0, c) { got = got + "{x.from}-{x.to} " }
+    for x in look.changes(mut shown, t, 0, c) { got = got + "{x.from}-{x.to} " }
     check(name, got == want, got)
 }
 
@@ -172,17 +172,17 @@ fn redrawing() {
 fn unknown() {
     var t = vt.new(2, 10, state.theme())
     var shown = look.unshown(2, 10)
-    let c = look.caret(mut t, true)
+    let c = look.caret(t, true)
     var got = ""
     for r in 0..2 {
-        for x in look.changes(mut shown, mut t, r, c) { got = got + "{r}:{x.from}-{x.to} " }
+        for x in look.changes(mut shown, t, r, c) { got = got + "{r}:{x.from}-{x.to} " }
     }
     check("runs.first.time", got == "0:0-10 1:0-10 ", got)
     look.forget(mut shown, 2, 7)
     vt.resize(mut t, 2, 7)
     got = ""
     for r in 0..2 {
-        for x in look.changes(mut shown, mut t, r, c) { got = got + "{r}:{x.from}-{x.to} " }
+        for x in look.changes(mut shown, t, r, c) { got = got + "{r}:{x.from}-{x.to} " }
     }
     check("runs.after.a.new.size", got == "0:0-7 1:0-7 ", got)
 }

@@ -179,14 +179,14 @@ fn begin(mut h: Hollow) {
 
 // What the terminal holds has moved on: remember what a picture must draw.
 fn note(mut h: Hollow) {
-    let m = vt.modes(mut h.t)
+    let m = vt.modes(h.t)
     pace.update(mut h.p, m.sync)
     var some = false
     for r in vt.take_changed(mut h.t) {
         h.changed[r] = true
         some = true
     }
-    let c = vt.cursor(mut h.t)
+    let c = vt.cursor(h.t)
     let was = copy h.cursor
     if c.row != was.row || c.col != was.col || c.visible != was.visible || c.shape != was.shape {
         some = true
@@ -201,7 +201,7 @@ fn same(a: List[byte], b: List[byte]) -> bool {
 }
 
 fn retitle(mut h: Hollow) {
-    let set = vt.title(mut h.t)
+    let set = vt.title(h.t)
     let now = if set == "" then "hollow" else set
     let b = now.bytes()
     if same(b, h.title) { return }
@@ -320,7 +320,7 @@ fn settle(mut h: Hollow) {
     vt.resize(mut h.t, h.fit.rows, h.fit.cols)
     (mut h.changed).reset()
     for r in 0..h.fit.rows { (mut h.changed).push(true) }
-    if h.started { child.resize(mut h.c, h.fit.rows, h.fit.cols, vt.CELL_WIDE, vt.CELL_HIGH) }
+    if h.started { child.resize(h.c, h.fit.rows, h.fit.cols, vt.CELL_WIDE, vt.CELL_HIGH) }
 }
 
 // Draw and send a picture, if one is due.
@@ -335,9 +335,9 @@ fn draw(mut h: Hollow) {
     if !pace.due(mut h.p, now, which >= 0, h.sized) { return }
     if h.sized { settle(mut h) }
     if h.over { return }
-    let parts = paint.draw(mut h.canvas, mut h.t, h.changed, h.focused)
+    let parts = paint.draw(mut h.canvas, h.t, h.changed, h.focused)
     for r in 0..h.changed.len { h.changed[r] = false }
-    h.cursor = vt.cursor(mut h.t)
+    h.cursor = vt.cursor(h.t)
     if parts.len == 0 && !h.sized {
         // It looks as before.
         pace.unchanged(mut h.p)
@@ -391,7 +391,7 @@ fn draw(mut h: Hollow) {
 // ---- what the server says
 
 fn pressed(mut h: Hollow, m: horizon.KeyboardKey) {
-    let on = vt.modes(mut h.t)
+    let on = vt.modes(h.t)
     let key = keys.Key {
         number: m.key,
         symbol: m.symbol,
@@ -408,7 +408,7 @@ fn focus(mut h: Hollow, gained: bool) {
     h.focused = gained
     // The cursor looks different.
     pace.touch(mut h.p)
-    let on = vt.modes(mut h.t)
+    let on = vt.modes(h.t)
     if on.focus { send(mut h, keys.focus(gained)) }
 }
 
@@ -430,7 +430,7 @@ fn heed(mut h: Hollow, e: horizon.Event) {
         pressed(mut h, m)
     } else if e.kind == horizon.KEYBOARD_TEXT {
         let m = horizon.as_keyboard_text(e) else return
-        let b = keys.text(mut h.y, m.cause as int, m.text)
+        let b = keys.text(h.y, m.cause as int, m.text)
         send(mut h, b)
     } else if e.kind == horizon.KEYBOARD_ENTER {
         focus(mut h, true)
@@ -502,7 +502,7 @@ fn rest(mut h: Hollow) {
             h.readable = true
         }
     }
-    if came.meaning == signal.child() && h.started && child.ended(mut h.c) { h.ended = true }
+    if came.meaning == signal.child() && h.started && child.ended(h.c) { h.ended = true }
 }
 
 fn turn(mut h: Hollow) {
@@ -574,7 +574,7 @@ fn show(take argv: List[str]) -> int {
     }
     let empty = Slot { buffer: horizon.BufferId { id: 0 }, width: 0, height: 0, held: false }
     var t = vt.new(1, 1, theme())
-    let cursor = vt.cursor(mut t)
+    let cursor = vt.cursor(t)
     var h = Hollow {
         k: k,
         surface: horizon.SurfaceId { id: 0 },

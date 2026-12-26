@@ -56,7 +56,7 @@ fn pieces(s: str) -> str {
     for turn in 0..20 {
         if at < b.len {
             let to = vt.feed_update(mut t, b, at, b.len)
-            out = out + "{to - at}" + (if vt.modes(mut t).sync then "+ " else " ")
+            out = out + "{to - at}" + (if vt.modes(t).sync then "+ " else " ")
             at = to
         }
     }

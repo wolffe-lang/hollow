@@ -90,7 +90,7 @@ fn judge(s: Scene) -> () ! {no_memory} {
         cols: cols,
     }
     var c = paint.canvas(wide, high, place)?
-    let _all = paint.draw(mut c, mut t, all(rows), s.sizes[7] == "1")
+    let _all = paint.draw(mut c, t, all(rows), s.sizes[7] == "1")
     var wrong = 0
     var first = ""
     for y in 0..high {
@@ -192,7 +192,7 @@ fn changes(turns: int) -> () ! {no_memory} {
     ]
     var t = vt.new(3, 10, state.theme())
     var c = paint.canvas(WIDE, HIGH, place())?
-    let _first = paint.draw(mut c, mut t, all(3), true)
+    let _first = paint.draw(mut c, t, all(3), true)
     var seen = pixels(c)
     // What two buffers hold.
     var one = List[int]()
@@ -213,9 +213,9 @@ fn changes(turns: int) -> () ! {no_memory} {
         for i in 0..3 { (mut rows).push(false) }
         for r in vt.take_changed(mut t) { rows[r] = true }
         let focused = seed / 4096 % 5 != 0
-        let parts = paint.draw(mut c, mut t, rows, focused)
+        let parts = paint.draw(mut c, t, rows, focused)
         var fresh = paint.canvas(WIDE, HIGH, place())?
-        let _all = paint.draw(mut fresh, mut t, all(3), focused)
+        let _all = paint.draw(mut fresh, t, all(3), focused)
         let now = pixels(c)
         stale += differ(now, pixels(fresh))
         paint.end(take fresh)
@@ -268,9 +268,9 @@ fn damage(name: str, first: str, then: str, want: str) {
         return
     }
     feed(mut t, first)
-    let _drawn = paint.draw(mut c, mut t, all(3), true)
+    let _drawn = paint.draw(mut c, t, all(3), true)
     feed(mut t, then)
-    let got = say(paint.draw(mut c, mut t, all(3), true))
+    let got = say(paint.draw(mut c, t, all(3), true))
     check(name, got == want, got)
     paint.end(take c)
 }

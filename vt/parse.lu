@@ -38,7 +38,7 @@ pub fn feed_update(mut t: Vt, b: List[byte], from: int, to: int) -> int {
     while i < n {
         let c = b[i] as int
         if t.state == GROUND {
-            if c >= 32 && c < 127 && t.need == 0 && plain(mut t) {
+            if c >= 32 && c < 127 && t.need == 0 && plain(t) {
                 i = run(mut t, b, i, n)
                 continue
             }
@@ -226,14 +226,14 @@ fn command(mut t: Vt, c: int) {
 }
 
 // The parameter at `i`, or `other` when it was left out or is 0.
-fn count(mut t: Vt, i: int, other: int) -> int {
+fn count(t: Vt, i: int, other: int) -> int {
     if i < t.params.len && t.params[i] > 0 { return t.params[i] }
     other
 }
 
 // The parameter at `i`; 0 when it was left out.
-fn choice(mut t: Vt, i: int) -> int {
-    count(mut t, i, 0)
+fn choice(t: Vt, i: int) -> int {
+    count(t, i, 0)
 }
 
 fn escaped(mut t: Vt, c: int) {
@@ -267,7 +267,7 @@ fn controlled(mut t: Vt, c: int) {
     t.joins = false
     if t.between != 0 {
         if t.between == 32 && c == 113 && t.prefix == 0 {
-            let shape = choice(mut t, 0)
+            let shape = choice(t, 0)
             if shape <= 6 { t.shape = shape }
         } else if t.between == 33 && c == 112 && t.prefix == 0 {
             soft_reset(mut t)
@@ -291,16 +291,16 @@ fn asked(mut t: Vt, c: int) {
             private_mode(mut t, mode, c == 104)
         }
     }
-    if c == 110 && choice(mut t, 0) == 6 { answer_position(mut t, "?") }
+    if c == 110 && choice(t, 0) == 6 { answer_position(mut t, "?") }
     if c == 117 && t.params.len == 0 {
-        let flags = key_flags(mut t)
+        let flags = key_flags(t)
         say(mut t, "\x1b[?{flags}u")
     }
 }
 
 // The sequences that begin `CSI >`, `CSI <` and `CSI =`.
 fn extended(mut t: Vt, c: int) {
-    let p = choice(mut t, 0)
+    let p = choice(t, 0)
     if t.prefix == 62 {
         if c == 99 && p == 0 { say(mut t, "\x1b[>1;0;0c") }
         if c == 113 && p == 0 { say(mut t, "\x1bP>|hollow {VERSION}\x1b\\") }
@@ -308,14 +308,14 @@ fn extended(mut t: Vt, c: int) {
     }
     if t.prefix == 60 && c == 117 { pop_keys(mut t, if p == 0 then 1 else p) }
     if t.prefix == 61 && c == 117 {
-        let how = count(mut t, 1, 1)
+        let how = count(t, 1, 1)
         set_keys(mut t, p, how)
     }
 }
 
 fn ordinary(mut t: Vt, c: int) {
-    let n = count(mut t, 0, 1)
-    let p = choice(mut t, 0)
+    let n = count(t, 0, 1)
+    let p = choice(t, 0)
     let given = t.params.len
     let row = t.row
     let col = t.col
@@ -335,7 +335,7 @@ fn ordinary(mut t: Vt, c: int) {
         },
         71 | 96 => go(mut t, row, n - 1),
         72 | 102 => {
-            let to = count(mut t, 1, 1) - 1
+            let to = count(t, 1, 1) - 1
             place_cursor(mut t, n - 1, to)
         },
         73 => tab(mut t, n),
@@ -360,7 +360,7 @@ fn ordinary(mut t: Vt, c: int) {
         },
         114 => {
             let rows = t.rows
-            let last = count(mut t, 1, rows) - 1
+            let last = count(t, 1, rows) - 1
             set_region(mut t, n - 1, last)
         },
         115 => { if given == 0 { save(mut t) } },

@@ -8,12 +8,12 @@ const FLAGS: int = 15
 // How many sets of flags a screen remembers.
 const DEEPEST: int = 16
 
-fn screen(mut t: Vt) -> int {
+fn screen(t: Vt) -> int {
     if t.alternate then 1 else 0
 }
 
 fn save(mut t: Vt) {
-    let s = screen(mut t)
+    let s = screen(t)
     t.saved[s] = Saved {
         row: t.row,
         col: t.col,
@@ -28,7 +28,7 @@ fn save(mut t: Vt) {
 }
 
 fn restore(mut t: Vt) {
-    let s = copy t.saved[screen(mut t)]
+    let s = copy t.saved[screen(t)]
     t.origin = s.origin
     go(mut t, s.row, s.col)
     t.waiting = s.waiting && t.col == t.cols - 1
@@ -111,7 +111,7 @@ fn private_mode(mut t: Vt, mode: int, on: bool) {
 }
 
 // 1 on, 2 off, 4 always off, 0 not known.
-fn mode_state(mut t: Vt, mode: int, private: bool) -> int {
+fn mode_state(t: Vt, mode: int, private: bool) -> int {
     if !private { return if mode != 4 then 0 else if t.insert then 1 else 2 }
     if mode == 12 { return 4 }
     let known: List[int] = [1, 5, 6, 7, 25, 47, 66, 1004, 1047, 1048, 1049, 2004, 2026]
@@ -134,13 +134,13 @@ fn mode_state(mut t: Vt, mode: int, private: bool) -> int {
     if on then 1 else 2
 }
 
-fn key_flags(mut t: Vt) -> int {
-    let s = screen(mut t)
+fn key_flags(t: Vt) -> int {
+    let s = screen(t)
     t.keys[s * (DEEPEST + 1) + t.depths[s]]
 }
 
 fn push_keys(mut t: Vt, flags: int) {
-    let s = screen(mut t)
+    let s = screen(t)
     let at = s * (DEEPEST + 1)
     if t.depths[s] == DEEPEST {
         for i in 0..DEEPEST { t.keys[at + i] = t.keys[at + i + 1] }
@@ -151,7 +151,7 @@ fn push_keys(mut t: Vt, flags: int) {
 }
 
 fn pop_keys(mut t: Vt, n: int) {
-    let s = screen(mut t)
+    let s = screen(t)
     if n > t.depths[s] {
         t.depths[s] = 0
         t.keys[s * (DEEPEST + 1)] = 0
@@ -161,7 +161,7 @@ fn pop_keys(mut t: Vt, n: int) {
 }
 
 fn set_keys(mut t: Vt, flags: int, how: int) {
-    let s = screen(mut t)
+    let s = screen(t)
     let at = s * (DEEPEST + 1) + t.depths[s]
     let f = flags & FLAGS
     if how == 1 { t.keys[at] = f }
@@ -211,8 +211,8 @@ fn reset(mut t: Vt) {
 }
 
 // Whether a row has never been written, or was erased in the usual colour.
-fn is_blank(mut t: Vt, row: int) -> bool {
-    let s = start(mut t, row)
+fn is_blank(t: Vt, row: int) -> bool {
+    let s = start(t, row)
     for i in 0..t.cols {
         let c = copy t.cells[s + i]
         if c.text != EMPTY || c.ink != 0 { return false }
@@ -226,7 +226,7 @@ fn is_blank(mut t: Vt, row: int) -> bool {
 pub fn resize(mut t: Vt, rows: int, cols: int) {
     assert(rows >= 1 && cols >= 1, "a terminal has at least one cell")
     if rows == t.rows && cols == t.cols { return }
-    let shown = screen(mut t)
+    let shown = screen(t)
     var cells = List[Cell]()
     var wrapped = List[bool]()
     var lost: List[int] = [0, 0]
@@ -235,7 +235,7 @@ pub fn resize(mut t: Vt, rows: int, cols: int) {
         let row = if s == shown then t.row else t.saved[s].row
         var spare = t.rows - rows
         var r = t.rows - 1
-        while spare > 0 && r > row && is_blank(mut t, r) {
+        while spare > 0 && r > row && is_blank(t, r) {
             spare -= 1
             r -= 1
         }
@@ -244,14 +244,14 @@ pub fn resize(mut t: Vt, rows: int, cols: int) {
         for q in 0..rows {
             let from = q + drop
             let there = from < t.rows
-            let at = if there then start(mut t, from) else 0
+            let at = if there then start(t, from) else 0
             for i in 0..cols {
                 var c = Cell { text: EMPTY, ink: 0 }
                 if there && i < t.cols { c = copy t.cells[at + i] }
                 if i == cols - 1 && width(c) == 2 { c = Cell { text: EMPTY, ink: c.ink } }
                 (mut cells).push(c)
             }
-            let r = if there then ring(mut t, from) else 0
+            let r = if there then ring(t, from) else 0
             (mut wrapped).push(there && t.wrapped[s * t.rows + r])
         }
     }

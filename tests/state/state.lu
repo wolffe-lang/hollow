@@ -76,8 +76,8 @@ pub fn written(b: List[byte]) -> str {
 
 /// The lines, each ended by a line feed. `replies` is what was answered so far.
 pub fn lines(mut t: vt.Vt, replies: List[byte]) -> str {
-    let rows = vt.rows(mut t)
-    let cols = vt.cols(mut t)
+    let rows = vt.rows(t)
+    let cols = vt.cols(t)
     var out = ""
     var legend = List[str]()
     var map = ""
@@ -85,8 +85,8 @@ pub fn lines(mut t: vt.Vt, replies: List[byte]) -> str {
         var line = "|"
         var marks = ":"
         for c in 0..cols {
-            let cell = vt.cell(mut t, r, c)
-            if vt.width(cell) != 0 { line = line + vt.cell_text(mut t, cell) }
+            let cell = vt.cell(t, r, c)
+            if vt.width(cell) != 0 { line = line + vt.cell_text(t, cell) }
             let s = style(cell)
             if s == "" {
                 marks = marks + "."
@@ -106,13 +106,13 @@ pub fn lines(mut t: vt.Vt, replies: List[byte]) -> str {
         out = out + letter(k) + " =" + s + "\n"
         k += 1
     }
-    let at = vt.cursor(mut t)
+    let at = vt.cursor(t)
     out = out + "cursor {at.row + 1} {at.col + 1}"
     if at.waiting { out = out + " wrap" }
     if !at.visible { out = out + " hidden" }
     if at.shape != 0 { out = out + " shape {at.shape}" }
     out = out + "\n"
-    let m = vt.modes(mut t)
+    let m = vt.modes(t)
     var on = ""
     if m.alternate { on = on + " alt" }
     if m.cursor_keys { on = on + " appcursor" }
@@ -126,20 +126,20 @@ pub fn lines(mut t: vt.Vt, replies: List[byte]) -> str {
     if m.sync { on = on + " sync" }
     if m.keys != 0 { on = on + " keys={m.keys}" }
     if on != "" { out = out + "modes" + on + "\n" }
-    let title = vt.title(mut t)
+    let title = vt.title(t)
     if title != "" { out = out + "title " + title + "\n" }
-    if vt.colour_changed(mut t, vt.FOREGROUND) {
-        out = out + "colour fg " + hex(vt.colour(mut t, vt.FOREGROUND)) + "\n"
+    if vt.colour_changed(t, vt.FOREGROUND) {
+        out = out + "colour fg " + hex(vt.colour(t, vt.FOREGROUND)) + "\n"
     }
-    if vt.colour_changed(mut t, vt.BACKGROUND) {
-        out = out + "colour bg " + hex(vt.colour(mut t, vt.BACKGROUND)) + "\n"
+    if vt.colour_changed(t, vt.BACKGROUND) {
+        out = out + "colour bg " + hex(vt.colour(t, vt.BACKGROUND)) + "\n"
     }
-    if vt.colour_changed(mut t, vt.CURSOR) {
-        out = out + "colour cursor " + hex(vt.colour(mut t, vt.CURSOR)) + "\n"
+    if vt.colour_changed(t, vt.CURSOR) {
+        out = out + "colour cursor " + hex(vt.colour(t, vt.CURSOR)) + "\n"
     }
     for i in 0..256 {
-        if vt.colour_changed(mut t, i) {
-            out = out + "colour {i} " + hex(vt.colour(mut t, i)) + "\n"
+        if vt.colour_changed(t, i) {
+            out = out + "colour {i} " + hex(vt.colour(t, i)) + "\n"
         }
     }
     if replies.len != 0 { out = out + "reply " + written(replies) + "\n" }
