@@ -24,7 +24,7 @@ same, and the states and the saved file go to that directory, for a person to lo
 The family `paint` compares pictures of small screens with those that tools/draw-goldens drew. Every program is built
 beside the pinned tree of pigment, tools/fetch-pigment's, and nothing runs with another.
 The family `window` runs hollow itself against the display server without a screen, given with --server
-(tools/build-server makes it): each row of tests/window/rows.toml is a file of steps for the server, and six rows
+(tools/build-server makes it): each row of tests/window/rows.toml is a file of steps for the server, and seven rows
 are written here. With --take the memory of one window goes to that directory.
 """
 import argparse
@@ -352,22 +352,30 @@ def window(server, keep, quiet, failures):
 
     # Memory is read while pictures are drawn without end; the last step is only passed if they still are. No two lines
     # are alike, since a picture that looks like the last one is not sent.
-    at = place()
-    script = "echo $PPID > ../outside; i=0; while :; do i=$((i+1)); echo line $i of many; done"
-    (at / "steps").write_text("wait windows 1\npause 9000\nwait picture\nclose\nwait exit 0\n")
-    host = subprocess.Popen([str(server), "--scenario", str(at / "steps"), str(at / "server"), "--", str(program), "-e",
-                             "/bin/sh", "-c", script], cwd=at / "home", env=variables(at), stdout=subprocess.PIPE,
-                            stderr=subprocess.STDOUT, text=True)
-    until((at / "outside").exists)
-    time.sleep(2)
-    outside = int((at / "outside").read_text()) if (at / "outside").exists() else 0
-    early = resident(outside) if outside else 0
-    time.sleep(6)
-    late = resident(outside) if outside else 0
-    said, _ = host.communicate(timeout=30)
-    say("window.memory.stays", host.returncode == 0 and 0 < late < early + 1024,
-        f"{early} KiB, 6 s later {late} KiB; exit {host.returncode} {said}")
-    shutil.rmtree(at, ignore_errors=True)
+    def memory(name, script, steps, most):
+        """Six seconds in the life of a window whose program runs `script`. The steps end well only if it still draws."""
+        at = place()
+        (at / "steps").write_text(steps)
+        host = subprocess.Popen([str(server), "--scenario", str(at / "steps"), str(at / "server"), "--", str(program), "-e",
+                                 "/bin/sh", "-c", "echo $PPID > ../outside; " + script], cwd=at / "home", env=variables(at),
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        until((at / "outside").exists)
+        time.sleep(2)
+        outside = int((at / "outside").read_text() or 0) if (at / "outside").exists() else 0
+        early = resident(outside) if outside else 0
+        time.sleep(6)
+        late = resident(outside) if outside else 0
+        said, _ = host.communicate(timeout=60)
+        say(name, host.returncode == 0 and 0 < late < early + most,
+            f"{early} KiB, 6 s later {late} KiB; exit {host.returncode} {said}")
+        shutil.rmtree(at, ignore_errors=True)
+
+    steps = "wait windows 1\npause 9000\nwait picture\nclose\nwait exit 0\n"
+    memory("window.memory.stays", "i=0; while :; do i=$((i+1)); echo line $i of many; done", steps, 256)
+    # A write to the server in nearly every turn: titles of about a thousand bytes, no two alike. What a write leaves
+    # behind is too little to see among pictures, of which there are only fifty a second; here it would be 100 MiB.
+    memory("window.memory.of.writes", "t=0123456789; t=$t$t$t$t$t; t=$t$t$t$t; t=$t$t$t$t; i=0; "
+           "while :; do i=$((i+1)); printf '\\033]2;%s %s\\007%s\\r' $i $t $i; done", steps, 1024)
 
     # The server is killed under a running program.
     at = place()

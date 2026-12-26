@@ -36,12 +36,13 @@ def fresh():
 def spoil(plant):
     path = COPY / plant["file"]
     text = path.read_text()
-    start = text.index(plant["within"])
-    end = text.index("\n}\n", start)
+    # `within` limits the edits to one function; without it they are anywhere in the file, each in one place.
+    start = text.index(plant["within"]) if "within" in plant else 0
+    end = text.index("\n}\n", start) if "within" in plant else len(text)
     part = text[start:end]
     for old, new in plant["edits"]:
         if old not in part:
-            raise SystemExit(f"FAIL {plant['name']}: {old!r} is not in {plant['within']}")
+            raise SystemExit(f"FAIL {plant['name']}: {old!r} is not in {plant.get('within', 'the file')}")
         part = part.replace(old, new)
     path.write_text(text[:start] + part + text[end:])
 
