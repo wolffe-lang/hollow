@@ -323,3 +323,27 @@ within = "fn listen_for("
 edits = [["(if horizon.wants_write(h.k) then poll.WRITE else 0)", "poll.WRITE"]]
 family = "idle"
 red = ["idle.start", "idle.hidden"]
+
+[[plant]]
+name = "keep what joined what when the numbers of clusters change"
+file = "vt/print.lu"
+within = "fn collect("
+edits = [["    for i in 0..ANSWERS { t.joined_of[i] = -1 }\n", ""]]
+family = "hostile"
+red = ["hostile.many.clusters"]
+
+[[plant]]
+name = "store a character without a look at the one before it"
+file = "vt/print.lu"
+within = "fn text("
+edits = [["t.insert || !stands_alone(t.grouping.prev_gcb)", "t.insert"]]
+family = "hostile"
+red = ["hostile.text.cut.the.same"]
+
+[[plant]]
+name = "leave half a wide character behind a run of text"
+file = "vt/print.lu"
+within = "fn text("
+edits = [["if col < t.cols && width(t.cells[row + col]) == 0 {", "if col > t.cols {"]]
+family = "hostile"
+red = ["hostile.whole", "hostile.text.cut.the.same"]
