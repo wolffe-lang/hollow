@@ -27,7 +27,8 @@ and End show what left the screen. There is no copying yet, programs do not get 
 
 What leaves the top of the screen is kept until the window closes, in memory only and never in a file. A program that never
 stops writing would take all the memory there is, so there is an end to it, counted in bytes: **32 MiB**, about 460,000 lines
-of 60 letters. Then the oldest lines go. The end is yours to move: `hollow --history 500` for 500 MiB, `--history all` for no
+of 60 letters. The memory is taken as lines are kept, 64 KiB at a time, and at the end the oldest 64 KiB of lines make room
+for new ones. The end is yours to move: `hollow --history 500` for 500 MiB, `--history all` for no
 end, `--history none` to keep nothing. `clear` and any program that sends `CSI 3 J` empties it. A program on the alternate
 screen, such as an editor, leaves nothing behind. Lines are laid out anew for the width of the window when they are shown.
 
