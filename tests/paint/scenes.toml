@@ -1,0 +1,109 @@
+# What small screens must look like, pixel for pixel. `input` is what a program writes; `draw` says by hand what is to be
+# seen, in the order in which it is drawn, and never comes from hollow. tools/draw-goldens makes tests/paint/goldens.txt
+# from it with the font file alone.
+#
+#   cell ROW COLUMN CHARACTER INK PAPER [bold]     a character of the font in its cell
+#   box ROW COLUMN COLUMNS INK PAPER               the sign for a character that the font does not have
+#   fill X Y WIDTH HEIGHT COLOUR                   pixels, counted from the corner of the first cell
+#
+# `behind` is the colour of everything else. Unless a scene says otherwise it has 3 rows of 10 cells, the size of exactly
+# those cells, the keyboard, and the cursor hidden by its input.
+
+[[scene]]
+name = "text"
+input = '\e[?25lAg\e[2;3H\e[31;44mé#\e[m'
+draw = ["cell 0 0 A e5e5e5 000000", "cell 0 1 g e5e5e5 000000", "cell 1 2 é cd0000 0000ee", "cell 1 3 # cd0000 0000ee"]
+
+[[scene]]
+name = "bold"
+input = '\e[?25l\e[1mMi\e[7m8\e[m'
+draw = ["cell 0 0 M e5e5e5 000000 bold", "cell 0 1 i e5e5e5 000000 bold", "cell 0 2 8 000000 e5e5e5 bold"]
+
+[[scene]]
+name = "lines"
+input = '\e[?25l\e[4mA\e[21mB\e[4:3mC\e[m\e[9mD\e[m\e[53mE\e[m \e[4;58;2;255;128;0m \e[4:3mG\e[m'
+draw = [
+    "cell 0 0 A e5e5e5 000000", "fill 0 14 8 1 e5e5e5",
+    "cell 0 1 B e5e5e5 000000", "fill 8 13 8 1 e5e5e5", "fill 8 15 8 1 e5e5e5",
+    "cell 0 2 C e5e5e5 000000", "fill 16 15 2 1 e5e5e5", "fill 18 14 2 1 e5e5e5", "fill 20 13 2 1 e5e5e5", "fill 22 14 2 1 e5e5e5",
+    "cell 0 3 D e5e5e5 000000", "fill 24 8 8 1 e5e5e5",
+    "cell 0 4 E e5e5e5 000000", "fill 32 0 8 1 e5e5e5",
+    "fill 48 14 8 1 ff8000",
+    "cell 0 7 G e5e5e5 000000", "fill 56 15 2 1 ff8000", "fill 58 14 2 1 ff8000", "fill 60 13 2 1 ff8000", "fill 62 14 2 1 ff8000",
+]
+
+[[scene]]
+name = "missing"
+input = '\e[?25l日a\u{fffd}b\r\n\e[32m👨‍👩‍👧\e[1m中\e[m'
+draw = [
+    "box 0 0 2 e5e5e5 000000", "cell 0 2 a e5e5e5 000000", "box 0 3 1 e5e5e5 000000", "cell 0 4 b e5e5e5 000000",
+    "box 1 0 2 00cd00 000000", "box 1 2 2 00cd00 000000",
+]
+
+[[scene]]
+name = "frames.join"
+input = '\e[?25l┌─┐\r\n│█│\r\n└─┘'
+draw = [
+    "cell 0 0 ┌ e5e5e5 000000", "cell 0 1 ─ e5e5e5 000000", "cell 0 2 ┐ e5e5e5 000000",
+    "cell 1 0 │ e5e5e5 000000", "cell 1 1 █ e5e5e5 000000", "cell 1 2 │ e5e5e5 000000",
+    "cell 2 0 └ e5e5e5 000000", "cell 2 1 ─ e5e5e5 000000", "cell 2 2 ┘ e5e5e5 000000",
+]
+
+[[scene]]
+name = "coloured.space"
+input = '\e[?25l\e[41m  \e[42m \e[m \e[2;1H\e[44m\e[K\e[m'
+draw = ["fill 0 0 16 16 cd0000", "fill 16 0 8 16 00cd00", "fill 0 16 80 16 0000ee"]
+
+[[scene]]
+name = "cursor.block"
+input = 'AB\e[1;2H'
+draw = ["cell 0 0 A e5e5e5 000000", "cell 0 1 B 000000 e5e5e5"]
+
+[[scene]]
+name = "cursor.bar.at.the.end"
+input = '\e[6 qAB'
+draw = ["cell 0 0 A e5e5e5 000000", "cell 0 1 B e5e5e5 000000", "fill 16 0 2 16 ffffff"]
+
+[[scene]]
+name = "cursor.underline"
+input = '\e[4 qAB\e[1;1H'
+draw = ["cell 0 0 A e5e5e5 000000", "fill 0 14 8 2 ffffff", "cell 0 1 B e5e5e5 000000"]
+
+[[scene]]
+name = "cursor.without.the.keyboard"
+focused = false
+input = 'A日\e[1;2H'
+draw = [
+    "cell 0 0 A e5e5e5 000000", "box 0 1 2 e5e5e5 000000",
+    "fill 8 0 16 1 ffffff", "fill 8 15 16 1 ffffff", "fill 8 0 1 16 ffffff", "fill 23 0 1 16 ffffff",
+]
+
+[[scene]]
+name = "margins"
+size = [93, 62]
+corner = [5, 5]
+input = '\e[?25l\e[46mA\e[3;10HZ\e[m'
+draw = ["cell 0 0 A e5e5e5 00cdcd", "cell 2 9 Z e5e5e5 00cdcd"]
+
+[[scene]]
+name = "another.background"
+size = [93, 62]
+corner = [5, 5]
+behind = "203040"
+input = '\e[?25lA\e]11;#203040\a'
+draw = ["cell 0 0 A e5e5e5 203040"]
+
+[[scene]]
+name = "reversed.screen"
+size = [82, 50]
+behind = "e5e5e5"
+input = '\e[?25lA\e[?5h'
+draw = ["cell 0 0 A 000000 e5e5e5"]
+
+[[scene]]
+name = "too.small.for.a.cell"
+size = [9, 7]
+corner = [5, 5]
+grid = [1, 1]
+input = '\e[?25l█'
+draw = ["cell 0 0 █ e5e5e5 000000"]

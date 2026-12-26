@@ -21,6 +21,8 @@ which must agree on every row without wide characters and on the cursor. The fam
 back with the editor's own decoder, from its source tree given with --editor-source. Without its option, each of
 the two says that it was not run. With --take the session is not compared: it is played twice, both must see the
 same, and the states and the saved file go to that directory, for a person to look at before they become the golden. Any difference between what two engines print is a failure.
+The family `paint` compares pictures of small screens with those that tools/draw-goldens drew. Every program is built
+beside the pinned tree of pigment, tools/fetch-pigment's, and nothing runs with another.
 The family `window` runs hollow itself against the display server without a screen, given with --server
 (tools/build-server makes it): each row of tests/window/rows.toml is a file of steps for the server, and five rows
 are written here.
@@ -42,7 +44,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / ".wolf-bin" / "bin"
 WORK = ROOT / ".work" / "rows"
-MODULES = ("vt", "unicode", "keys", "child", "pace", "horizon", "look")
+MODULES = ("vt", "unicode", "keys", "child", "pace", "horizon", "look", "paint")
 SHARED = ("state", "typed", "lair")
 ENGINES = ("native", "checked", "lupin")
 SECONDS = 300
@@ -72,6 +74,8 @@ def stage(family, program=None):
         (home / name).symlink_to(ROOT / name)
     for name in SHARED:
         (home / name).symlink_to(ROOT / "tests" / name)
+    # As a directory beside the program, since only a build reads the manifest's dependencies.
+    (home / "pigment").symlink_to(ROOT / ".deps" / "pigment")
     # Copied: the interpreter refuses files outside the directory it runs in.
     shutil.copytree(ROOT / "tests" / "cases", home / "cases")
     for path in (ROOT / "tests" / family).glob("*.txt"):
@@ -150,7 +154,7 @@ def whole(family, engines, wanted, quiet, failures, full=False):
 def printed(family):
     """The rows a family's program names itself."""
     text = (ROOT / "tests" / family / "main.lu").read_text()
-    return re.findall(r'^ *(?:check|run|fits|looks|caret|runs)\(\s*"([^"]+)"', text, re.M)
+    return re.findall(r'^ *(?:check|run|fits|looks|caret|runs|damage)\(\s*"([^"]+)"', text, re.M)
 
 
 def second(home, states, failures):
@@ -403,6 +407,10 @@ def main():
     a = p.parse_args()
     engines = a.engine or ENGINES
     files, failures = cases()
+    got = run([sys.executable, "-I", ROOT / "tools" / "fetch-pigment", "--check"], ROOT)
+    if got.returncode != 0:
+        print(got.stdout.strip())
+        return 1
     checked = 0
     if a.family in (None, "vt"):
         home = stage("vt")
@@ -427,6 +435,13 @@ def main():
         checked += whole("pace", engines, printed("pace"), a.quiet, failures)
     if a.family in (None, "look"):
         checked += whole("look", engines, printed("look"), a.quiet, failures)
+    if a.family in (None, "paint"):
+        got = run([sys.executable, "-I", ROOT / "tools" / "draw-goldens", "--check"], ROOT)
+        if got.returncode != 0:
+            failures.append(got.stdout.strip() + got.stderr[-400:])
+        scenes = tomllib.loads((ROOT / "tests/paint/scenes.toml").read_text())["scene"]
+        wanted = ["paint." + x["name"] for x in scenes] + printed("paint")
+        checked += whole("paint", engines, wanted, a.quiet, failures)
     if a.family in (None, "child"):
         if "native" in engines:
             checked += whole("child", ["native"], printed("child"), a.quiet, failures)

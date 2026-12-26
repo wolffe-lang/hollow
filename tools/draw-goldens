@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""Draw the pictures that hollow must draw, without hollow.
+
+    python3 -I tools/draw-goldens [--check]
+
+Reads tests/paint/scenes.toml, and the glyphs from the font file in .deps/pigment. Writes tests/paint/goldens.txt, or
+with --check says whether that file is what would be written.
+"""
+import sys
+import tomllib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+FONT = ROOT / ".deps/pigment/font/spleen-8x16.bdf"
+OUT = ROOT / "tests/paint/goldens.txt"
+LETTERS = ".abcdefghijklmnopqrstuvwxyz"
+
+
+def font():
+    glyphs, code, rows = {}, None, None
+    for line in FONT.read_text().splitlines():
+        words = line.split()
+        if words[:1] == ["ENCODING"]:
+            code = int(words[1])
+        elif words == ["BITMAP"]:
+            rows = []
+        elif words == ["ENDCHAR"]:
+            glyphs[code], rows = rows, None
+        elif rows is not None:
+            rows.append(int(line, 16))
+    assert all(len(x) == 16 for x in glyphs.values())
+    return glyphs
+
+
+def picture(scene, glyphs):
+    rows, cols = scene.get("grid", [3, 10])
+    left, top = scene.get("corner", [0, 0])
+    width, height = scene.get("size", [cols * 8, rows * 16])
+    px = [[scene.get("behind", "000000")] * width for _ in range(height)]
+
+    def put(x, y, colour):
+        # Positions count from the first cell; what lies outside the window is not seen.
+        if 0 <= x + left < width and 0 <= y + top < height:
+            px[y + top][x + left] = colour
+
+    def fill(x, y, w, h, colour):
+        for j in range(y, y + h):
+            for i in range(x, x + w):
+                put(i, j, colour)
+
+    for step in scene["draw"]:
+        what, *w = step.split(" ")
+        if what == "fill":
+            fill(*map(int, w[:4]), w[4])
+        elif what == "cell":
+            row, col, bits = int(w[0]), int(w[1]), glyphs[ord(w[2])]
+            for j in range(16):
+                line = bits[j] | bits[j] >> 1 if w[5:] == ["bold"] else bits[j]
+                for i in range(8):
+                    put(col * 8 + i, row * 16 + j, w[3] if line >> (7 - i) & 1 else w[4])
+        elif what == "box":
+            x, y, wide = int(w[1]) * 8, int(w[0]) * 16, int(w[2]) * 8
+            fill(x, y, wide, 16, w[4])
+            fill(x + 1, y + 2, wide - 2, 12, w[3])
+            fill(x + 2, y + 3, wide - 4, 10, w[4])
+        else:
+            raise SystemExit(f"FAIL {scene['name']}: no such step: {step}")
+    out = [f"scene {scene['name']}", f"grid {rows} {cols} {width} {height} {left} {top} {int(scene.get('focused', True))}",
+           f"input {scene['input']}"]
+    names = {}
+    for line in px:
+        for colour in line:
+            names.setdefault(colour, LETTERS[len(names)])
+    out += [f"colour {n} {c}" for c, n in names.items()]
+    return out + ["row " + "".join(names[c] for c in line) for line in px] + ["end"]
+
+
+def main():
+    glyphs = font()
+    scenes = tomllib.loads((ROOT / "tests/paint/scenes.toml").read_text())["scene"]
+    text = "\n".join("\n".join(picture(s, glyphs)) for s in scenes) + "\n"
+    if sys.argv[1:] == ["--check"]:
+        same = OUT.exists() and OUT.read_text() == text
+        print("PASS goldens" if same else "FAIL tests/paint/goldens.txt is not what tools/draw-goldens draws")
+        return 0 if same else 1
+    OUT.write_text(text)
+    print(f"{len(scenes)} pictures in {OUT.relative_to(ROOT)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,285 @@
+//! Pictures of small screens against the ones tools/draw-goldens drew without hollow, and
+//! what a picture says has changed.
+
+use paint
+use pigment
+use state
+use typed
+use vt
+
+fn check(name: str, ok: bool, got: str) {
+    if ok { print("PASS {name}") } else { print("FAIL {name} (got {got})") }
+}
+
+fn number(s: str) -> int {
+    var v = 0
+    for x in s.bytes() { v = v * 10 + x as int - 48 }
+    v
+}
+
+fn hex(s: str) -> int {
+    var v = 0
+    for x in s.bytes() {
+        let d = x as int
+        v = v * 16 + (if d < 58 then d - 48 else d - 87)
+    }
+    v
+}
+
+// The input's text: `\e`, `\r`, `\n`, `\a` and `\u{HEX}` stand for what they say.
+fn feed(mut t: vt.Vt, s: str) {
+    var b = List[byte]()
+    let from = s.bytes()
+    var i = 0
+    while i < from.len {
+        let c = from[i] as int
+        if c != 92 {
+            (mut b).push(from[i])
+            i += 1
+            continue
+        }
+        let kind = from[i + 1] as int
+        i += 2
+        if kind == 117 {
+            // The one that is used, U+FFFD.
+            for x in [239, 191, 189] { (mut b).push(x as byte) }
+            while from[i] as int != 125 { i += 1 }
+            i += 1
+        } else {
+            (mut b).push(
+                (
+                    match kind {
+                        101 => 27,
+                        114 => 13,
+                        110 => 10,
+                        97 => 7,
+                        _ => 92,
+                    }
+                ) as byte,
+            )
+        }
+    }
+    vt.feed(mut t, b, b.len)
+}
+
+fn all(rows: int) -> List[bool] {
+    var out = List[bool]()
+    for i in 0..rows { (mut out).push(true) }
+    out
+}
+
+struct Scene {
+    name: str,
+    sizes: List[str],
+    input: str,
+    colours: List[int],
+    rows: List[str],
+}
+
+fn judge(s: Scene) -> () ! {no_memory} {
+    let rows = number(s.sizes[1])
+    let cols = number(s.sizes[2])
+    let wide = number(s.sizes[3])
+    let high = number(s.sizes[4])
+    var t = vt.new(rows, cols, state.theme())
+    feed(mut t, s.input)
+    let place = paint.Place {
+        left: number(s.sizes[5]),
+        top: number(s.sizes[6]),
+        rows: rows,
+        cols: cols,
+    }
+    var c = paint.canvas(wide, high, place)?
+    let _all = paint.draw(mut c, mut t, all(rows), s.sizes[7] == "1")
+    var wrong = 0
+    var first = ""
+    for y in 0..high {
+        let line = s.rows[y].bytes()
+        for x in 0..wide {
+            let letter = line[x] as int
+            let want = s.colours[if letter == 46 then 0 else letter - 96]
+            let got = paint.pixel(c, x, y)
+            if got != want {
+                if wrong == 0 { first = "at {x},{y}: {got}, not {want}" }
+                wrong += 1
+            }
+        }
+    }
+    let name = "paint." + s.name
+    check(name, wrong == 0, "{wrong} pixels, first {first}")
+    paint.end(take c)
+}
+
+fn scenes(text: str) -> () ! {no_memory} {
+    var s = Scene {
+        name: "",
+        sizes: List[str](),
+        input: "",
+        colours: List[int](),
+        rows: List[str](),
+    }
+    for line in typed.fields(text, 10) {
+        if line.starts_with("scene ") {
+            s = Scene {
+                name: line[6..],
+                sizes: List[str](),
+                input: "",
+                colours: List[int](),
+                rows: List[str](),
+            }
+        } else if line.starts_with("grid ") {
+            s.sizes = typed.fields(line, 32)
+        } else if line.starts_with("input ") {
+            s.input = line[6..]
+        } else if line.starts_with("colour ") {
+            (mut s.colours).push(hex(line[9..]))
+        } else if line.starts_with("row ") {
+            (mut s.rows).push(line[4..])
+        } else if line == "end" {
+            judge(s)?
+        }
+    }
+}
+
+fn pixels(c: paint.Canvas) -> List[int] {
+    var out = List[int]()
+    for y in 0..HIGH { for x in 0..WIDE { (mut out).push(paint.pixel(c, x, y)) } }
+    out
+}
+
+const WIDE: int = 93
+
+const HIGH: int = 56
+
+fn place() -> paint.Place {
+    paint.Place { left: 5, top: 5, rows: 3, cols: 10 }
+}
+
+fn covers(parts: List[pigment.Rect], x: int, y: int) -> bool {
+    for r in parts { if pigment.contains(r, x, y) { return true } }
+    false
+}
+
+fn differ(a: List[int], b: List[int]) -> int {
+    var n = 0
+    for i in 0..a.len { if a[i] != b[i] { n += 1 } }
+    n
+}
+
+// Changes at random: after each, the canvas is what a new one would be, what is said to have
+// changed holds every pixel that did, and each of two buffers that are brought up to date in
+// turn, or not for a while, is the canvas again.
+fn changes() -> () ! {no_memory} {
+    let steps: List[str] = [
+        "\\e[2;4Hx",
+        "\\e[1;31mbold\\e[m",
+        "\\r\\nnew line",
+        "\\e[3;1H\\e[44m\\e[K\\e[m",
+        "日本",
+        "\\e[1;1H\\e[M",
+        "\\e[?25l",
+        "\\e[?25h\\e[6 q",
+        "\\e[2 q\\e[H",
+        "\\e]4;1;#00ff80\\a",
+        "\\e]11;#102030\\a",
+        "\\e]111\\a",
+        "\\e[4;9mlines\\e[m",
+        "\\e[2J",
+        "\\e[?5h",
+        "\\e[?5l",
+        "\\e[?1049h",
+        "\\e[?1049l",
+    ]
+    var t = vt.new(3, 10, state.theme())
+    var c = paint.canvas(WIDE, HIGH, place())?
+    let _first = paint.draw(mut c, mut t, all(3), true)
+    var seen = pixels(c)
+    // What two buffers hold.
+    var one = List[int]()
+    var two = List[int]()
+    for i in 0..WIDE * HIGH {
+        (mut one).push(-1)
+        (mut two).push(-1)
+    }
+    var seed: int = 7
+    var stale: int = 0
+    var outside: int = 0
+    var behind: int = 0
+    var moved: int = 0
+    for turn in 0..60 {
+        seed = (seed * 1103515245 + 12345) % 2147483648
+        feed(mut t, steps[seed / 65536 % steps.len])
+        var rows = List[bool]()
+        for i in 0..3 { (mut rows).push(false) }
+        for r in vt.take_changed(mut t) { rows[r] = true }
+        let focused = seed / 4096 % 5 != 0
+        let parts = paint.draw(mut c, mut t, rows, focused)
+        var fresh = paint.canvas(WIDE, HIGH, place())?
+        let _all = paint.draw(mut fresh, mut t, all(3), focused)
+        let now = pixels(c)
+        stale += differ(now, pixels(fresh))
+        paint.end(take fresh)
+        for y in 0..HIGH {
+            for x in 0..WIDE {
+                let i = y * WIDE + x
+                if now[i] != seen[i] && !covers(parts, x, y) { outside += 1 }
+            }
+        }
+        if differ(now, seen) != 0 { moved += 1 }
+        seen = now
+        // Buffer 1 is left alone at times, and must catch up by itself.
+        let which = if seed / 1024 % 3 == 0 then 0 else 1
+        for r in paint.missed(c, which) {
+            for y in r.y..r.y + r.h {
+                for x in r.x..r.x + r.w {
+                    let i = y * WIDE + x
+                    if which == 0 { one[i] = seen[i] } else { two[i] = seen[i] }
+                }
+            }
+        }
+        paint.caught_up(mut c, which)
+        behind += if which == 0 then differ(one, seen) else differ(two, seen)
+    }
+    check(
+        "paint.as.if.new",
+        stale == 0 && moved > 20,
+        "{stale} pixels differ, {moved} pictures did",
+    )
+    check("paint.damage.holds.all", outside == 0 && moved > 20, "{outside} pixels outside it")
+    check("paint.buffers.catch.up", behind == 0 && moved > 20, "{behind} pixels behind")
+    paint.end(take c)
+}
+
+fn say(parts: List[pigment.Rect]) -> str {
+    var s = ""
+    for r in parts { s = s + "{r.x},{r.y}+{r.w}x{r.h} " }
+    s
+}
+
+// What a picture says has changed after `then`, when `first` was drawn.
+fn damage(name: str, first: str, then: str, want: str) {
+    var t = vt.new(3, 10, state.theme())
+    var c = paint.canvas(WIDE, HIGH, place()) else |_| {
+        check(name, false, "no memory")
+        return
+    }
+    feed(mut t, first)
+    let _drawn = paint.draw(mut c, mut t, all(3), true)
+    feed(mut t, then)
+    let got = say(paint.draw(mut c, mut t, all(3), true))
+    check(name, got == want, got)
+    paint.end(take c)
+}
+
+fn main() -> !int {
+    scenes(fs_read_text("goldens.txt")?)?
+    changes()?
+    damage("damage.nothing", "abc", "\\rabc", "")
+    damage("damage.one.cell", "abc\\e[?25l", "\\e[2;3Hx", "21,21+8x16 ")
+    damage("damage.cursor.moves", "abc\\e[1;1H", "\\e[3;10H", "5,5+8x16 77,37+8x16 ")
+    damage("damage.one.piece.a.row", "\\e[?25l", "a\\e[1;9Hb", "5,5+72x16 ")
+    damage("damage.rows.join", "\\e[?25l", "ab\\r\\ncd\\r\\n  ef", "5,5+16x32 21,37+16x16 ")
+    damage("damage.new.background", "a", "\\e]11;#010203\\a", "0,0+93x56 ")
+    print("DONE paint")
+    0
+}

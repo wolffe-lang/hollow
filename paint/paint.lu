@@ -1,0 +1,49 @@
+//! paint: the picture of a terminal. It holds a bitmap with the newest picture, draws only the
+//! cells that look different, and knows for each of two buffers what it has missed. It is the
+//! only module that calls the drawing library.
+
+use pigment
+use vt
+
+/// Where the cells lie in the picture, in pixels, and how many there are.
+pub struct Place {
+    pub left: int,
+    pub top: int,
+    pub rows: int,
+    pub cols: int,
+}
+
+/// The newest picture of a terminal.
+pub struct Canvas {
+    b: pigment.Bitmap,
+}
+
+/// A picture of this size with nothing in it. End it when done.
+pub fn canvas(width: int, height: int, at: Place) -> Canvas ! {no_memory} {
+    let b = pigment.bitmap(width, height, pigment.BGRX) else |_| { return no_memory }
+    Canvas { b: b }
+}
+
+/// Give its memory back.
+pub fn end(take c: Canvas) {
+    pigment.end_bitmap(take c.b)
+}
+
+/// A pixel, as `0xRRGGBB`.
+pub fn pixel(c: Canvas, x: int, y: int) -> int {
+    pigment.pixel(c.b, x, y) & 0xffffff
+}
+
+/// Bring the picture up to date with the terminal, of which only the rows marked in `changed`
+/// are looked at. Answers what is different now, in at most 64 pieces; nothing if nothing is.
+pub fn draw(mut c: Canvas, mut t: vt.Vt, changed: List[bool], focused: bool) -> List[pigment.Rect] {
+    List[pigment.Rect]()
+}
+
+/// What buffer 0 or 1 has missed since it was last caught up.
+pub fn missed(c: Canvas, which: int) -> List[pigment.Rect] {
+    List[pigment.Rect]()
+}
+
+/// The buffer holds the newest picture.
+pub fn caught_up(mut c: Canvas, which: int) {}
