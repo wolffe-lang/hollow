@@ -209,3 +209,43 @@ within = "pub fn code("
 edits = [["{ return ch as int }", "{ if ch as int < 0 { return 1 } }"]]
 family = "look"
 red = ["look.cluster.shows.its.first", "look.family.shows.its.first"]
+
+[[plant]]
+name = "look only at rows whose text changed"
+file = "paint/paint.lu"
+within = "pub fn draw("
+edits = [[" && row != caret.row && row != c.cursor", ""]]
+family = "paint"
+red = ["paint.as.if.new"]
+
+[[plant]]
+name = "tell only one buffer what it missed"
+file = "paint/paint.lu"
+within = "pub fn draw("
+edits = [["        join(mut c.second, r)\n", ""]]
+family = "paint"
+red = ["paint.buffers.catch.up"]
+
+[[plant]]
+name = "draw a question mark for what the font lacks"
+file = "paint/paint.lu"
+within = "fn cells("
+edits = [["code != 0 && pigment.has_glyph(c.f, code)", "code != 0"]]
+family = "paint"
+red = ["paint.missing"]
+
+[[plant]]
+name = "leave the pixels around the cells alone"
+file = "paint/paint.lu"
+within = "pub fn draw("
+edits = [["        pigment.fill(mut c.b, pigment.area(c.b), all, colour(edge))\n", ""]]
+family = "paint"
+red = ["paint.another.background", "paint.reversed.screen"]
+
+[[plant]]
+name = "store a picture beside its place"
+file = "hollow.lu"
+within = "fn draw("
+edits = [["which * h.room) else", "which * h.room + 64) else"]]
+family = "window"
+red = ["window.pixels.arrive"]

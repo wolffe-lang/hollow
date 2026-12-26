@@ -24,12 +24,14 @@ same, and the states and the saved file go to that directory, for a person to lo
 The family `paint` compares pictures of small screens with those that tools/draw-goldens drew. Every program is built
 beside the pinned tree of pigment, tools/fetch-pigment's, and nothing runs with another.
 The family `window` runs hollow itself against the display server without a screen, given with --server
-(tools/build-server makes it): each row of tests/window/rows.toml is a file of steps for the server, and five rows
-are written here.
+(tools/build-server makes it): each row of tests/window/rows.toml is a file of steps for the server, and six rows
+are written here. With --take the memory of one window goes to that directory.
 """
 import argparse
 import collections
 import hashlib
+import importlib.machinery
+import importlib.util
 import json
 import os
 import re
@@ -254,7 +256,7 @@ def session(editor, take, failures):
     return len(want)
 
 
-def window(server, quiet, failures):
+def window(server, keep, quiet, failures):
     """hollow itself, against the display server without a screen; answers how many rows there were."""
     # Built as it is shipped, by its manifest, and not beside the modules like the other programs.
     program = WORK / "hollow"
@@ -295,6 +297,46 @@ def window(server, quiet, failures):
         except subprocess.TimeoutExpired:
             say(row["name"], False, "no end after 60 s")
         shutil.rmtree(at, ignore_errors=True)
+
+    # The pixels. The server compares none, so its memory is read here: a second name for the pool's file is made before
+    # the server takes the first away, and one of the two buffers in it must be the picture that tools/draw-goldens
+    # draws of the same screen.
+    drawer = importlib.machinery.SourceFileLoader("drawer", str(ROOT / "tools/draw-goldens")).load_module()
+    scene = {"name": "window", "grid": [33, 106], "size": [849, 529], "behind": "101418", "input": "",
+             "draw": ["cell 0 0 H d0d0d0 101418", "cell 0 1 i d0d0d0 101418", "cell 0 3 r d05050 101418 bold",
+                      "cell 32 105 # 101418 60a860", "cell 2 0 > d0d0d0 101418", "fill 8 32 8 16 d0d0d0"]}
+    want = drawer.picture(scene, drawer.font())
+    names = {x.split()[1]: bytes.fromhex(x.split()[2])[::-1] + b"\xff" for x in want if x.startswith("colour ")}
+    want = b"".join(names[c] for x in want if x.startswith("row ") for c in x[4:])
+    script = r"printf 'Hi \033[1;31mr\033[m\033[33;106H\033[7;32m#\033[m\033[3;1H>'; read x"
+    seen = "no pool was caught"
+    for _ in range(5):
+        at = place()
+        host = subprocess.Popen([str(server), str(at / "server"), "--", str(program), "-e", "/bin/sh", "-c", script],
+                                cwd=at / "home", env=variables(at), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+        def link():
+            for x in (at / "server" / "mem").glob("*"):
+                try:
+                    os.link(x, at / "pool")
+                    return True
+                except OSError:
+                    pass
+            return False
+        caught = until(link, pause=0)
+        time.sleep(1.5)
+        pool = (at / "pool").read_bytes() if caught else b""
+        host.terminate()
+        host.wait()
+        shutil.rmtree(at, ignore_errors=True)
+        if caught:
+            room = len(pool) // 2 // 64 * 64
+            off = [sum(a != b for a, b in zip(want, pool[i * room:])) for i in (0, 1)]
+            seen = "" if 0 in off else f"{off} bytes differ in the two buffers of {len(pool)}"
+            if keep:
+                (keep / "pool").write_bytes(pool)
+            break
+    say("window.pixels.arrive", not seen, seen)
 
     def alone(*args, env=None):
         got = subprocess.run([program, *args], env={"PATH": "/usr/bin:/bin", **(env or {})}, capture_output=True, text=True,
@@ -356,13 +398,13 @@ def window(server, quiet, failures):
     return len(named)
 
 
-def until(done, seconds=5):
+def until(done, seconds=5, pause=0.02):
     """Waits for something to be so; answers whether it became so."""
     end = time.monotonic() + seconds
     while time.monotonic() < end:
         if done():
             return True
-        time.sleep(0.02)
+        time.sleep(pause)
     return False
 
 
@@ -485,7 +527,7 @@ def main():
             print("NOTE session was not run: it needs the native engine and --editor PATH")
     if a.family in (None, "window"):
         if a.server and "native" in engines:
-            checked += window(a.server.resolve(), a.quiet, failures)
+            checked += window(a.server.resolve(), a.take, a.quiet, failures)
         else:
             print("NOTE window was not run: it needs the native engine and --server PATH")
     if a.family in (None, "decoder"):
