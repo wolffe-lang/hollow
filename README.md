@@ -6,7 +6,8 @@ draws the cells.
 
 **Status: early.** A shell runs in a window: hollow draws its cells in an 8x16 bitmap font, tells it its size, and sends it
 the keys. The [yew](https://github.com/wolffe-lang/yew) editor runs correctly against the same terminal without a window, and
-has not been tried in one. There is no mouse, no scrollback and no copying yet, and nothing has run on PAX.
+what it wrote there is shown in a window pixel for pixel. There is no mouse, no scrollback and no copying yet, and nothing
+has run on PAX.
 
 ## What it promises
 

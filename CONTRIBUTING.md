@@ -23,6 +23,8 @@ them from a description written by hand and the font file.
 There is one exception. `tests/session/editor.golden` is what hollow showed while the editor ran, since nobody can work out ten
 screens of an editor by hand. Each was checked against what the keys should have done before it was recorded, two builds of the
 editor gave the same, and a second terminal model that shares no code with hollow agrees with it wherever it can tell.
+`tests/session/record` is what the editor wrote in that session. The window rows play it to hollow, and the display server's
+screen must be the picture that `tools/check-rows` and `tools/draw-goldens` make of the golden and the font.
 
 Every sequence in `tests/cases/SET` must be named by a case, and `tools/check-rows` holds that.
 
