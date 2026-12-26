@@ -30,7 +30,12 @@ pub struct Canvas {
     // What each of two buffers has not got yet.
     first: List[pigment.Rect],
     second: List[pigment.Rect],
+    // Whether the font has a character: `code * 2`, and 1 more if it has.
+    known: List[int],
 }
+
+// How many of those answers are kept. A power of two.
+const KNOWN: int = 512
 
 /// A picture of this size with nothing in it. End it when done.
 pub fn canvas(width: int, height: int, at: Place) -> Canvas ! {no_memory} {
@@ -48,6 +53,7 @@ pub fn canvas(width: int, height: int, at: Place) -> Canvas ! {no_memory} {
         behind: -1,
         first: List[pigment.Rect](),
         second: List[pigment.Rect](),
+        known: unknown(),
     }
 }
 
@@ -70,11 +76,30 @@ fn whole(c: Canvas) -> pigment.Rect {
     pigment.rect(0, 0, pigment.width(c.b), pigment.height(c.b))
 }
 
+fn unknown() -> List[int] {
+    var out = List[int]()
+    for i in 0..KNOWN { (mut out).push(-1) }
+    out
+}
+
+fn has_glyph(mut c: Canvas, code: int) -> bool {
+    let at = code & KNOWN - 1
+    if c.known[at] >> 1 != code {
+        c.known[at] = code * 2 + (if pigment.has_glyph(c.f, code) then 1 else 0)
+    }
+    c.known[at] & 1 == 1
+}
+
 // The cells `run` of a row, as they are in `shown`. Nothing else draws characters.
 fn cells(mut c: Canvas, row: int, run: look.Run) {
     let all = pigment.area(c.b)
     let y = c.at.top + row * vt.CELL_HIGH
     var col = run.from
+    // Most cells have the colours of the one before.
+    var inks: int = 0
+    var ink = colour(0)
+    var papers: int = 0
+    var paper = colour(0)
     while col < run.to {
         let l = look.drawn(c.shown, row, col)
         let across = look.columns(l)
@@ -83,11 +108,17 @@ fn cells(mut c: Canvas, row: int, run: look.Run) {
             continue
         }
         let x = c.at.left + col * vt.CELL_WIDE
-        let ink = colour(look.ink(l))
-        let paper = colour(look.paper(l))
+        if look.ink(l) != inks {
+            inks = look.ink(l)
+            ink = colour(inks)
+        }
+        if look.paper(l) != papers {
+            papers = look.paper(l)
+            paper = colour(papers)
+        }
         let code = look.code(l)
         let wide = across * vt.CELL_WIDE
-        if code != 0 && pigment.has_glyph(c.f, code) {
+        if code != 0 && has_glyph(mut c, code) {
             if look.is_bold(l) {
                 pigment.bold_cell(mut c.b, all, x, y, code, c.f, ink, paper)
             } else {
@@ -104,8 +135,15 @@ fn cells(mut c: Canvas, row: int, run: look.Run) {
                 pigment.outline(mut c.b, all, pigment.rect(x + 1, y + 2, wide - 2, 12), 1, ink)
             }
         }
-        for b in look.bars(l) {
-            pigment.fill(mut c.b, all, pigment.rect(x + b.x, y + b.y, b.w, b.h), colour(b.colour))
+        if look.has_bars(l) {
+            for b in look.bars(l) {
+                pigment.fill(
+                    mut c.b,
+                    all,
+                    pigment.rect(x + b.x, y + b.y, b.w, b.h),
+                    colour(b.colour),
+                )
+            }
         }
         col += across
     }

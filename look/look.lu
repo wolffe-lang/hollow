@@ -196,6 +196,11 @@ pub fn is_bold(l: Look) -> bool {
     l.face >= 0 && l.face >> BOLD_AT & 1 == 1
 }
 
+/// Whether `bars` has any to give. Few cells do.
+pub fn has_bars(l: Look) -> bool {
+    l.mark != 0 || l.face >= 0 && l.face >> UNDER_AT != 0
+}
+
 /// The lines and the cursor over the character, in the order to draw them.
 pub fn bars(l: Look) -> List[Bar] {
     var out = List[Bar]()
@@ -257,8 +262,8 @@ pub fn forget(mut s: Shown, rows: int, cols: int) {
 
 /// How a cell was drawn last.
 pub fn drawn(s: Shown, row: int, col: int) -> Look {
-    let l = copy s.looks[row * s.cols + col]
-    l
+    let i = row * s.cols + col
+    Look { face: s.looks[i].face, colours: s.looks[i].colours, mark: s.looks[i].mark }
 }
 
 /// The cells of a row that do not look as they were drawn, which counts them as drawn.
@@ -271,8 +276,9 @@ pub fn changes(mut s: Shown, t: vt.Vt, row: int, c: Caret) -> List[Run] {
     for col in 0..s.cols {
         let new = at(t, row, col, c, flipped)
         let i = row * s.cols + col
-        let old = copy s.looks[i]
-        let same = old.face == new.face && old.colours == new.colours && old.mark == new.mark
+        let same = s.looks[i].face == new.face &&
+            s.looks[i].colours == new.colours &&
+            s.looks[i].mark == new.mark
         if !same {
             s.looks[i] = Look { face: new.face, colours: new.colours, mark: new.mark }
             if from < 0 { from = col }

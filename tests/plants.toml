@@ -230,7 +230,7 @@ red = ["paint.buffers.catch.up"]
 name = "draw a question mark for what the font lacks"
 file = "paint/paint.lu"
 within = "fn cells("
-edits = [["code != 0 && pigment.has_glyph(c.f, code)", "code != 0"]]
+edits = [["code != 0 && has_glyph(mut c, code)", "code != 0"]]
 family = "paint"
 red = ["paint.missing"]
 
