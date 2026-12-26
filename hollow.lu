@@ -200,7 +200,10 @@ fn same(a: List[byte], b: List[byte]) -> bool {
     true
 }
 
+// Tell the server the title. A program may set one after another without end, and a server that does not read
+// would leave them all waiting here: while anything waits, only the terminal keeps the newest.
 fn retitle(mut h: Hollow) {
+    if horizon.wants_write(h.k) { return }
     let set = vt.title(h.t)
     let now = if set == "" then "hollow" else set
     let b = now.bytes()
@@ -227,7 +230,6 @@ fn hear(mut h: Hollow) -> bool {
     }
     let answers = vt.take_replies(mut h.t)
     send(mut h, answers)
-    retitle(mut h)
     n > 0
 }
 
@@ -520,6 +522,8 @@ fn turn(mut h: Hollow) {
         type_out(mut h)
     }
     draw(mut h)
+    horizon.write_ready(mut h.k)
+    retitle(mut h)
     horizon.write_ready(mut h.k)
     if !h.over { rest(mut h) }
 }
