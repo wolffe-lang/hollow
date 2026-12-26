@@ -15,7 +15,8 @@ has run on PAX.
   might send is either acted on or named in [docs/SEQUENCES.md](docs/SEQUENCES.md) as having no effect.
 - **Unknown means nothing happens.** A sequence hollow does not know is swallowed whole. It is never taken for a similar one,
   and no answer hollow sends contains text a program chose.
-- **Idle means zero.** With nothing changing, hollow does not wake. It is built that way; no test measures it yet.
+- **Idle means zero.** With nothing changing, hollow does not wake: the tests leave it alone for a minute, and none of its
+  threads may run in that time.
 - **Your program gets the keys.** hollow will keep only these for itself, and only once each does something: Ctrl+Shift with C
   (copy), V (paste), F (find), N (new window), `+`, `-` and 0 (text size). Every other Ctrl+Shift key goes to the program.
 - **Tests first.** A row is committed failing before the code that turns it green, and planted faults show that the rows can
