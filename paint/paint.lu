@@ -2,8 +2,12 @@
 //! cells that look different, and knows for each of two buffers what it has missed. It is the
 //! only module that calls the drawing library.
 
+use look
 use pigment
 use vt
+
+// The most pieces that one message to the display server may name.
+const PIECES: int = 64
 
 /// Where the cells lie in the picture, in pixels, and how many there are.
 pub struct Place {
@@ -16,17 +20,41 @@ pub struct Place {
 /// The newest picture of a terminal.
 pub struct Canvas {
     b: pigment.Bitmap,
+    f: pigment.Font,
+    at: Place,
+    shown: look.Shown,
+    // The row that the cursor was drawn in.
+    cursor: int,
+    // The colour around the cells, or -1 when all of the picture must be drawn.
+    behind: int,
+    // What each of two buffers has not got yet.
+    first: List[pigment.Rect],
+    second: List[pigment.Rect],
 }
 
 /// A picture of this size with nothing in it. End it when done.
 pub fn canvas(width: int, height: int, at: Place) -> Canvas ! {no_memory} {
-    let b = pigment.bitmap(width, height, pigment.BGRX) else |_| { return no_memory }
-    Canvas { b: b }
+    let f = pigment.console_font()?
+    let b = pigment.bitmap(width, height, pigment.BGRX) else |_| {
+        pigment.end_font(take f)
+        return no_memory
+    }
+    Canvas {
+        b: b,
+        f: f,
+        at: copy at,
+        shown: look.unshown(at.rows, at.cols),
+        cursor: 0,
+        behind: -1,
+        first: List[pigment.Rect](),
+        second: List[pigment.Rect](),
+    }
 }
 
 /// Give its memory back.
 pub fn end(take c: Canvas) {
     pigment.end_bitmap(take c.b)
+    pigment.end_font(take c.f)
 }
 
 /// A pixel, as `0xRRGGBB`.
@@ -34,16 +62,131 @@ pub fn pixel(c: Canvas, x: int, y: int) -> int {
     pigment.pixel(c.b, x, y) & 0xffffff
 }
 
+fn colour(v: int) -> pigment.Color {
+    pigment.rgb(v >> 16, v >> 8 & 255, v & 255)
+}
+
+fn whole(c: Canvas) -> pigment.Rect {
+    pigment.rect(0, 0, pigment.width(c.b), pigment.height(c.b))
+}
+
+// The cells `run` of a row, as they are in `shown`. Nothing else draws characters.
+fn cells(mut c: Canvas, row: int, run: look.Run) {
+    let all = pigment.area(c.b)
+    let y = c.at.top + row * vt.CELL_HIGH
+    var col = run.from
+    while col < run.to {
+        let l = look.drawn(c.shown, row, col)
+        let across = look.columns(l)
+        if across == 0 {
+            col += 1
+            continue
+        }
+        let x = c.at.left + col * vt.CELL_WIDE
+        let ink = colour(look.ink(l))
+        let paper = colour(look.paper(l))
+        let code = look.code(l)
+        let wide = across * vt.CELL_WIDE
+        if code != 0 && pigment.has_glyph(c.f, code) {
+            if look.is_bold(l) {
+                pigment.bold_cell(mut c.b, all, x, y, code, c.f, ink, paper)
+            } else {
+                pigment.cell(mut c.b, all, x, y, code, c.f, ink, paper)
+            }
+            if across > 1 {
+                let rest = pigment.rect(x + vt.CELL_WIDE, y, wide - vt.CELL_WIDE, vt.CELL_HIGH)
+                pigment.fill(mut c.b, all, rest, paper)
+            }
+        } else {
+            pigment.fill(mut c.b, all, pigment.rect(x, y, wide, vt.CELL_HIGH), paper)
+            // A character that the font lacks: its size is seen, and that it is one.
+            if code != 0 {
+                pigment.outline(mut c.b, all, pigment.rect(x + 1, y + 2, wide - 2, 12), 1, ink)
+            }
+        }
+        for b in look.bars(l) {
+            pigment.fill(mut c.b, all, pigment.rect(x + b.x, y + b.y, b.w, b.h), colour(b.colour))
+        }
+        col += across
+    }
+}
+
 /// Bring the picture up to date with the terminal, of which only the rows marked in `changed`
-/// are looked at. Answers what is different now, in at most 64 pieces; nothing if nothing is.
+/// and the cursor's are looked at. Answers what is different now, in at most 64 pieces; nothing if nothing is.
 pub fn draw(mut c: Canvas, mut t: vt.Vt, changed: List[bool], focused: bool) -> List[pigment.Rect] {
-    List[pigment.Rect]()
+    var out = List[pigment.Rect]()
+    let reversed = vt.modes(mut t).reverse
+    let edge = vt.colour(mut t, if reversed then vt.FOREGROUND else vt.BACKGROUND)
+    let fresh = edge != c.behind
+    if fresh {
+        // The spare pixels around the cells change only here.
+        let all = whole(c)
+        pigment.fill(mut c.b, pigment.area(c.b), all, colour(edge))
+        look.forget(mut c.shown, c.at.rows, c.at.cols)
+        c.behind = edge
+        (mut out).push(all)
+    }
+    let caret = look.caret(mut t, focused)
+    for row in 0..c.at.rows {
+        // The cursor comes and goes without a change to the text.
+        if !fresh && !changed[row] && row != caret.row && row != c.cursor { continue }
+        let runs = look.changes(mut c.shown, mut t, row, caret)
+        if runs.len == 0 { continue }
+        for run in runs { cells(mut c, row, run) }
+        if fresh { continue }
+        let x = c.at.left + runs[0].from * vt.CELL_WIDE
+        let right = c.at.left + runs[runs.len - 1].to * vt.CELL_WIDE
+        let part = pigment.rect(x, c.at.top + row * vt.CELL_HIGH, right - x, vt.CELL_HIGH)
+        join(mut out, pigment.meet(part, whole(c)))
+    }
+    c.cursor = caret.row
+    shorten(mut out)
+    for r in out {
+        join(mut c.first, r)
+        join(mut c.second, r)
+    }
+    shorten(mut c.first)
+    shorten(mut c.second)
+    out
+}
+
+// Add a piece, as part of the last one if it lies right under it and is as wide.
+fn join(mut parts: List[pigment.Rect], r: pigment.Rect) {
+    if pigment.is_empty(r) { return }
+    let n = parts.len
+    if n > 0 {
+        let last = copy parts[n - 1]
+        if last.x == r.x && last.w == r.w && last.y + last.h == r.y {
+            parts[n - 1] = pigment.rect(r.x, last.y, r.w, last.h + r.h)
+            return
+        }
+    }
+    (mut parts).push(copy r)
+}
+
+// Too many pieces become one around them all.
+fn shorten(mut parts: List[pigment.Rect]) {
+    if parts.len <= PIECES { return }
+    var left = parts[0].x
+    var top = parts[0].y
+    var right = left
+    var bottom = top
+    for r in parts {
+        if r.x < left { left = r.x }
+        if r.y < top { top = r.y }
+        if r.x + r.w > right { right = r.x + r.w }
+        if r.y + r.h > bottom { bottom = r.y + r.h }
+    }
+    (mut parts).reset()
+    (mut parts).push(pigment.rect(left, top, right - left, bottom - top))
 }
 
 /// What buffer 0 or 1 has missed since it was last caught up.
 pub fn missed(c: Canvas, which: int) -> List[pigment.Rect] {
-    List[pigment.Rect]()
+    if which == 0 then copy c.first else copy c.second
 }
 
 /// The buffer holds the newest picture.
-pub fn caught_up(mut c: Canvas, which: int) {}
+pub fn caught_up(mut c: Canvas, which: int) {
+    if which == 0 { (mut c.first).reset() } else { (mut c.second).reset() }
+}

@@ -110,7 +110,7 @@ fn judge(s: Scene) -> () ! {no_memory} {
     paint.end(take c)
 }
 
-fn scenes(text: str) -> () ! {no_memory} {
+fn scenes(text: str, only: str) -> () ! {no_memory} {
     var s = Scene {
         name: "",
         sizes: List[str](),
@@ -135,7 +135,7 @@ fn scenes(text: str) -> () ! {no_memory} {
             (mut s.colours).push(hex(line[9..]))
         } else if line.starts_with("row ") {
             (mut s.rows).push(line[4..])
-        } else if line == "end" {
+        } else if line == "end" && s.name == only {
             judge(s)?
         }
     }
@@ -169,7 +169,7 @@ fn differ(a: List[int], b: List[int]) -> int {
 // Changes at random: after each, the canvas is what a new one would be, what is said to have
 // changed holds every pixel that did, and each of two buffers that are brought up to date in
 // turn, or not for a while, is the canvas again.
-fn changes() -> () ! {no_memory} {
+fn changes(turns: int) -> () ! {no_memory} {
     let steps: List[str] = [
         "\\e[2;4Hx",
         "\\e[1;31mbold\\e[m",
@@ -206,7 +206,7 @@ fn changes() -> () ! {no_memory} {
     var outside: int = 0
     var behind: int = 0
     var moved: int = 0
-    for turn in 0..60 {
+    for turn in 0..turns {
         seed = (seed * 1103515245 + 12345) % 2147483648
         feed(mut t, steps[seed / 65536 % steps.len])
         var rows = List[bool]()
@@ -242,11 +242,15 @@ fn changes() -> () ! {no_memory} {
     }
     check(
         "paint.as.if.new",
-        stale == 0 && moved > 20,
+        stale == 0 && moved * 3 > turns,
         "{stale} pixels differ, {moved} pictures did",
     )
-    check("paint.damage.holds.all", outside == 0 && moved > 20, "{outside} pixels outside it")
-    check("paint.buffers.catch.up", behind == 0 && moved > 20, "{behind} pixels behind")
+    check(
+        "paint.damage.holds.all",
+        outside == 0 && moved * 3 > turns,
+        "{outside} pixels outside it",
+    )
+    check("paint.buffers.catch.up", behind == 0 && moved * 3 > turns, "{behind} pixels behind")
     paint.end(take c)
 }
 
@@ -271,15 +275,22 @@ fn damage(name: str, first: str, then: str, want: str) {
     paint.end(take c)
 }
 
-fn main() -> !int {
-    scenes(fs_read_text("goldens.txt")?)?
-    changes()?
+fn damages() {
     damage("damage.nothing", "abc", "\\rabc", "")
     damage("damage.one.cell", "abc\\e[?25l", "\\e[2;3Hx", "21,21+8x16 ")
     damage("damage.cursor.moves", "abc\\e[1;1H", "\\e[3;10H", "5,5+8x16 77,37+8x16 ")
     damage("damage.one.piece.a.row", "\\e[?25l", "a\\e[1;9Hb", "5,5+72x16 ")
     damage("damage.rows.join", "\\e[?25l", "ab\\r\\ncd\\r\\n  ef", "5,5+16x32 21,37+16x16 ")
     damage("damage.new.background", "a", "\\e]11;#010203\\a", "0,0+93x56 ")
+}
+
+// The slower engines give a program a number of steps, so a run is one part:
+// `scene NAME`, `damage`, or `changes TURNS`.
+fn main() -> !int {
+    let args = env_args()
+    if args[0] == "scene" { scenes(fs_read_text("goldens.txt")?, args[1])? }
+    if args[0] == "changes" { changes(number(args[1]))? }
+    if args[0] == "damage" { damages() }
     print("DONE paint")
     0
 }

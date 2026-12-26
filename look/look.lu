@@ -255,6 +255,12 @@ pub fn forget(mut s: Shown, rows: int, cols: int) {
     for i in 0..rows * cols { (mut s.looks).push(unknown()) }
 }
 
+/// How a cell was drawn last.
+pub fn drawn(s: Shown, row: int, col: int) -> Look {
+    let l = copy s.looks[row * s.cols + col]
+    l
+}
+
 /// The cells of a row that do not look as they were drawn, which counts them as drawn.
 /// A wide character is always whole in its run.
 pub fn changes(mut s: Shown, mut t: vt.Vt, row: int, c: Caret) -> List[Run] {

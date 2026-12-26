@@ -151,6 +151,25 @@ def whole(family, engines, wanted, quiet, failures, full=False):
     return len(wanted)
 
 
+def pieces(family, engines, parts, native, quiet, failures):
+    """A family that runs once for each of `parts`, its arguments, and must print the rows given for them. Those of
+    `native` are for the native build alone."""
+    home = stage(family)
+    if "native" in engines:
+        build(home)
+    for args, wanted in parts.items():
+        outs = {}
+        for engine in engines:
+            outs[engine], end = observe(engine, home, list(args), outs.get("native", ""))
+            judge(f"{engine} {family}", outs[engine], end, wanted, quiet, failures)
+        if len(set(outs.values())) > 1:
+            failures.append(f"{family} {' '.join(args)}: the engines printed different things")
+    for args, wanted in native.items() if "native" in engines else ():
+        out, end = observe("native", home, list(args))
+        judge(f"native {family} {' '.join(args)}", out, end, wanted, quiet, failures)
+    return sum(map(len, parts.values()))
+
+
 def printed(family):
     """The rows a family's program names itself."""
     text = (ROOT / "tests" / family / "main.lu").read_text()
@@ -440,8 +459,11 @@ def main():
         if got.returncode != 0:
             failures.append(got.stdout.strip() + got.stderr[-400:])
         scenes = tomllib.loads((ROOT / "tests/paint/scenes.toml").read_text())["scene"]
-        wanted = ["paint." + x["name"] for x in scenes] + printed("paint")
-        checked += whole("paint", engines, wanted, a.quiet, failures)
+        named = printed("paint")
+        parts = {("scene", x["name"]): ["paint." + x["name"]] for x in scenes}
+        parts["damage",] = [x for x in named if x.startswith("damage.")]
+        parts["changes", "3"] = [x for x in named if x.startswith("paint.")]
+        checked += pieces("paint", engines, parts, {("changes", "300"): parts["changes", "3"]}, a.quiet, failures)
     if a.family in (None, "child"):
         if "native" in engines:
             checked += whole("child", ["native"], printed("child"), a.quiet, failures)
