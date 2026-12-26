@@ -42,7 +42,7 @@ def main():
     script = "echo $PPID > ../outside; i=0; while :; do i=$((i+1)); echo line $i, which differs from the one before, so that every picture does; done"
     env = {"PATH": "/usr/bin:/bin", "HOME": f"{at}/home", "SHELL": "/bin/sh", "LANG": "C.UTF-8"}
     begin = time.monotonic()
-    host = subprocess.Popen([server, "--scenario", str(at / "steps"), str(at / "server"), "--", program, "-e", "/bin/sh", "-c",
+    host = subprocess.Popen([server, "--scenario", str(at / "steps"), str(at / "server"), "--", program, "--history", "1", "-e", "/bin/sh", "-c",
                              script], cwd=at / "home", env=env, stdout=open(at / "said", "w"), stderr=subprocess.STDOUT)
     samples = []
     while host.poll() is None and time.monotonic() - begin < 1500:

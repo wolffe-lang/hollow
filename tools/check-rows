@@ -438,6 +438,31 @@ def window(server, keep, editor, quiet, failures):
             break
     say("window.pixels.arrive", not seen, seen)
 
+    # The view above the bottom, as the server shows it. A hundred lines were written on 24 rows, the last of which is empty.
+    at = place()
+    stops = {"wheel": ["point 100 100", "wheel 1", "screen 0 0"], "page.up": ["key shift+pageup"], "oldest": ["key shift+home"],
+             "page.down": ["key shift+pagedown"], "newest": ["key shift+end"], "typed": ["key shift+pageup", "type q"]}
+    top = {"wheel": 75, "page.up": 52, "oldest": 1, "page.down": 24, "newest": 78, "typed": 78}
+    steps = ["limit 20000", "wait windows 1", "resize 640 384", "wait title written", "screen 0 0"]
+    for name, some in stops.items():
+        steps += [*some, "pause 400", f"save {at}/{name}.px"]
+    (at / "steps").write_text("\n".join([*steps, "close", "wait exit 0", ""]))
+    script = ("until [ \"$(stty size)\" = '24 80' ]; do sleep 0.05; done; i=0; "
+              "while [ $i -lt 100 ]; do i=$((i+1)); echo line $i; done; printf '\\033]2;written\\007'; read -r x")
+    said = scene_of(server, at, at / "home", variables(at), [program, "-e", "/bin/sh", "-c", script])
+    glyphs = drawer["font"]()
+    for name, first in top.items():
+        text = [f"line {first + i}" if first + i <= 100 else "" for i in range(24)]
+        text[23] += "q" * (name == "typed")
+        draw = [f"cell {r} {c} {x} d0d0d0 101418" for r, line in enumerate(text) for c, x in enumerate(line) if x != " "]
+        if first == 78:
+            draw.append(f"fill {8 * (name == 'typed')} 368 8 16 d0d0d0")
+        got = drawer["picture"]({"name": name, "grid": [24, 80], "behind": "101418", "input": "", "draw": draw}, glyphs)
+        names = {x.split()[1]: x.split()[2] for x in got if x.startswith("colour ")}
+        why = unlike(at / f"{name}.px", ["".join(names[c] for c in x[4:]) for x in got if x.startswith("row ")])
+        say(f"window.view.{name}", not why, f"{why}; {said}")
+    shutil.rmtree(at, ignore_errors=True)
+
     # The editor in the window. What the server's screen shows must be the picture of the grid that the editor's session has,
     # drawn without hollow. First the bytes that the editor wrote in that session: each part goes out when the window has its
     # size, and the next when the server has saved the screen.
@@ -518,18 +543,20 @@ def window(server, keep, editor, quiet, failures):
     say("window.version", code == 0 and re.fullmatch(r"hollow \d+\.\d+\.\d+\n", out), f"{code} {out}")
     code, out, err = alone("--nonsense")
     say("window.usage", code == 2 and "usage: hollow" in err, f"{code} {out} {err}")
+    code, out, err = alone("--history", "some", "-e", "/bin/sh")
+    say("window.usage.history", code == 2 and "usage: hollow" in err, f"{code} {out} {err}")
     code, out, err = alone(env={"HORIZON_SOCKET": "/nowhere/display-1"})
     say("window.no.server", code == 1 and err.startswith("hollow: ") and err.count("\n") == 1, f"{code} {out} {err}")
 
     # Memory is read while pictures are drawn without end; the last step is only passed if they still are. No two lines
     # are alike, since a picture that looks like the last one is not sent.
-    def memory(name, script, steps, most):
+    def memory(name, script, steps, most, *options, least=0):
         """Six seconds in the life of a window whose program runs `script`. The steps end well only if it still draws."""
         at = place()
         (at / "steps").write_text(steps)
-        host = subprocess.Popen([str(server), "--scenario", str(at / "steps"), str(at / "server"), "--", str(program), "-e",
-                                 "/bin/sh", "-c", "echo $PPID > ../outside; " + script], cwd=at / "home", env=variables(at),
-                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        host = subprocess.Popen([str(server), "--scenario", str(at / "steps"), str(at / "server"), "--", str(program), *options,
+                                 "-e", "/bin/sh", "-c", "echo $PPID > ../outside; " + script], cwd=at / "home",
+                                env=variables(at), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         until((at / "outside").exists)
         time.sleep(2)
         outside = int((at / "outside").read_text() or 0) if (at / "outside").exists() else 0
@@ -537,12 +564,16 @@ def window(server, keep, editor, quiet, failures):
         time.sleep(6)
         late = resident(outside) if outside else 0
         said, _ = host.communicate(timeout=60)
-        say(name, host.returncode == 0 and 0 < late < early + most,
+        say(name, host.returncode == 0 and (not least or least < early < least + 16384) and 0 < late < early + most,
             f"{early} KiB, 6 s later {late} KiB; exit {host.returncode} {said}")
         shutil.rmtree(at, ignore_errors=True)
 
     steps = "wait windows 1\npause 9000\nwait picture\nclose\nwait exit 0\n"
-    memory("window.memory.stays", "i=0; while :; do i=$((i+1)); echo line $i of many; done", steps, 256)
+    # With a small history, which is full before the first reading.
+    memory("window.memory.stays", "i=0; while :; do i=$((i+1)); echo line $i of many; done", steps, 256, "--history", "1")
+    # The usual history, filled to its cap in the first moments: more than 32 MiB are in use, not much
+    # more, and it stays at that. The shell counts too, so that each picture is another.
+    memory("window.memory.history", "yes & i=0; while :; do i=$((i+1)); echo $i; done", steps, 1024, least=32768)
     # A write to the server in nearly every turn: titles of about a thousand bytes, no two alike. What a write leaves
     # behind is too little to see among pictures, of which there are only fifty a second; here it would be 100 MiB.
     memory("window.memory.of.writes", "t=0123456789; t=$t$t$t$t$t; t=$t$t$t$t; t=$t$t$t$t; i=0; "
@@ -649,6 +680,9 @@ def idle(server, editor, quiet, failures):
         # After the first picture, which is due whether an update is open or not.
         "idle.forgotten.update": ("sleep 1.5; " + held, [*first, "pause 3000"], []),
         "idle.hidden.update": ("sleep 1.5; echo one; sleep 0.5; " + held, hidden, ["show 1", "wait windows 1"]),
+        # As much kept as may be, and the view above the bottom.
+        "idle.history": ("yes | head -n 6000000; printf '\\033]2;full\\007'; read x",
+                         ["limit 60000", "wait windows 1", "wait title full", "point 100 100", "wheel 2", "wait picture"], []),
         # Not idle: a line a second. Without it a count that is always 0 would make every row green.
         "idle.counter": ("i=0; while :; do i=$((i+1)); echo line $i; sleep 1; done", first, []),
     }

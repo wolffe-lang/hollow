@@ -6,6 +6,10 @@
 //! hollow --version
 //! ```
 //!
+//! Before any of them, `--history SIZE` says how much of what left the screen is kept: `none`, a
+//! number of MiB, or `all`. Without it 32 MiB, since a program that never stops would otherwise
+//! take all the memory there is.
+//!
 //! One wait serves the display server, the program and the program's end, and each turn after
 //! it is bounded. The exit status is 0 when the window was closed, by the program's end, by the
 //! user or by the end of the session, and 1 when something went wrong, which standard error says.
@@ -32,6 +36,18 @@ const BACKLOG: int = 65536
 const PAGE: int = 65536
 
 const NOBODY: int = -1
+
+/// How many rows the view moves for one notch of a wheel.
+const NOTCH: int = 3
+
+/// On the keyboard page of the USB HID Usage Tables.
+const HOME: int = 74
+
+const PAGE_UP: int = 75
+
+const END: int = 77
+
+const PAGE_DOWN: int = 78
 
 /// A place for one picture in the pool. `width` is 0 before it has a buffer.
 struct Slot {
@@ -75,6 +91,8 @@ struct Hollow {
     t: vt.Vt,
     y: keys.Typist,
     title: List[byte],
+    // What a touchpad scrolled and was less than a row, in 256ths of a pixel.
+    crumbs: int,
     out: List[byte],
     sent: int,
     buf: List[byte],
@@ -337,6 +355,7 @@ fn draw(mut h: Hollow) {
     if !pace.due(mut h.p, now, which >= 0, h.sized) { return }
     if h.sized { settle(mut h) }
     if h.over { return }
+    vt.arrange(mut h.t)
     let parts = paint.draw(mut h.canvas, h.t, h.changed, h.focused)
     for r in 0..h.changed.len { h.changed[r] = false }
     h.cursor = vt.cursor(h.t)
@@ -385,9 +404,59 @@ fn draw(mut h: Hollow) {
     pace.drawn(mut h.p)
 }
 
+// ---- the view
+
+fn scroll(mut h: Hollow, rows: int) {
+    vt.scroll_view(mut h.t, rows)
+    note(mut h)
+}
+
+// What the user sends to the program is seen at the bottom.
+fn bottom(mut h: Hollow) {
+    if vt.at_bottom(h.t) { return }
+    vt.view_newest(mut h.t)
+    note(mut h)
+}
+
+fn wheel(mut h: Hollow, m: horizon.PointerScroll) {
+    if m.notches_y != 0 {
+        scroll(mut h, -m.notches_y * NOTCH)
+        return
+    }
+    h.crumbs += m.y
+    let row = vt.CELL_HIGH * 256
+    let rows = h.crumbs / row
+    if rows == 0 { return }
+    h.crumbs -= rows * row
+    scroll(mut h, -rows)
+}
+
+// The four keys that move the view, on the main screen only. A program that has the whole window
+// gets them. Answers whether it was one of them, pressed or let go.
+fn moves_view(mut h: Hollow, m: horizon.KeyboardKey) -> bool {
+    let shift = m.modifiers & keys.SHIFT + keys.CTRL + keys.ALT + keys.SUPER == keys.SHIFT
+    if !shift || vt.modes(h.t).alternate { return false }
+    let page = if h.fit.rows > 1 then h.fit.rows - 1 else 1
+    let which = m.symbol - keys.NAMED
+    if which != PAGE_UP && which != PAGE_DOWN && which != HOME && which != END { return false }
+    if m.press == keys.RELEASED { return true }
+    if which == PAGE_UP {
+        vt.scroll_view(mut h.t, page)
+    } else if which == PAGE_DOWN {
+        vt.scroll_view(mut h.t, -page)
+    } else if which == HOME {
+        vt.view_oldest(mut h.t)
+    } else {
+        vt.view_newest(mut h.t)
+    }
+    note(mut h)
+    true
+}
+
 // ---- what the server says
 
 fn pressed(mut h: Hollow, m: horizon.KeyboardKey) {
+    if moves_view(mut h, m) { return }
     let on = vt.modes(h.t)
     let key = keys.Key {
         number: m.key,
@@ -398,6 +467,7 @@ fn pressed(mut h: Hollow, m: horizon.KeyboardKey) {
     }
     let asked = keys.Asked { cursor_keys: on.cursor_keys, flags: on.keys }
     let b = keys.key(mut h.y, m.serial as int, key, asked)
+    if b.len > 0 { bottom(mut h) }
     send(mut h, b)
 }
 
@@ -428,7 +498,11 @@ fn heed(mut h: Hollow, e: horizon.Event) {
     } else if e.kind == horizon.KEYBOARD_TEXT {
         let m = horizon.as_keyboard_text(e) else return
         let b = keys.text(h.y, m.cause as int, m.text)
+        if b.len > 0 { bottom(mut h) }
         send(mut h, b)
+    } else if e.kind == horizon.POINTER_SCROLL {
+        let m = horizon.as_pointer_scroll(e) else return
+        wheel(mut h, m)
     } else if e.kind == horizon.KEYBOARD_ENTER {
         focus(mut h, true)
     } else if e.kind == horizon.KEYBOARD_LEAVE {
@@ -552,7 +626,7 @@ fn no_size() -> pace.Fit {
     pace.Fit { width: 0, height: 0, left: 0, top: 0, rows: 1, cols: 1 }
 }
 
-fn show(take argv: List[str]) -> int {
+fn show(take argv: List[str], history: int) -> int {
     let k = horizon.connect("hollow", ["core"]) else |e| {
         let why = match e {
             no_server => "there is no display server",
@@ -582,6 +656,7 @@ fn show(take argv: List[str]) -> int {
     }
     let empty = Slot { buffer: horizon.BufferId { id: 0 }, width: 0, height: 0, held: false }
     var t = vt.new(1, 1, theme())
+    vt.keep_most(mut t, history)
     let cursor = vt.cursor(t)
     var h = Hollow {
         k: k,
@@ -610,6 +685,7 @@ fn show(take argv: List[str]) -> int {
         t: t,
         y: keys.typist(),
         title: "hollow".bytes(),
+        crumbs: 0,
         out: List[byte](),
         sent: 0,
         buf: List[byte](),
@@ -643,24 +719,45 @@ fn show(take argv: List[str]) -> int {
     code
 }
 
+// The bytes that `--history` asks for, or -2 when it makes no sense.
+fn history_size(s: str) -> int {
+    if s == "none" { return 0 }
+    if s == "all" { return -1 }
+    var v: int = 0
+    for x in s.bytes() {
+        let d = x as int - 48
+        if d < 0 || d > 9 || v > 1048576 { return -2 }
+        v = v * 10 + d
+    }
+    if v == 0 then -2 else v * 1048576
+}
+
 fn main() -> int {
-    let args = env.args()
+    let given = env.args()
+    var history = vt.USUAL_HISTORY
+    var from = 0
+    if given.len > 1 && given[0] == "--history" {
+        history = history_size(given[1])
+        from = 2
+    }
+    var args = List[str]()
+    for i in from..given.len { (mut args).push(copy given[i]) }
     if args.len == 1 && args[0] == "--version" {
         print("hollow {vt.VERSION}")
         return 0
     }
-    if args.len > 1 && args[0] == "-e" {
+    if args.len > 1 && args[0] == "-e" && history != -2 {
         var asked = List[str]()
         for i in 1..args.len { (mut asked).push(copy args[i]) }
-        return show(take asked)
+        return show(take asked, history)
     }
-    if args.len > 0 {
-        complain("usage: hollow [-e PROGRAM ARGUMENT...]")
+    if args.len > 0 || history == -2 {
+        complain("usage: hollow [--history none|MiB|all] [-e PROGRAM ARGUMENT...]")
         return 2
     }
     let accounts = fs.read_text("/etc/passwd") else |_| ""
     let uid = os_uid() else 0
     var shell = List[str]()
     (mut shell).push(child.shell(env.vars(), accounts, uid))
-    show(take shell)
+    show(take shell, history)
 }
