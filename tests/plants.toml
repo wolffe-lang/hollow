@@ -251,11 +251,27 @@ family = "window"
 red = ["window.pixels.arrive"]
 
 [[plant]]
-name = "write to the server outside the memory of a turn"
+name = "tell the title outside the memory of a turn"
 file = "hollow.lu"
 edits = [
-    ["    draw(mut h)\n    horizon.write_ready(mut h.k)\n    if !h.over { rest(mut h) }\n", "    draw(mut h)\n"],
-    ["region one { turn(mut h) }", "region one { turn(mut h) }\n        horizon.write_ready(mut h.k)\n        if !h.over { region two { rest(mut h) } }"],
+    ["    retitle(mut h)\n    horizon.write_ready(mut h.k)\n    if", "    if"],
+    ["region one { turn(mut h) }", "region one { turn(mut h) }\n        retitle(mut h)"],
 ]
 family = "window"
 red = ["window.memory.of.writes"]
+
+[[plant]]
+name = "send every title to a server that does not read"
+file = "hollow.lu"
+within = "fn retitle("
+edits = [["    if horizon.wants_write(h.k) { return }\n", ""]]
+family = "window"
+red = ["window.titles.wait.for.the.server"]
+
+[[plant]]
+name = "forget a title that could not be sent at once"
+file = "hollow.lu"
+within = "fn retitle("
+edits = [["    if horizon.wants_write(h.k) { return }\n", ""], ["    let _sent = horizon", "    if horizon.wants_write(h.k) { return }\n    let _sent = horizon"]]
+family = "window"
+red = ["window.titles.wait.for.the.server"]
