@@ -30,6 +30,7 @@ def fresh():
             (COPY / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(ROOT / name, COPY / name)
     (COPY / ".wolf-bin").symlink_to(ROOT / ".wolf-bin")
+    (COPY / ".deps").symlink_to(ROOT / ".deps")
 
 
 def spoil(plant):

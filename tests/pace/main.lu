@@ -93,6 +93,12 @@ fn drawing() {
     pace.frame(mut p)
     check("pace.frame.without.one", !pace.due(mut p, 0, true, false), "due")
     check("pace.a.new.size.alone", pace.due(mut p, 0, true, true), "not due")
+    pace.touch(mut p)
+    pace.unchanged(mut p)
+    check("pace.looks.as.before", !pace.due(mut p, 0, true, false), "due")
+    pace.touch(mut p)
+    check("pace.change.after.that", pace.due(mut p, 0, true, false), "not due")
+    pace.unchanged(mut p)
     check("pace.quiet.has.no.deadline", pace.wait(mut p, 0) == -1, "{pace.wait(mut p, 0)}")
 }
 

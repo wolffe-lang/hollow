@@ -198,24 +198,24 @@ pub error NoPool = {
 }
 
 /// The memory that the display server reads pictures from.
-pub struct Pool {
+pub struct Memory {
     s: pigment.Shared,
 }
 
 /// Open the file the server made, of exactly this many bytes.
-pub fn open_pool(path: str, bytes: int) -> Pool ! NoPool {
+pub fn open_pool(path: str, bytes: int) -> Memory ! NoPool {
     let s = pigment.map_pool(path, bytes) else |_| { return no_pool }
-    Pool { s: s }
+    Memory { s: s }
 }
 
 /// Let go of it.
-pub fn close_pool(take p: Pool) {
+pub fn close_pool(take p: Memory) {
     pigment.end_shared(take p.s)
 }
 
 /// Put into buffer 0 or 1, which begins at the byte `at`, what it has missed. `outside`: it
 /// does not lie in the pool.
-pub fn store(mut c: Canvas, mut p: Pool, which: int, at: int) -> () ! {outside} {
+pub fn store(mut c: Canvas, mut p: Memory, which: int, at: int) -> () ! {outside} {
     let w = pigment.width(c.b)
     let into = pigment.Layout { at: at, stride: w * 4, w: w, h: pigment.height(c.b) }
     for r in missed(c, which) { pigment.store(mut p.s, into, pigment.BGRX, c.b, r)? }

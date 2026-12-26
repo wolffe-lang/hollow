@@ -9,13 +9,12 @@
 //! One wait serves the display server, the program and the program's end, and each turn after
 //! it is bounded. The exit status is 0 when the window was closed, by the program's end, by the
 //! user or by the end of the session, and 1 when something went wrong, which standard error says.
-//!
-//! The window's picture is plain background so far: the cells are not drawn yet.
 
 use child
 use horizon
 use keys
 use pace
+use paint
 use std.env
 use std.fs
 use std.poll
@@ -29,8 +28,8 @@ const PIECE: int = 65536
 /// With this many bytes waiting for a program that does not read, its output waits too.
 const BACKLOG: int = 65536
 
-/// A pool is filled in pieces of this many pixels, and holds a whole number of them.
-const TILE: int = 65536
+/// A pool is a whole number of these.
+const PAGE: int = 65536
 
 const NOBODY: int = -1
 
@@ -59,8 +58,14 @@ struct Hollow {
     bytes: int,
     room: int,
     slots: List[Slot],
+    canvas: paint.Canvas,
+    // The pool, while there is one.
+    memory: List[paint.Memory],
     p: pace.Pace,
-    // The rows that the next picture must draw, and the cursor of the last one.
+    focused: bool,
+    // The scale that the least size was told for.
+    scale: int,
+    // The rows that the next picture must look at, and the cursor of the last one.
     changed: List[bool],
     cursor: vt.Cursor,
     // The program.
@@ -240,6 +245,10 @@ fn forget_pool(mut h: Hollow) {
         h.slots[i].width = 0
         h.slots[i].held = false
     }
+    if h.memory.len > 0 {
+        let old = (mut h.memory).pop() else return
+        paint.close_pool(take old)
+    }
     let _ended = horizon.pool_end(mut h.k.client, h.pool)
     h.pooled = false
     h.room = 0
@@ -251,8 +260,7 @@ fn make_room(mut h: Hollow) {
     let need = picture_bytes(h.asked)
     if h.waits_for_pool || need <= h.room { return }
     if h.pooled { forget_pool(mut h) }
-    let tile = TILE * 4
-    let bytes = (need * 5 / 2 + tile - 1) / tile * tile
+    let bytes = (need * 5 / 2 + PAGE - 1) / PAGE * PAGE
     h.pool = horizon.desk_make_pool(mut h.k.client, horizon.root_desk(h.k.client), bytes)
     h.bytes = bytes
     h.waits_for_pool = true
@@ -261,32 +269,21 @@ fn make_room(mut h: Hollow) {
 fn pool_ready(mut h: Hollow, m: horizon.Memory) {
     h.waits_for_pool = false
     h.pooled = true
-    var file = horizon.open_memory(m, h.bytes) else |_| {
+    let there = paint.open_pool(m.path, h.bytes) else |_| {
         fail(mut h, "cannot open the memory for pictures")
         return
     }
-    let behind = vt.colour(mut h.t, vt.BACKGROUND)
-    var pixels = List[u32]()
-    for i in 0..TILE { (mut pixels).push((0xff000000 + behind) as u32) }
-    for i in 0..h.bytes / (TILE * 4) {
-        let to = horizon.Image {
-            offset: i * TILE * 4,
-            stride: 1024,
-            width: 256,
-            height: TILE / 256,
-        }
-        horizon.write_pixels(mut file, to, pixels, 0, 0, to.width, to.height) else |_| {
-            fail(mut h, "cannot write a picture")
-        }
-    }
-    horizon.close_memory(take file)
+    (mut h.memory).push(there)
     let _opened = horizon.pool_opened(mut h.k.client, h.pool)
     h.room = h.bytes / 2 / 64 * 64
 }
 
 fn configured(mut h: Hollow, m: horizon.SurfaceConfigure) {
     let f = pace.fit(m.width, m.height, m.round_top, m.round_bottom)
-    if f.left != h.asked.left || f.top != h.asked.top || h.serial == 0 as u64 {
+    // The least size is one cell and what the corners need, and is told again at a new scale.
+    let scale = m.scale_num * 1025 + m.scale_den
+    if f.left != h.asked.left || f.top != h.asked.top || scale != h.scale {
+        h.scale = scale
         let least = pace.least(m.round_top, m.round_bottom)
         let _told = horizon.window_limits(mut h.k.client, h.window, least.width, least.height, 0, 0)
     }
@@ -304,39 +301,26 @@ fn configured(mut h: Hollow, m: horizon.SurfaceConfigure) {
 fn settle(mut h: Hollow) {
     let was = copy h.fit
     h.fit = copy h.asked
+    if was.width != h.fit.width ||
+        was.height != h.fit.height ||
+        was.left != h.fit.left ||
+        was.top != h.fit.top {
+        let at = paint.Place {
+            left: h.fit.left,
+            top: h.fit.top,
+            rows: h.fit.rows,
+            cols: h.fit.cols,
+        }
+        paint.resize(mut h.canvas, h.fit.width, h.fit.height, at) else |_| {
+            fail(mut h, "there is no memory for a picture of this size")
+            return
+        }
+    }
     if was.rows == h.fit.rows && was.cols == h.fit.cols { return }
     vt.resize(mut h.t, h.fit.rows, h.fit.cols)
     (mut h.changed).reset()
     for r in 0..h.fit.rows { (mut h.changed).push(true) }
     if h.started { child.resize(mut h.c, h.fit.rows, h.fit.cols, vt.CELL_WIDE, vt.CELL_HIGH) }
-}
-
-// The part of the window that rows `first` to before `last` cover.
-fn band(f: pace.Fit, first: int, last: int) -> horizon.Rect {
-    let from = f.top + first * vt.CELL_HIGH
-    let to = f.top + last * vt.CELL_HIGH
-    let stop = if to > f.height then f.height else to
-    horizon.Rect { x: 0, y: from, width: f.width, height: stop - from }
-}
-
-// Where the next picture differs from the last, in at most 64 pieces.
-fn damage(mut h: Hollow) -> List[horizon.Rect] {
-    let whole: List[horizon.Rect] = [
-        horizon.Rect { x: 0, y: 0, width: h.fit.width, height: h.fit.height },
-    ]
-    if h.sized { return whole }
-    var out = List[horizon.Rect]()
-    var r = 0
-    while r < h.changed.len {
-        if h.changed[r] {
-            let first = r
-            while r < h.changed.len && h.changed[r] { r += 1 }
-            let part = band(h.fit, first, r)
-            if part.height > 0 { (mut out).push(part) }
-        }
-        r += 1
-    }
-    if out.len > 64 then whole else out
 }
 
 // Draw and send a picture, if one is due.
@@ -350,11 +334,15 @@ fn draw(mut h: Hollow) {
     let now = time.monotonic_ns()
     if !pace.due(mut h.p, now, which >= 0, h.sized) { return }
     if h.sized { settle(mut h) }
-    let c = vt.cursor(mut h.t)
-    // The cursor leaves one row and is drawn on another.
-    if h.cursor.row < h.changed.len { h.changed[h.cursor.row] = true }
-    h.changed[c.row] = true
-    h.cursor = c
+    if h.over { return }
+    let parts = paint.draw(mut h.canvas, mut h.t, h.changed, h.focused)
+    for r in 0..h.changed.len { h.changed[r] = false }
+    h.cursor = vt.cursor(mut h.t)
+    if parts.len == 0 && !h.sized {
+        // It looks as before.
+        pace.unchanged(mut h.p)
+        return
+    }
     let f = copy h.fit
     if h.slots[which].width != f.width || h.slots[which].height != f.height {
         if h.slots[which].width != 0 {
@@ -371,22 +359,32 @@ fn draw(mut h: Hollow) {
         )
         h.slots[which].width = f.width
         h.slots[which].height = f.height
+        paint.renew(mut h.canvas, which)
     }
-    let parts = damage(mut h)
+    paint.store(mut h.canvas, mut h.memory[0], which, which * h.room) else |_| {
+        fail(mut h, "a picture does not fit in the memory for it")
+        return
+    }
     if h.sized {
         let _accepted = horizon.surface_accept(mut h.k.client, h.surface, h.serial)
-        let _opaque = horizon.surface_opaque(mut h.k.client, h.surface, parts)
-        h.sized = false
     }
     let _next = horizon.surface_attach(mut h.k.client, h.surface, h.slots[which].buffer)
-    let _where = horizon.surface_damage(mut h.k.client, h.surface, parts)
+    // A request that the client library refuses is not sent, and then nobody would hear of the change.
+    let all = [horizon.Rect { x: 0, y: 0, width: f.width, height: f.height }]
+    var told = false
+    if !h.sized {
+        var out = List[horizon.Rect]()
+        for r in parts { (mut out).push(horizon.Rect { x: r.x, y: r.y, width: r.w, height: r.h }) }
+        told = horizon.surface_damage(mut h.k.client, h.surface, out)
+    }
+    if !told { told = horizon.surface_damage(mut h.k.client, h.surface, all) }
+    h.sized = false
     let _wanted = horizon.surface_want_frame(mut h.k.client, h.surface)
-    if !horizon.surface_commit(mut h.k.client, h.surface) {
+    if !horizon.surface_commit(mut h.k.client, h.surface) || !told {
         fail(mut h, "a picture could not be sent")
         return
     }
     h.slots[which].held = true
-    for r in 0..h.changed.len { h.changed[r] = false }
     pace.drawn(mut h.p)
 }
 
@@ -406,7 +404,10 @@ fn pressed(mut h: Hollow, m: horizon.KeyboardKey) {
     send(mut h, b)
 }
 
-fn focused(mut h: Hollow, gained: bool) {
+fn focus(mut h: Hollow, gained: bool) {
+    h.focused = gained
+    // The cursor looks different.
+    pace.touch(mut h.p)
     let on = vt.modes(mut h.t)
     if on.focus { send(mut h, keys.focus(gained)) }
 }
@@ -432,9 +433,9 @@ fn heed(mut h: Hollow, e: horizon.Event) {
         let b = keys.text(mut h.y, m.cause as int, m.text)
         send(mut h, b)
     } else if e.kind == horizon.KEYBOARD_ENTER {
-        focused(mut h, true)
+        focus(mut h, true)
     } else if e.kind == horizon.KEYBOARD_LEAVE {
-        focused(mut h, false)
+        focus(mut h, false)
     } else if e.kind == horizon.WINDOW_CLOSE_WANTED || e.kind == horizon.LINK_GOODBYE {
         h.over = true
     } else if e.kind == horizon.LINK_FAULT {
@@ -567,6 +568,10 @@ fn show(take argv: List[str]) -> int {
         waits = false
         NOBODY
     }
+    let canvas = paint.canvas(1, 1, paint.Place { left: 0, top: 0, rows: 1, cols: 1 }) else |_| {
+        complain("there is no memory for a picture")
+        return 1
+    }
     let empty = Slot { buffer: horizon.BufferId { id: 0 }, width: 0, height: 0, held: false }
     var t = vt.new(1, 1, theme())
     let cursor = vt.cursor(mut t)
@@ -584,7 +589,11 @@ fn show(take argv: List[str]) -> int {
         bytes: 0,
         room: 0,
         slots: [copy empty, empty],
+        canvas: canvas,
+        memory: List[paint.Memory](),
         p: pace.new(),
+        focused: false,
+        scale: 0,
         changed: [true],
         cursor: cursor,
         argv: argv,
@@ -617,6 +626,11 @@ fn show(take argv: List[str]) -> int {
     let code = if wrong == "" then 0 else 1
     // Closing the terminal hangs up whatever still runs in it.
     child.end(take h.c)
+    if h.memory.len > 0 {
+        let old = (mut h.memory).pop() else return 1
+        paint.close_pool(take old)
+    }
+    paint.end(take h.canvas)
     horizon.close(take h.k)
     code
 }

@@ -89,6 +89,12 @@ pub fn drawn(mut p: Pace) {
     p.since = -1
 }
 
+/// There was nothing to see after all, so no picture was sent.
+pub fn unchanged(mut p: Pace) {
+    p.changed = false
+    p.since = -1
+}
+
 /// The server said so.
 pub fn frame(mut p: Pace) {
     p.owed = false

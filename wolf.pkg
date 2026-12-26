@@ -3,5 +3,8 @@ pkg {
     version: "0.0.0",
     edition: "1",
 
-    capabilities: [env, exec, fs, net],
+    capabilities: [env, exec, ffi, fs, net],
+
+    // The library that draws. tools/fetch-pigment puts it there, at the commit in pins/pigment.
+    deps: { pigment: { path: ".deps/pigment" } },
 }

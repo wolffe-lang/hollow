@@ -65,11 +65,11 @@ def run(args, cwd):
         raise SystemExit(f"FAIL {args[0]} took more than {SECONDS} s in {cwd}")
 
 
-def stage(family, program=None):
+def stage(family):
     home = WORK / family
     shutil.rmtree(home, ignore_errors=True)
     home.mkdir(parents=True)
-    shutil.copy(program or ROOT / "tests" / family / "main.lu", home / "main.lu")
+    shutil.copy(ROOT / "tests" / family / "main.lu", home / "main.lu")
     for name in MODULES:
         (home / name).symlink_to(ROOT / name)
     for name in SHARED:
@@ -256,9 +256,13 @@ def session(editor, take, failures):
 
 def window(server, quiet, failures):
     """hollow itself, against the display server without a screen; answers how many rows there were."""
-    home = stage("window", ROOT / "hollow.lu")
-    build(home)
-    program = home / "main.bin"
+    # Built as it is shipped, by its manifest, and not beside the modules like the other programs.
+    program = WORK / "hollow"
+    WORK.mkdir(parents=True, exist_ok=True)
+    got = run([tool("wolf"), "build", "--release", "hollow.lu", "-o", program], ROOT)
+    if got.returncode != 0:
+        print((got.stdout + got.stderr)[-4000:])
+        raise SystemExit("FAIL window: hollow does not build")
     rows = tomllib.loads((ROOT / "tests/window/rows.toml").read_text())["row"]
     named = []
 
