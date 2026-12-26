@@ -91,6 +91,8 @@ fn numbers(s: str) -> (int, int) {
 fn play(rows: int, cols: int, steps: List[Step], cut: int) -> str {
     var t = vt.new(rows, cols, state.theme())
     var replies = List[byte]()
+    var sought = List[byte]()
+    var nothing = ""
     for s in steps {
         if s.rows != 0 {
             vt.resize(mut t, s.rows, s.cols)
@@ -112,6 +114,20 @@ fn play(rows: int, cols: int, steps: List[Step], cut: int) -> str {
             if s.hand == "extend" { vt.extend(mut t, s.up, half) }
             if s.hand == "release" { vt.let_go(mut t) }
             if s.hand == "unmark" { vt.unmark(mut t) }
+            if s.hand == "find" { (mut sought).reset() }
+            if s.hand == "find" || s.hand == "older" || s.hand == "newer" {
+                for x in s.bytes { (mut sought).push(x) }
+                vt.find(mut t, sought, s.hand != "newer", s.hand != "find")
+                // As few rows at a time as there can be.
+                var came = vt.SEARCHING
+                while came == vt.SEARCHING { came = vt.search(mut t, 1) }
+                if came != vt.FOUND { nothing = nothing + s.hand + " nothing\n" }
+            }
+            if s.hand == "cover" {
+                let w = fields(str_from_utf8(copy s.bytes) else "?", 124)
+                vt.cover(mut t, s.up, w[0], w[1])
+            }
+            if s.hand == "uncover" { vt.uncover(mut t) }
             continue
         }
         var at = 0
@@ -125,7 +141,7 @@ fn play(rows: int, cols: int, steps: List[Step], cut: int) -> str {
             at = end
         }
     }
-    state.lines(mut t, replies)
+    state.lines(mut t, replies) + nothing
 }
 
 fn judge(name: str, rows: int, cols: int, steps: List[Step], want: str, all: bool) -> bool {
@@ -153,7 +169,7 @@ fn judge(name: str, rows: int, cols: int, steps: List[Step], want: str, all: boo
 }
 
 fn is_hand(word: str) -> bool {
-    for x in fields("press words lines drag extend release unmark", 32) {
+    for x in fields("press words lines drag extend release unmark older newer uncover", 32) {
         if x == word { return true }
     }
     false
@@ -207,6 +223,25 @@ fn main() -> !int {
                 cols: 0,
                 up: -number(line[5..]),
                 hand: "",
+            })
+        } else if line.starts_with("find ") {
+            (mut steps).push(Step {
+                bytes: unescape(line[5..]),
+                rows: 0,
+                cols: 0,
+                up: 0,
+                hand: "find",
+            })
+        } else if line.starts_with("cover ") {
+            // The row, then the text and what is said, parted by a bar.
+            let w = fields(line, 32)
+            let text = unescape(line[7 + w[1].len..])
+            (mut steps).push(Step {
+                bytes: text,
+                rows: 0,
+                cols: 0,
+                up: number(w[1]),
+                hand: "cover",
             })
         } else if is_hand(fields(line, 32)[0]) {
             let w = fields(line, 32)

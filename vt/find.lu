@@ -1,0 +1,42 @@
+//! vt: looking for text in everything there is, and the line that one types it into. So far nothing is
+//! found, and there is no line.
+
+/// The search is not over.
+pub const SEARCHING: int = 0
+
+/// Something was found, and is selected and in the view.
+pub const FOUND: int = 1
+
+/// There is nothing more in that direction.
+pub const NOTHING: int = 2
+
+/// Look for a text, to older text or to newer.
+pub fn find(mut t: Vt, text: List[byte], older: bool, next: bool) {
+    t.redraw = true
+}
+
+/// Go on with the search through at most so many rows that left the screen.
+pub fn search(mut t: Vt, rows: int) -> int {
+    t.redraw = true
+    NOTHING
+}
+
+/// The first row of the view that has something selected in it, and the last.
+pub fn rows_marked(t: Vt) -> (int, int) {
+    (-1, -1)
+}
+
+/// Lay a line over a row of the view.
+pub fn cover(mut t: Vt, row: int, text: str, said: str) {
+    t.redraw = true
+}
+
+/// Take the line away.
+pub fn uncover(mut t: Vt) {
+    t.redraw = true
+}
+
+/// Whether the line covers a row of the view.
+pub fn covered(t: Vt, row: int) -> bool {
+    false
+}

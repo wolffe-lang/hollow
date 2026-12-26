@@ -1,0 +1,486 @@
+# Looking for text. `find` begins at the last row that the view shows and goes up; `older` and `newer` go on from there. What
+# is found is selected. `nothing` is said when there is no more. `cover` lays a line over a row of the view: its text, a bar,
+# and what is said at the right.
+
+case find.in.the.screen
+size 3 12
+in one two\r\nthree
+find two
+want
+|one two     |
+|three       |
+|            |
+cursor 2 6
+marked 0:4-7
+text two
+end
+
+case find.the.newest.first
+size 3 12
+in ab ab\r\nab
+find ab
+want
+|ab ab       |
+|ab          |
+|            |
+cursor 2 3
+marked 1:0-2
+text ab
+end
+
+case find.older
+size 3 12
+in ab ab\r\nab
+find ab
+older
+want
+|ab ab       |
+|ab          |
+|            |
+cursor 2 3
+marked 0:3-5
+text ab
+end
+
+case find.older.to.the.first
+size 3 12
+in ab ab\r\nab
+find ab
+older
+older
+want
+|ab ab       |
+|ab          |
+|            |
+cursor 2 3
+marked 0:0-2
+text ab
+end
+
+case find.no.more.above
+size 3 12
+in ab ab\r\nab
+find ab
+older
+older
+older
+want
+|ab ab       |
+|ab          |
+|            |
+cursor 2 3
+marked 0:0-2
+text ab
+older nothing
+end
+
+case find.newer
+size 3 12
+in ab ab\r\nab
+find ab
+older
+older
+newer
+want
+|ab ab       |
+|ab          |
+|            |
+cursor 2 3
+marked 0:3-5
+text ab
+end
+
+case find.no.more.below
+size 3 12
+in ab ab\r\nab
+find ab
+newer
+want
+|ab ab       |
+|ab          |
+|            |
+cursor 2 3
+marked 1:0-2
+text ab
+newer nothing
+end
+
+case find.nothing
+size 2 12
+in one two
+find ten
+want
+|one two     |
+|            |
+cursor 1 8
+find nothing
+end
+
+case find.more.letters.keep.the.place
+size 3 12
+in then\r\nthe\r\nthis
+find th
+older
+find the
+want
+|then        |
+|the         |
+|this        |
+cursor 3 5
+marked 1:0-3
+text the
+end
+
+case find.more.letters.go.on.from.there
+size 3 12
+in then\r\nthe\r\nthis
+find the
+find then
+want
+|then        |
+|the         |
+|this        |
+cursor 3 5
+marked 0:0-4
+text then
+end
+
+case find.more.letters.that.are.nowhere
+size 2 12
+in the
+find the
+find they
+want
+|the         |
+|            |
+cursor 1 4
+marked 0:0-3
+text the
+find nothing
+end
+
+case find.small.and.capital
+size 2 12
+in Abc ABC
+find abc
+older
+want
+|Abc ABC     |
+|            |
+cursor 1 8
+marked 0:0-3
+text Abc
+end
+
+case find.with.a.capital
+size 2 12
+in Abc ABC abc
+find Abc
+want
+|Abc ABC abc |
+|            |
+cursor 1 12
+marked 0:0-3
+text Abc
+end
+
+case find.over.the.edge.of.a.row
+size 3 6
+in one twothree
+find twoth
+want
+|one tw|
+|othree|
+|      |
+cursor 2 6 wrap
+marked 0:4-6 1:0-3
+text twoth
+end
+
+case find.not.from.line.to.line
+size 3 6
+in one\r\ntwo
+find etwo
+want
+|one   |
+|two   |
+|      |
+cursor 2 4
+find nothing
+end
+
+case find.among.kept.rows
+size 3 8
+in one\r\ntwo\r\nthree\r\nfour\r\nfive\r\nsix\r\nseven\r\neight
+find two
+want
+|one     |
+|two     |
+|three   |
+cursor 3 6
+above 3
+marked 1:0-3
+text two
+end
+
+case find.in.the.middle.of.the.view
+size 5 8
+in a\r\nb\r\nc\r\nd\r\ne\r\nf\r\ng\r\nh\r\ni\r\nj\r\nk\r\nl
+find e
+want
+|c       |
+|d       |
+|e       |
+|f       |
+|g       |
+cursor 5 2
+above 5
+marked 2:0-1
+text e
+end
+
+case find.where.the.view.is
+size 2 8
+in ab\r\nc\r\nab\r\nd\r\ne
+up 9
+find ab
+want
+|ab      |
+|c       |
+cursor 2 2
+above 2
+marked 0:0-2
+text ab
+end
+
+case find.back.on.the.screen
+size 2 8
+in ab\r\nc\r\nd\r\nab
+up 9
+find ab
+newer
+want
+|d       |
+|ab      |
+cursor 2 3
+marked 1:0-2
+text ab
+end
+
+case find.half.kept
+size 2 6
+in xx onetwo\r\na
+find onetwo
+want
+|xx one|
+|two   |
+cursor 2 2
+above 1
+marked 0:3-6 1:0-3
+text onetwo
+end
+
+case find.at.another.width
+size 2 8
+in abcdefghij\r\nk\r\nl
+resize 2 4
+find hi
+want
+|abcd|
+|efgh|
+cursor 2 2
+above 2
+marked 1:3-4
+text hi
+end
+
+case find.a.wide.character
+size 2 8
+in a日本b
+find 本
+want
+|a日本b  |
+|        |
+cursor 1 7
+marked 0:3-5
+text 本
+end
+
+case find.a.wide.character.that.is.kept
+size 1 8
+in a日本b\r\nc
+find 日本
+want
+|a日本b  |
+cursor 1 2
+above 1
+marked 0:1-5
+text 日本
+end
+
+case find.not.half.a.cluster
+size 2 8
+in e\xCC\x81e
+find e
+older
+want
+|ée      |
+|        |
+cursor 1 3
+marked 0:1-2
+text e
+older nothing
+end
+
+case find.a.cluster
+size 1 8
+in ae\xCC\x81\r\nb
+find e\xCC\x81
+want
+|aé      |
+cursor 1 2
+above 1
+marked 0:1-2
+text é
+end
+
+case find.what.has.colours
+size 1 12
+in x \e[31mre\e[32md\e[m y\r\nb
+find red
+want
+|x red y     |
+:..aab.......:
+a = fg1
+b = fg2
+cursor 1 2
+above 1
+marked 0:2-5
+text red
+end
+
+case find.two.words
+size 1 12
+in one  two\r\nb
+find one\s\stwo
+want
+|one  two    |
+cursor 1 2
+above 1
+marked 0:0-8
+text one\s\stwo
+end
+
+case find.no.blanks.at.the.end
+size 2 8
+in ab  \r\nc
+find b\s
+want
+|ab      |
+|c       |
+cursor 2 2
+find nothing
+end
+
+case find.on.the.alternate.screen
+size 2 8
+in ab\r\nc\r\nd\e[?1049h\e[Hxy\r\nxz
+find xy
+want
+|xy      |
+|xz      |
+cursor 2 3
+marked 0:0-2
+text xy
+modes alt
+end
+
+case find.on.the.alternate.screen.only.there
+size 2 8
+in ab\r\nc\r\nd\e[?1049h\e[Hxy\r\nxz
+find ab
+want
+|xy      |
+|xz      |
+cursor 2 3
+modes alt
+find nothing
+end
+
+case find.stays.while.more.is.written
+size 2 8
+in ab\r\nc
+find ab
+in \r\nd\r\ne
+older
+want
+|d       |
+|e       |
+cursor 2 2
+marked
+text ab
+older nothing
+end
+
+case find.after.it.was.written.over
+size 2 8
+in ab\r\nab
+find ab
+in \rx
+find ab
+want
+|ab      |
+|xb      |
+cursor 2 2
+marked 0:0-2
+text ab
+end
+
+case find.the.line
+size 2 22
+in ab\r\nc
+cover 1 find: ab|not found
+want
+|ab                    |
+| find: ab   not found |
+:......................:
+:aaaaaaaaa.aaaaaaaaaaaa:
+a = reverse
+cursor 2 2
+end
+
+case find.the.line.is.too.short
+size 2 12
+in ab
+cover 1 find: abcdefgh|
+want
+|ab          |
+| : abcdefgh |
+:............:
+:aaaaaaaaaaa.:
+a = reverse
+cursor 1 3
+end
+
+case find.the.line.goes
+size 2 12
+in ab\r\nc
+cover 1 find: a|
+uncover
+want
+|ab          |
+|c           |
+cursor 2 2
+end
+
+case find.no.blanks.at.the.end.of.a.line.of.many.rows
+size 3 4
+in a\s\s\s\s\s\r\nb
+find \s\s
+want
+|a   |
+|    |
+|b   |
+cursor 3 2
+find nothing
+end

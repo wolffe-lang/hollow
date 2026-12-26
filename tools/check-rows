@@ -150,8 +150,8 @@ def judge(label, out, end, wanted, quiet, failures):
         print(out)
 
 
-def whole(family, engines, wanted, quiet, failures, full=False):
-    """A family that is one run, and must print each of `wanted` once. With `full`, a longer native run follows."""
+def whole(family, engines, wanted, quiet, failures):
+    """A family that is one run, and must print each of `wanted` once."""
     home = stage(family)
     if "native" in engines:
         build(home)
@@ -161,9 +161,6 @@ def whole(family, engines, wanted, quiet, failures, full=False):
         judge(f"{engine} {family}", outs[engine], end, wanted, quiet, failures)
     if len(set(outs.values())) > 1:
         failures.append(f"{family}: the engines printed different things")
-    if full and "native" in engines:
-        out, end = observe("native", home, ["full"])
-        judge(f"native {family}, full", out, end, wanted, quiet, failures)
     return len(wanted)
 
 
@@ -454,11 +451,23 @@ def window(server, keep, editor, quiet, failures):
                         "up shift", *away],
               "ended": ["type q"],
               # 77 rows at 20 a second.
-              "beyond": ["point 41 40", "press left", "point 41 -60", "pause 6000", "release left", *away]}
+              "beyond": ["point 41 40", "press left", "point 41 -60", "pause 6000", "release left", *away],
+              # Finding. The view is at the bottom again and nothing is selected.
+              "opened": ["key shift+end", "pause 500", "point 41 40", "click left", *away, "key ctrl+shift+f"],
+              "found": ["type line 5"], "older": ["key enter"], "newer": ["key shift+enter"], "no.more": ["key down"] * 2,
+              # What was typed is on the last row, so the line goes to the first.
+              "last.row": ["key escape", "key shift+end", "key ctrl+shift+f", "type qq"], "nothing": ["type 9"],
+              "shorter": ["key backspace"], "closed": ["key escape"]}
     top |= {x: 78 for x in ("drag", "click", "word", "line", "shift", "ended")} | {"beyond": 1}
     marks = {"drag": (2, 5, 3, 3), "word": (2, 5, 2, 7), "line": (2, 0, 2, 80), "shift": (2, 5, 4, 4), "beyond": (0, 5, 24, 0)}
-    typed = {"typed": 1} | {x: 1 for x in ("drag", "click", "word", "line", "shift")} | {"ended": 2}
-    steps = ["limit 40000", "wait windows 1", "resize 640 384", "wait title written", "screen 0 0"]
+    finds = {"opened": (23, "", ""), "found": (23, "line 5", ""), "older": (23, "line 5", ""), "newer": (23, "line 5", ""),
+             "no.more": (23, "line 5", "no more below"), "last.row": (0, "qq", ""), "nothing": (0, "qq9", "not found"),
+             "shorter": (0, "qq", ""), "closed": None}
+    top |= {"opened": 78, "found": 47, "older": 47, "newer": 47, "no.more": 47} | {x: 78 for x in ("last.row", "nothing", "shorter", "closed")}
+    marks |= {"found": (12, 0, 12, 6), "older": (11, 0, 11, 6), "newer": (12, 0, 12, 6), "no.more": (12, 0, 12, 6)}
+    marks |= {x: (23, 0, 23, 2) for x in ("last.row", "nothing", "shorter", "closed")}
+    typed = {"typed": 1} | {x: 1 for x in ("drag", "click", "word", "line", "shift")} | {"ended": 2} | {x: 2 for x in finds}
+    steps = ["limit 60000", "wait windows 1", "resize 640 384", "wait title written", "screen 0 0"]
     for name, some in stops.items():
         steps += [*some, "pause 400", f"save {at}/{name}.px"]
     (at / "steps").write_text("\n".join([*steps, "close", "wait exit 0", ""]))
@@ -476,10 +485,30 @@ def window(server, keep, editor, quiet, failures):
                  for r, line in enumerate(text) for c, x in enumerate(line) if x != " "]
         if first == 78:
             draw.append(f"fill {8 * typed.get(name, 0)} 368 8 16 d0d0d0")
+        if finds.get(name):
+            row, sought, told = finds[name]
+            line = f" find: {sought} ".ljust(79 - len(told)) + told + " "
+            draw += [f"fill 0 {16 * row} 640 16 d0d0d0", f"fill {8 * (7 + len(sought))} {16 * row} 8 16 101418"]
+            draw += [f"cell {row} {c} {x} 101418 d0d0d0" for c, x in enumerate(line) if x != " "]
         got = drawer["picture"]({"name": name, "grid": [24, 80], "behind": "101418", "input": "", "draw": draw}, glyphs)
         names = {x.split()[1]: x.split()[2] for x in got if x.startswith("colour ")}
         why = unlike(at / f"{name}.px", ["".join(names[c] for c in x[4:]) for x in got if x.startswith("row ")])
-        say(f"window.{'select' if name in marks or name in ('click', 'ended') else 'view'}.{name}", not why, f"{why}; {said}")
+        kind = "find" if name in finds else "select" if name in marks or name in ("click", "ended") else "view"
+        say(f"window.{kind}.{name}", not why, f"{why}; {said}")
+    shutil.rmtree(at, ignore_errors=True)
+
+    # Whose a key is. The program asks for every key and its release. Ctrl and Shift went down before the line was there, so
+    # their release is the program's; of F, of what is typed into the line and of Escape it hears nothing. Num Lock is on,
+    # which counts 128.
+    at = place()
+    (at / "steps").write_text("\n".join([
+        "limit 20000", "wait windows 1", "wait title ready", "down ctrl", "down shift", "key f", "up shift", "up ctrl", "type ab",
+        "down escape", "pause 200", "up escape", "type z", "pause 500", "close", "wait exit 0", ""]))
+    script = "stty raw -echo; printf '\\033[>11u\\033]2;ready\\007'; exec cat > ../heard"
+    said = scene_of(server, at, at / "home", variables(at), [program, "-e", "/bin/sh", "-c", script])
+    heard = (at / "heard").read_bytes() if (at / "heard").exists() else b""
+    want = b"\x1b[57442;133u\x1b[57441;134u\x1b[57441;133:3u\x1b[57442;129:3u\x1b[122;129u\x1b[122;129:3u"
+    say("window.find.keys", heard == want, f"{heard}; {said}")
     shutil.rmtree(at, ignore_errors=True)
 
     # The editor in the window. What the server's screen shows must be the picture of the grid that the editor's session has,
@@ -727,6 +756,10 @@ def idle(server, editor, quiet, failures):
         "idle.selecting": ("i=0; while [ $i -lt 60 ]; do i=$((i+1)); echo line $i; done; printf '\\033]2;full\\007'; read x",
                            ["wait windows 1", "wait title full", "point 100 100", "press left", "point 100 -100", "pause 4000"],
                            ["release left"]),
+        # The line is there, and what was sought is nowhere in a full history.
+        "idle.finding": ("yes | head -n 6000000; printf '\\033]2;full\\007'; read x",
+                         ["limit 60000", "wait windows 1", "wait title full", "key ctrl+shift+f", "type yn", "pause 3000"],
+                         ["key escape"]),
         # Not idle: a line a second. Without it a count that is always 0 would make every row green.
         "idle.counter": ("i=0; while :; do i=$((i+1)); echo line $i; sleep 1; done", first, []),
     }
@@ -881,7 +914,10 @@ def main():
     if a.family in (None, "keys"):
         checked += whole("keys", engines, keys(), a.quiet, failures)
     if a.family in (None, "hostile"):
-        checked += whole("hostile", engines, printed("hostile"), a.quiet, failures, full=True)
+        named = printed("hostile")
+        cut = named.index("hostile.kept")
+        parts = {("screen",): named[:cut], ("kept",): named[cut:]}
+        checked += pieces("hostile", engines, parts, {(*x, "full"): y for x, y in parts.items()}, a.quiet, failures)
     if a.family in (None, "pace"):
         checked += whole("pace", engines, printed("pace"), a.quiet, failures)
     if a.family in (None, "look"):

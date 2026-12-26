@@ -190,6 +190,76 @@ fn altered(mut s: int, mut stayed: int) -> str {
     ""
 }
 
+// Look for a piece of a random text, from the newest to the oldest and back, a row at a time. The text is of few
+// letters, so that there are many matches, also over the edges of rows. It is compared with a plain search
+// in what one gets when everything is selected.
+fn sought(mut s: int, length: int) -> str {
+    let rows = 1 + next(mut s) % 4
+    let cols = 2 + next(mut s) % 9
+    var t = vt.new(rows, cols, state.theme())
+    vt.keep_most(mut t, 16384)
+    let pieces: List[str] = ["a", "b", "A", " ", "ab", "\r\n", "\x1b[31m", "\x1b[m"]
+    for i in 0..length {
+        let b = pieces[next(mut s) % 8].bytes()
+        vt.feed(mut t, b, b.len)
+    }
+    vt.view_oldest(mut t)
+    vt.arrange(mut t)
+    vt.press(mut t, 0, 0, vt.CHARACTERS)
+    vt.view_newest(mut t)
+    vt.arrange(mut t)
+    vt.drag(mut t, rows - 1, 2 * cols)
+    let all = vt.marked_text(mut t)
+    vt.unmark(mut t)
+    var piece = List[byte]()
+    let letters: List[str] = ["a", "b", "A", " "]
+    let capital = next(mut s) % 3 == 0
+    for i in 0..1 + next(mut s) % 4 {
+        for x in letters[next(mut s) % 4].bytes() {
+            (mut piece).push(if x as int == 65 && !capital then 97 as byte else x)
+        }
+    }
+    var fold = true
+    for x in piece { if x as int == 65 { fold = false } }
+    var many = 0
+    for i in 0..all.len {
+        if i + piece.len > all.len { break }
+        var same = true
+        for k in 0..piece.len {
+            let x = all[i + k] as int
+            if (if fold && x == 65 then 97 else x) != piece[k] as int { same = false }
+        }
+        if same { many += 1 }
+    }
+    let up = walk(mut t, piece, true, fold)
+    // The last step up found nothing, so the oldest match is still selected.
+    let down = if many > 0 then walk(mut t, piece, false, fold) + 1 else 0
+    if up == many && down == many { return "" }
+    "{rows} by {cols}: {many} of {str_from_utf8(piece) else "?"}, {up} up, {down} down"
+}
+
+// How many matches there are that way, or -1 when something else was selected.
+fn walk(mut t: vt.Vt, piece: List[byte], older: bool, fold: bool) -> int {
+    var n = 0
+    loop {
+        vt.arrange(mut t)
+        vt.find(mut t, piece, older, n > 0 || !older)
+        var came = vt.SEARCHING
+        while came == vt.SEARCHING { came = vt.search(mut t, 1) }
+        if came != vt.FOUND { return n }
+        n += 1
+        let got = vt.marked_text(mut t)
+        if got.len != piece.len { return -1 }
+        for i in 0..got.len {
+            let x = got[i] as int
+            if (if fold && x == 65 then 97 else x) != piece[i] as int { return -1 }
+        }
+        let (first, _last) = vt.rows_marked(t)
+        if first < 0 { return -2 }
+    }
+    n
+}
+
 fn check(name: str, ok: bool, got: str) {
     if ok { print("PASS {name}") } else { print("FAIL {name} (got {got})") }
 }
@@ -228,8 +298,16 @@ fn spoken(b: List[byte]) -> bool {
     true
 }
 
+// One part of the tests, since the checked machine has only so many steps for a program: `screen` or `kept`,
+// and `full` behind it for many more rounds.
 fn main() {
-    let full = env_args().len > 0
+    let args = env_args()
+    let full = args.len > 1
+    if args[0] == "screen" { screen(full) } else { kept(full) }
+    print("DONE hostile")
+}
+
+fn screen(full: bool) {
     var s = 20261225
     var bad = ""
     var said = true
@@ -345,6 +423,10 @@ fn main() {
         }
     }
     check("hostile.many.clusters", wrong == "", wrong)
+}
+
+fn kept(full: bool) {
+    var s = 20261226
     // Every row that leaves the screen, against a copy taken just before it left.
     var lost = List[byte]()
     for round in 0..if full then 3000 else 3 {
@@ -376,6 +458,15 @@ fn main() {
         strange.len == 0 && enough,
         "{stayed}: {str_from_utf8(strange) else "?"}",
     )
+    // Every match is found, once, in order, and shown.
+    var missed = List[byte]()
+    for round in 0..if full then 4000 else 1 {
+        region one {
+            let wrong = sought(mut s, if full then 120 else 16)
+            if missed.len == 0 { for x in wrong.bytes() { (mut missed).push(x) } }
+        }
+    }
+    check("hostile.found", missed.len == 0, str_from_utf8(missed) else "?")
     // At the cap the oldest go. The rows are numbered, and of any length.
     var over = ""
     for most in [4096, 10000, 40000] {
@@ -459,5 +550,4 @@ fn main() {
     }
     let long = "{vt.kept(t)} rows, row {bad} is not what it was"
     check("hostile.kept.longer.than.a.block", bad < 0 && vt.kept(t) >= 10, long)
-    print("DONE hostile")
 }
