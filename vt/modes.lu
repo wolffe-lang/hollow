@@ -277,6 +277,8 @@ pub fn resize(mut t: Vt, rows: int, cols: int) {
     for c in cells { (mut t.cells).push(copy c) }
     (mut t.wrapped).reset()
     for w in wrapped { (mut t.wrapped).push(w) }
+    (mut t.reach).reset()
+    for r in 0..2 * rows { (mut t.reach).push(cols) }
     t.rows = rows
     t.cols = cols
     t.top = 0

@@ -53,6 +53,7 @@ fn run(mut t: Vt, b: List[byte], from: int, n: int) -> int {
     let pen = t.pen_text + WIDTH_AT
     let ink = t.pen_ink
     lay(mut t.cells, at, b, from, k, pen, ink)
+    reached(mut t, t.row, t.col + k)
     t.dirty[t.row] = true
     t.grouping = unicode.gb_init()
     let _starts = unicode.gb_boundary(mut t.grouping, b[from + k - 1] as int)
@@ -147,6 +148,7 @@ fn text(mut t: Vt, b: List[byte], from: int, n: int) -> int {
         let ink = t.cells[row + col].ink
         t.cells[row + col] = Cell { text: EMPTY, ink: ink }
     }
+    reached(mut t, t.row, col)
     t.dirty[t.row] = true
     t.grouping = unicode.GbState { prev_gcb: last_kind / 4 & 15, flags: last_kind / 64 }
     t.joins = true
@@ -215,6 +217,7 @@ fn put(mut t: Vt, what: int) {
     let at = start(t, t.row) + t.col
     t.cells[at] = Cell { text: t.pen_text + what, ink: t.pen_ink }
     if w == 2 { t.cells[at + 1] = Cell { text: t.pen_text, ink: t.pen_ink } }
+    reached(mut t, t.row, t.col + w)
     t.dirty[t.row] = true
     t.joins = true
     t.last_row = t.row
@@ -244,6 +247,7 @@ fn join(mut t: Vt, c: int) {
     if grown {
         split(mut t, t.last_row, t.last_col + 1, t.last_col + 2)
         t.cells[at + 1] = Cell { text: pen, ink: old.ink }
+        reached(mut t, t.last_row, t.last_col + 2)
         if t.row == t.last_row && t.col == t.last_col + 1 { advance(mut t, 1) }
     }
     t.cells[at] = Cell { text: pen + t.latest, ink: old.ink }

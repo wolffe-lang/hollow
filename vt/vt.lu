@@ -37,6 +37,8 @@ pub struct Vt {
     other_top: int,
     alternate: bool,
     wrapped: List[bool],
+    // Of each row of the ring, the column from which on it is blank and without a colour, or more.
+    reach: List[int],
     dirty: List[bool],
     redraw: bool,
     // The cursor. `waiting`: the last column was just written, and the next
@@ -158,6 +160,7 @@ pub fn new(rows: int, cols: int, theme: Theme) -> Vt {
         other_top: 0,
         alternate: false,
         wrapped: many(2 * rows, false),
+        reach: numbers_of(2 * rows, 0),
         dirty: many(rows, true),
         redraw: true,
         row: 0,

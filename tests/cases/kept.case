@@ -317,3 +317,17 @@ want
 cursor 3 2
 above 1
 end
+
+case kept.an.erased.row.with.a.colour
+size 2 6
+in \e[41m\e[K\e[m\r\na\r\nb
+up 1
+want
+|      |
+|a     |
+:aaaaaa:
+:......:
+a = bg1
+cursor 2 2
+above 1
+end

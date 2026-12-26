@@ -426,7 +426,7 @@ fn keep(mut t: Vt, row: int) {
             ends = DID_NOT_FIT
         }
     } else {
-        n = filled(t.cells, s, n)
+        n = filled(t.cells, s, t.reach[ring(t, row)])
     }
     // Most rows are only letters, so that is tried first, unless one of three cells says otherwise.
     var size: int = 1 + (n + 7) / 8

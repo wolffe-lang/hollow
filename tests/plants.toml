@@ -421,6 +421,22 @@ family = "window"
 red = ["window.memory.short.history"]
 
 [[plant]]
+name = "forget how far a row was written"
+file = "vt/print.lu"
+within = "fn put("
+edits = [["    reached(mut t, t.row, t.col + w)\n", ""]]
+family = "hostile"
+red = ["hostile.kept"]
+
+[[plant]]
+name = "take an erased row with a colour for a blank one"
+file = "vt/screen.lu"
+within = "fn erase("
+edits = [["    if behind != 0 { reached(mut t, row, b) }\n", ""]]
+family = "vt"
+red = ["kept.an.erased.row.with.a.colour"]
+
+[[plant]]
 name = "leave the view on a row that has gone"
 file = "vt/kept.lu"
 within = "fn drop_oldest("

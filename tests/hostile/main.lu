@@ -157,6 +157,7 @@ fn broken(mut t: vt.Vt) -> str {
     if c.row < 0 || c.row >= rows || c.col < 0 || c.col >= cols {
         return "the cursor at {c.row},{c.col}"
     }
+    if !vt.blank_beyond(t) { return "something where a row is said to be blank" }
     if c.waiting && c.col != cols - 1 { return "waiting at column {c.col}" }
     for r in 0..rows {
         var left = 1
