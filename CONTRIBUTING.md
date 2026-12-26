@@ -31,6 +31,7 @@ Every sequence in `tests/cases/SET` must be named by a case, and `tools/check-ro
 ## The code
 
 - `vt/` turns bytes into cells. It reads no clock, no file and no environment, and it knows nothing about pixels.
+  `vt/kept.lu` packs the rows that leave the screen into one store of bytes, and lays out what the view shows of them.
 - `unicode/` is copied from [yew](https://github.com/wolffe-lang/yew), so that the terminal and the editor agree on how wide a
   character is. Change it there. `tools/check-source` compares copied files with the digests in the `PIN` beside them.
 - `horizon/` is copied from [horizon](https://github.com/wolffe-lang/horizon): the generated client of the display protocol and

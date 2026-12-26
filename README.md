@@ -6,8 +6,8 @@ draws the cells.
 
 **Status: early.** A shell runs in a window: hollow draws its cells in an 8x16 bitmap font, tells it its size, and sends it
 the keys. The [yew](https://github.com/wolffe-lang/yew) editor runs correctly against the same terminal without a window, and
-what it wrote there is shown in a window pixel for pixel. There is no mouse, no scrollback and no copying yet, and nothing
-has run on PAX.
+what it wrote there is shown in a window pixel for pixel. The wheel and Shift with PageUp, PageDown, Home
+and End show what left the screen. There is no copying yet, programs do not get the mouse, and nothing has run on PAX.
 
 ## What it promises
 
@@ -19,8 +19,17 @@ has run on PAX.
   threads may run in that time.
 - **Your program gets the keys.** hollow will keep only these for itself, and only once each does something: Ctrl+Shift with C
   (copy), V (paste), F (find), N (new window), `+`, `-` and 0 (text size). Every other Ctrl+Shift key goes to the program.
+  Shift with PageUp, PageDown, Home and End moves the view, but not while a program has the whole window: then it gets them.
 - **Tests first.** A row is committed failing before the code that turns it green, and planted faults show that the rows can
   fail.
+
+## What it keeps
+
+What leaves the top of the screen is kept until the window closes, in memory only and never in a file. A program that never
+stops writing would take all the memory there is, so there is an end to it, counted in bytes: **32 MiB**, about 460,000 lines
+of 60 letters. Then the oldest lines go. The end is yours to move: `hollow --history 500` for 500 MiB, `--history all` for no
+end, `--history none` to keep nothing. `clear` and any program that sends `CSI 3 J` empties it. A program on the alternate
+screen, such as an editor, leaves nothing behind. Lines are laid out anew for the width of the window when they are shown.
 
 There are no tabs and no splits, and there will be none: the desktop arranges windows. The cursor does not blink.
 

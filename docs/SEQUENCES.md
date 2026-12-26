@@ -12,7 +12,7 @@ a choice.
 | Cursor | `CSI n A B C D E F G I Z a e`, `` CSI n ` ``, `CSI row ; col H` and `f`, `CSI n d` |
 | Save and restore | `ESC 7`, `ESC 8`; `CSI s`, `CSI u`, only without numbers |
 | Lines | `ESC D`, `ESC E`, `ESC M`; `CSI n L M S T`; region `CSI top ; bottom r` |
-| Erase | `CSI n J` (0, 1, 2; 3 does nothing), `CSI n K` (0, 1, 2), `CSI n X`. Erased cells take the background in force |
+| Erase | `CSI n J` (0, 1, 2; 3 forgets what left the screen), `CSI n K` (0, 1, 2), `CSI n X`. Erased cells take the background in force |
 | Characters | `CSI n @`, `CSI n P`, `CSI n b` |
 | Tabs | `ESC H`, `CSI 0 g`, `CSI 3 g` |
 | Character sets | `ESC ( B`, `ESC ( 0`, `ESC ) B`, `ESC ) 0`. Any other set reads as ASCII |
