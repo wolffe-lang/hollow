@@ -68,6 +68,7 @@ fn erase(mut t: Vt, row: int, from: int, to: int) {
 }
 
 fn erase_screen(mut t: Vt, which: int) {
+    if which == 3 { forget_kept(mut t) }
     if which > 2 { return }
     let row = t.row
     if which == 0 { erase(mut t, row, t.col, t.cols) }
@@ -103,7 +104,11 @@ fn wipe(mut t: Vt, row: int) {
 fn scroll_region(mut t: Vt, n: int) {
     let a = t.first
     let b = t.last
-    if n > 0 { scroll_up(mut t, a, b, n) } else { scroll_down(mut t, a, b, -n) }
+    if n > 0 {
+        scroll_up(mut t, a, b, n)
+    } else {
+        scroll_down(mut t, a, b, -n)
+    }
 }
 
 // Rows `a` to `b`, both included, go up by `n`; blank ones follow.

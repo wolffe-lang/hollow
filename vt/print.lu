@@ -303,6 +303,10 @@ fn collect(mut t: Vt) {
         let text = t.cells[i].text
         if text & CLUSTER != 0 { used[text & CODE_ALL] = true }
     }
+    for i in 0..t.kept.cells.len {
+        let text = t.kept.cells[i].text
+        if text & CLUSTER != 0 { used[text & CODE_ALL] = true }
+    }
     if t.latest & CLUSTER != 0 { used[t.latest & CODE_ALL] = true }
     var numbers = Map[str, int]()
     for i in 0..used.len {

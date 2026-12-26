@@ -94,7 +94,14 @@ pub fn caret(t: vt.Vt, focused: bool) -> Caret {
     } else {
         BAR
     }
-    Caret { row: c.row, col: if half then c.col - 1 else c.col, form: form }
+    // With the view above the bottom, the cursor is further down, or out of sight.
+    let row = c.row + vt.above(t)
+    let sight = row < vt.rows(t)
+    Caret {
+        row: if sight then row else 0,
+        col: if half then c.col - 1 else c.col,
+        form: if sight then form else NONE,
+    }
 }
 
 /// The look of the cell at a place, with the cursor at `c`.
@@ -122,7 +129,7 @@ fn seen(paper: int, first: int, second: int) -> int {
 }
 
 fn at(t: vt.Vt, row: int, col: int, c: Caret, flipped: bool) -> Look {
-    let cell = vt.cell(t, row, col)
+    let cell = vt.seen(t, row, col)
     let wide = vt.width(cell)
     if wide == 0 { return Look { face: SECOND, colours: 0, mark: 0 } }
     let a = vt.attributes(cell)

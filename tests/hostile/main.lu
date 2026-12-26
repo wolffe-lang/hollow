@@ -91,6 +91,57 @@ fn marked(i: int) -> List[byte] {
     out
 }
 
+// All there is to see of a row of the view.
+fn shown(t: vt.Vt, row: int) -> str {
+    var out = ""
+    for k in 0..vt.cols(t) {
+        let c = vt.seen(t, row, k)
+        if vt.width(c) == 0 { continue }
+        out = out + vt.cell_text(t, c)
+        let a = vt.attributes(c)
+        let kind = vt.foreground(c) + vt.background(c) + vt.line_colour(c) + a
+        if kind != 0 {
+            out = out + "<{a} {vt.foreground(c)} {vt.background(c)} {vt.line_colour(c)}>"
+        }
+    }
+    out
+}
+
+// What is wrong with the rows that are kept of this text, or nothing. A repeated character may
+// write rows and push them out with one byte, so after one the count begins anew.
+fn departed(rows: int, cols: int, b: List[byte]) -> str {
+    var t = vt.new(rows, cols, state.theme())
+    vt.keep_most(mut t, 1048576)
+    var left = List[str]()
+    for x in b {
+        var now = List[str]()
+        for r in 0..rows { (mut now).push(shown(t, r)) }
+        let before = vt.kept(t)
+        let one: List[byte] = [x]
+        vt.feed(mut t, one, 1)
+        let more = vt.kept(t) - before
+        if more > 0 && x as int == 98 {
+            left = List[str]()
+            vt.keep_most(mut t, 1048576)
+            continue
+        }
+        if more < 0 { left = List[str]() }
+        let new = if more < 0 then vt.kept(t) else more
+        for r in 0..new { (mut left).push(copy now[r]) }
+    }
+    if vt.modes(t).alternate { return "" }
+    if vt.kept(t) != left.len { return "{vt.kept(t)} rows of {left.len}" }
+    vt.view_oldest(mut t)
+    for i in 0..left.len {
+        vt.arrange(mut t)
+        let got = shown(t, 0)
+        if got != left[i] { return "{cols} columns, row {i}: {got} is not {left[i]}" }
+        vt.scroll_view(mut t, -1)
+    }
+    if left.len > 0 && !vt.at_bottom(t) { return "not at the bottom" }
+    ""
+}
+
 fn check(name: str, ok: bool, got: str) {
     if ok { print("PASS {name}") } else { print("FAIL {name} (got {got})") }
 }
@@ -241,5 +292,44 @@ fn main() {
         }
     }
     check("hostile.many.clusters", wrong == "", wrong)
+    // Every row that leaves the screen, against a copy taken just before it left.
+    var lost = List[byte]()
+    for round in 0..if full then 3000 else 3 {
+        region one {
+            var b = List[byte]()
+            let rows = 2 + next(mut s) % 4
+            let cols = 1 + next(mut s) % 14
+            write(mut s, mut b, if full then 80 else 30)
+            if round % 2 == 1 { sow(mut s, mut b, 200) }
+            let why = departed(rows, cols, b)
+            if why != "" && lost.len == 0 {
+                for x in "round {round}: {why}".bytes() { (mut lost).push(x) }
+            }
+        }
+    }
+    check("hostile.kept", lost.len == 0, str_from_utf8(lost) else "?")
+    // At the cap the oldest go. The rows are numbered, and of any length.
+    var over = ""
+    for most in [600, 1000, 4096] {
+        var t = vt.new(3, 30, state.theme())
+        vt.keep_most(mut t, most)
+        for i in 0..if full then 3000 else 60 {
+            let line = "{i} \x1b[3{i % 8}m{"abcdefghijklmnopqrstuvwxyz"[0..next(mut s) % 26]}\x1b[m\r\n".
+                bytes()
+            vt.feed(mut t, line, line.len)
+            if vt.kept_bytes(t) > most { over = "{vt.kept_bytes(t)} bytes of {most}" }
+        }
+        let last = (if full then 3000 else 60) - 3
+        let first = last + 1 - vt.kept(t)
+        if vt.kept(t) < 5 { over = "only {vt.kept(t)} rows in {most}" }
+        vt.view_oldest(mut t)
+        for i in first..last + 1 {
+            vt.arrange(mut t)
+            let got = shown(t, 0)
+            if over == "" && !got.starts_with("{i} ") { over = "row {i} of {most} is {got}" }
+            vt.scroll_view(mut t, -1)
+        }
+    }
+    check("hostile.kept.at.the.cap", over == "", over)
     print("DONE hostile")
 }

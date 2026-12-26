@@ -76,6 +76,7 @@ pub fn written(b: List[byte]) -> str {
 
 /// The lines, each ended by a line feed. `replies` is what was answered so far.
 pub fn lines(mut t: vt.Vt, replies: List[byte]) -> str {
+    vt.arrange(mut t)
     let rows = vt.rows(t)
     let cols = vt.cols(t)
     var out = ""
@@ -85,7 +86,7 @@ pub fn lines(mut t: vt.Vt, replies: List[byte]) -> str {
         var line = "|"
         var marks = ":"
         for c in 0..cols {
-            let cell = vt.cell(t, r, c)
+            let cell = vt.seen(t, r, c)
             if vt.width(cell) != 0 { line = line + vt.cell_text(t, cell) }
             let s = style(cell)
             if s == "" {
@@ -112,6 +113,7 @@ pub fn lines(mut t: vt.Vt, replies: List[byte]) -> str {
     if !at.visible { out = out + " hidden" }
     if at.shape != 0 { out = out + " shape {at.shape}" }
     out = out + "\n"
+    if !vt.at_bottom(t) { out = out + "above {vt.above(t)}\n" }
     let m = vt.modes(t)
     var on = ""
     if m.alternate { on = on + " alt" }

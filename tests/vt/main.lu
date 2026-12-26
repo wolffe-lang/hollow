@@ -10,6 +10,8 @@ struct Step {
     bytes: List[byte],
     rows: int,
     cols: int,
+    // How many rows the view goes up.
+    up: int,
 }
 
 fn digit(c: int) -> int {
@@ -92,6 +94,12 @@ fn play(rows: int, cols: int, steps: List[Step], cut: int) -> str {
             vt.resize(mut t, s.rows, s.cols)
             continue
         }
+        if s.up != 0 {
+            vt.scroll_view(mut t, s.up)
+            // As before each picture. What comes later must make it do so again.
+            vt.arrange(mut t)
+            continue
+        }
         var at = 0
         while at < s.bytes.len {
             var end = s.bytes.len
@@ -160,9 +168,13 @@ fn main() -> !int {
             cols = c
         } else if line.starts_with("resize ") {
             let (r, c) = numbers(line[7..])
-            (mut steps).push(Step { bytes: List[byte](), rows: r, cols: c })
+            (mut steps).push(Step { bytes: List[byte](), rows: r, cols: c, up: 0 })
         } else if line.starts_with("in ") {
-            (mut steps).push(Step { bytes: unescape(line[3..]), rows: 0, cols: 0 })
+            (mut steps).push(Step { bytes: unescape(line[3..]), rows: 0, cols: 0, up: 0 })
+        } else if line.starts_with("up ") {
+            (mut steps).push(Step { bytes: List[byte](), rows: 0, cols: 0, up: number(line[3..]) })
+        } else if line.starts_with("down ") {
+            (mut steps).push(Step { bytes: List[byte](), rows: 0, cols: 0, up: -number(line[5..]) })
         } else if line != "" && !line.starts_with("#") && !line.starts_with("covers ") {
             print("FAIL a line that means nothing: {line}")
         }

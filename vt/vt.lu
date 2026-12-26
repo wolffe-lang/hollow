@@ -98,6 +98,7 @@ pub struct Vt {
     numbers: Map[str, int],
     unused: List[int],
     // What was found out about characters and need not be looked up again: see print.lu.
+    kept: Kept,
     kind_of: List[int],
     kinds: List[int],
     joined_of: List[int],
@@ -210,6 +211,7 @@ pub fn new(rows: int, cols: int, theme: Theme) -> Vt {
         clusters: List[str](),
         numbers: Map[str, int](),
         unused: List[int](),
+        kept: nothing_kept(),
         kind_of: numbers_of(ANSWERS, -1),
         kinds: numbers_of(ANSWERS, 0),
         joined_of: numbers_of(ANSWERS, -1),
@@ -261,12 +263,15 @@ pub fn title(t: Vt) -> str {
     str_from_utf8(copy t.title) else ""
 }
 
-/// The rows that a picture must draw again, counted from 0, and forget them. The cursor is
-/// not among them.
+/// The rows of the view that a picture must draw again, counted from 0, and forget them. The
+/// cursor is not among them.
 pub fn take_changed(mut t: Vt) -> List[int] {
     var out = List[int]()
+    // Above the bottom, either all rows may show something else, or only kept ones are seen.
+    let away = t.kept.line >= 0
+    let all = t.redraw || t.kept.stale || away && t.kept.above < t.rows
     for r in 0..t.rows {
-        if t.redraw || t.dirty[r] { (mut out).push(r) }
+        if all || t.dirty[r] && !away { (mut out).push(r) }
         t.dirty[r] = false
     }
     t.redraw = false

@@ -1,0 +1,319 @@
+# Rows that left the screen, and the view that shows them. `up` and `down` move the view. The cursor's
+# place is the one on the screen, wherever the view is.
+
+case kept.up
+size 3 6
+in one\r\ntwo\r\nthree\r\nfour\r\nfive
+up 1
+want
+|two   |
+|three |
+|four  |
+cursor 3 5
+above 1
+end
+
+case kept.stops.at.the.oldest
+size 3 6
+in one\r\ntwo\r\nthree\r\nfour\r\nfive
+up 9
+want
+|one   |
+|two   |
+|three |
+cursor 3 5
+above 2
+end
+
+case kept.down
+size 3 6
+in one\r\ntwo\r\nthree\r\nfour\r\nfive
+up 2
+down 1
+want
+|two   |
+|three |
+|four  |
+cursor 3 5
+above 1
+end
+
+case kept.down.to.the.bottom
+size 3 6
+in one\r\ntwo\r\nthree\r\nfour\r\nfive
+up 2
+down 2
+want
+|three |
+|four  |
+|five  |
+cursor 3 5
+end
+
+case kept.view.stays
+size 3 6
+in one\r\ntwo\r\nthree\r\nfour\r\nfive
+up 2
+in \r\nsix\r\nseven
+want
+|one   |
+|two   |
+|three |
+cursor 3 6
+above 3
+end
+
+case kept.view.stays.half.above
+size 3 6
+in one\r\ntwo\r\nthree\r\nfour\r\nfive
+up 1
+in \r\nsix
+want
+|two   |
+|three |
+|four  |
+cursor 3 4
+above 2
+end
+
+case kept.not.under.a.heading
+size 4 6
+in head\e[2;4r\e[2;1Ha\r\nb\r\nc\r\nd
+up 1
+want
+|head  |
+|b     |
+|c     |
+|d     |
+cursor 4 2
+end
+
+case kept.over.a.footing
+size 3 6
+in \e[3;1Hfoot\e[1;2ra\r\nb\r\nc
+up 1
+want
+|a     |
+|b     |
+|c     |
+cursor 2 2
+above 1
+end
+
+case kept.scrolled.up
+covers CSI S
+size 3 6
+in a\r\nb\r\nc\e[2S
+up 2
+want
+|a     |
+|b     |
+|c     |
+cursor 3 2
+above 2
+end
+
+case kept.not.when.deleted
+covers CSI M
+size 3 6
+in a\r\nb\r\nc\e[1;1H\e[M
+up 1
+want
+|b     |
+|c     |
+|      |
+cursor 1 1
+end
+
+case kept.not.on.the.alternate.screen
+size 3 6
+in a\r\nb\r\nc\r\nd\e[?1049h\e[Hx\r\ny\r\nz\r\nw
+up 1
+want
+|y     |
+|z     |
+|w     |
+cursor 3 2
+modes alt
+end
+
+case kept.back.from.the.alternate.screen
+size 3 6
+in a\r\nb\r\nc\r\nd
+up 1
+in \e[?1049h\e[Hx\r\ny\r\nz\r\nw
+in \e[?1049l
+want
+|b     |
+|c     |
+|d     |
+cursor 3 2
+end
+
+case kept.when.the.screen.is.cleared
+size 3 6
+in a\r\nb\r\nc\r\nd\e[2J
+up 1
+want
+|a     |
+|      |
+|      |
+cursor 3 2
+above 1
+end
+
+case kept.until.it.is.erased
+covers CSI J
+size 3 6
+in a\r\nb\r\nc\r\nd
+up 1
+in \e[3J
+up 1
+want
+|b     |
+|c     |
+|d     |
+cursor 3 2
+end
+
+case kept.styles
+size 3 8
+in \e[1;31mred\e[m \e[44m\s\s\e[m\r\n日é\e[4mx\e[m🚀\r\nc\r\nd\r\ne
+up 2
+want
+|red     |
+|日éx🚀  |
+|c       |
+:aaa.bb..:
+:...c....:
+:........:
+a = bold fg1
+b = bg4
+c = under1
+cursor 3 2
+above 2
+end
+
+case kept.narrower
+size 3 8
+in abcdefgh\r\n1\r\n2\r\n3
+resize 3 4
+up 2
+want
+|abcd|
+|efgh|
+|1   |
+cursor 3 2
+above 2
+end
+
+case kept.wider
+size 3 4
+in abcdefgh\r\n1\r\n2\r\n3
+resize 3 8
+up 1
+want
+|abcdefgh|
+|1       |
+|2       |
+cursor 3 2
+above 1
+end
+
+case kept.a.blank.in.the.line
+size 3 4
+in abc def\r\n1\r\n2\r\n3
+resize 3 8
+up 1
+want
+|abc def |
+|1       |
+|2       |
+cursor 3 2
+above 1
+end
+
+case kept.a.wide.character.that.did.not.fit
+size 3 5
+in 日本語\r\n1\r\n2\r\n3
+resize 3 6
+up 1
+want
+|日本語|
+|1     |
+|2     |
+cursor 3 2
+above 1
+end
+
+case kept.the.same.width
+size 3 5
+in 日本語\r\n1\r\n2\r\n3
+up 2
+want
+|日本 |
+|語   |
+|1    |
+cursor 3 2
+above 2
+end
+
+case kept.the.view.at.another.width
+size 3 8
+in abcdefgh\r\n1\r\n2\r\n3
+up 1
+resize 3 4
+want
+|abcd|
+|efgh|
+|1   |
+cursor 3 2
+above 2
+end
+
+case kept.when.rows.are.lost
+size 3 6
+in a\r\nb\r\nc
+resize 2 6
+up 1
+want
+|a     |
+|b     |
+cursor 2 2
+above 1
+end
+
+case kept.half.a.line
+size 2 4
+in abcdefgh12
+up 1
+want
+|abcd|
+|efgh|
+cursor 2 3
+above 1
+end
+
+case kept.a.line.whose.second.row.was.erased
+size 3 4
+in abcdef\r\e[K\r\n1\r\n2\r\n3
+up 2
+want
+|abcd|
+|    |
+|1   |
+cursor 3 2
+above 2
+end
+
+case kept.nothing.of.the.alternate.screen
+size 3 6
+in a\r\nb\r\nc\r\nd\e[?1049h\e[Hx\r\ny\r\nz\r\nw\e[?1049l
+up 1
+want
+|a     |
+|b     |
+|c     |
+cursor 3 2
+above 1
+end

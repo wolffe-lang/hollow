@@ -108,6 +108,7 @@ fn private_mode(mut t: Vt, mode: int, on: bool) {
         },
         _ => {},
     }
+    if t.alternate { view_newest(mut t) }
 }
 
 // 1 on, 2 off, 4 always off, 0 not known.
@@ -227,6 +228,7 @@ pub fn resize(mut t: Vt, rows: int, cols: int) {
     assert(rows >= 1 && cols >= 1, "a terminal has at least one cell")
     if rows == t.rows && cols == t.cols { return }
     let shown = screen(t)
+    let was = t.cols
     var cells = List[Cell]()
     var wrapped = List[bool]()
     var lost: List[int] = [0, 0]
@@ -284,4 +286,11 @@ pub fn resize(mut t: Vt, rows: int, cols: int) {
     t.joins = false
     t.sync = false
     t.redraw = true
+    // The view stays on the same text, as nearly as rows of another width allow.
+    if t.kept.line >= 0 {
+        let line = t.kept.line
+        let under = t.kept.under * was / cols
+        let has = rows_of(mut t, line)
+        show_from(mut t, line, if under < has then under else has - 1)
+    }
 }
