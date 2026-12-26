@@ -254,7 +254,7 @@ red = ["window.pixels.arrive"]
 name = "tell the title outside the memory of a turn"
 file = "hollow.lu"
 edits = [
-    ["    retitle(mut h)\n    horizon.write_ready(mut h.k)\n    if", "    if"],
+    ["    retitle(mut h)\n    heed_unwritten(mut h)\n    horizon.write_ready(mut h.k)\n    if", "    if"],
     ["region one { turn(mut h) }", "region one { turn(mut h) }\n        retitle(mut h)"],
 ]
 family = "window"
@@ -275,3 +275,27 @@ within = "fn retitle("
 edits = [["    if horizon.wants_write(h.k) { return }\n", ""], ["    let _sent = horizon", "    if horizon.wants_write(h.k) { return }\n    let _sent = horizon"]]
 family = "window"
 red = ["window.titles.wait.for.the.server"]
+
+[[plant]]
+name = "say nothing of a request that was not sent"
+file = "hollow.lu"
+within = "fn turn("
+edits = [["    heed_unwritten(mut h)\n", ""]]
+family = "window"
+red = ["window.refused.request.is.told"]
+
+[[plant]]
+name = "tell the server of one changed part of a picture only"
+file = "hollow.lu"
+within = "fn draw("
+edits = [["height: r.h })", "height: r.h })\n            break"]]
+family = "window"
+red = ["window.replay.inserted"]
+
+[[plant]]
+name = "draw a picture of a new size in the old place of its rows"
+file = "hollow.lu"
+within = "fn settle("
+edits = [["            rows: h.fit.rows,", "            rows: was.rows,"]]
+family = "window"
+red = ["window.replay.larger"]
