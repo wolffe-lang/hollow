@@ -467,3 +467,99 @@ within = "fn pack_letters("
 edits = [["        if what >= 128 || cells[i].ink != 0 { return false }\n", "        if what >= 128 { return false }\n"]]
 family = "hostile"
 red = ["hostile.kept"]
+
+[[plant]]
+name = "forget what is marked on the screen"
+file = "vt/marks.lu"
+within = "fn heed_marks("
+edits = [["    if !same { lose_marks(mut t) }", ""]]
+family = "vt"
+red = ["select.ends.when.written.over", "select.ends.when.erased"]
+
+[[plant]]
+name = "end a selection when its row is kept"
+file = "vt/marks.lu"
+within = "fn marks_kept("
+edits = [["            if p < 0 {", "            if p < 0 || true {"]]
+family = "vt"
+red = ["select.of.a.row.that.is.kept"]
+
+[[plant]]
+name = "do not move a selection up with its text"
+file = "vt/marks.lu"
+within = "fn marks_moved("
+edits = [["            t.marks.ends[i].row -= n\n", "            t.marks.ends[i].row -= 0\n"]]
+family = "vt"
+red = ["select.goes.up.with.its.text"]
+
+[[plant]]
+name = "cut a selected wide character in half"
+file = "vt/marks.lu"
+within = "fn span("
+edits = [[" { b.cell += 1 }", " { b.cell += 0 }"]]
+family = "vt"
+red = ["select.a.wide.character.whole"]
+
+[[plant]]
+name = "give blanks at the end of a line"
+file = "vt/marks.lu"
+within = "pub fn marked_text("
+edits = [["            if rest { while", "            if false { while"]]
+family = "vt"
+red = ["select.no.blanks.at.the.end.of.a.line"]
+
+[[plant]]
+name = "part a line where its rows are"
+file = "vt/marks.lu"
+within = "pub fn marked_text("
+edits = [["        if !is_continued(t, row) {", "        if true {"]]
+family = "vt"
+red = ["select.a.line.on.two.rows"]
+
+[[plant]]
+name = "keep a selection of rows that were erased"
+file = "vt/kept.lu"
+within = "fn forget_kept("
+edits = [["    if t.marks.begun { heed_oldest(mut t) }", ""]]
+family = "vt"
+red = ["select.ends.when.kept.rows.are.erased"]
+
+[[plant]]
+name = "move the end that is further away"
+file = "vt/marks.lu"
+within = "pub fn extend("
+edits = [["here - first < last - here", "here - first > last - here"]]
+family = "vt"
+red = ["select.extend.the.end", "select.extend.the.beginning"]
+
+[[plant]]
+name = "draw what is selected like the rest"
+file = "look/look.lu"
+within = "pub fn changes("
+edits = [["(some && vt.marked(t, row, col))", "false"]]
+family = "look"
+red = ["look.selected.is.drawn.again"]
+
+[[plant]]
+name = "go on waking up beyond the oldest row"
+file = "hollow.lu"
+within = "fn select_there("
+edits = [["!vt.at_oldest(h.t)", "true"]]
+family = "idle"
+red = ["idle.selecting"]
+
+[[plant]]
+name = "stay selected while the user types"
+file = "hollow.lu"
+within = "fn sent("
+edits = [["    vt.unmark(mut h.t)\n", ""]]
+family = "window"
+red = ["window.select.ended"]
+
+[[plant]]
+name = "never move the view beyond the edge"
+file = "hollow.lu"
+within = "fn step_on("
+edits = [["    vt.scroll_view(mut h.t, if above(h) then 1 else -1)\n", ""]]
+family = "window"
+red = ["window.select.beyond"]
