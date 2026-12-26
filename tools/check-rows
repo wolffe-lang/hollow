@@ -340,30 +340,39 @@ def unlike(saved, want):
     return best or "its first row of pixels is nowhere on the screen"
 
 
-def window(server, keep, editor, quiet, failures):
-    """hollow itself, against the display server without a screen; answers how many rows there were."""
-    # Built as it is shipped, by its manifest and with every warning refused, and not beside the modules like the other programs.
+def shipped():
+    """hollow, built as it is shipped: by its manifest and with every warning refused, not beside the modules like the
+    other programs."""
     program = WORK / "hollow"
     WORK.mkdir(parents=True, exist_ok=True)
     got = run([tool("wolf"), "build", "--release", "--deny-warnings", "hollow.lu", "-o", program], ROOT)
     if got.returncode != 0:
         print((got.stdout + got.stderr)[-4000:])
-        raise SystemExit("FAIL window: hollow does not build")
+        raise SystemExit("FAIL hollow does not build")
+    return program
+
+
+def place():
+    """A new directory for one server and one hollow."""
+    # The server refuses a directory that is a link or that others may write to, and the path of a pool in it
+    # may have 108 bytes, which a Mac's own temporary directory comes too near.
+    at = Path(tempfile.mkdtemp(prefix="hollow-", dir="/tmp")).resolve()
+    (at / "home").mkdir()
+    (at / "server").mkdir(mode=0o700)
+    return at
+
+
+def variables(at):
+    return {"PATH": "/usr/bin:/bin", "HOME": f"{at}/home", "SHELL": "/bin/sh", "LANG": "C.UTF-8", "PS1": "$ "}
+
+
+def window(server, keep, editor, quiet, failures):
+    """hollow itself, against the display server without a screen; answers how many rows there were."""
+    program = shipped()
     if keep:
         keep.mkdir(parents=True, exist_ok=True)
     rows = tomllib.loads((ROOT / "tests/window/rows.toml").read_text())["row"]
     named = []
-
-    def place():
-        # The server refuses a directory that is a link or that others may write to, and the path of a pool in it
-        # may have 108 bytes, which a Mac's own temporary directory comes too near.
-        at = Path(tempfile.mkdtemp(prefix="hollow-", dir="/tmp")).resolve()
-        (at / "home").mkdir()
-        (at / "server").mkdir(mode=0o700)
-        return at
-
-    def variables(at):
-        return {"PATH": "/usr/bin:/bin", "HOME": f"{at}/home", "SHELL": "/bin/sh", "LANG": "C.UTF-8", "PS1": "$ "}
 
     def say(name, ok, got):
         named.append(name)
