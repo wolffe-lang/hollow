@@ -110,8 +110,12 @@ fn place_at(t: Vt, row: int, col: int) -> Place {
 
 // ---- words and lines
 
-// Whether a cell belongs to a word: blanks and what often stands around a word do not, nor does a
-// colon with nothing behind it. So a path, an address and an option are one word.
+// What stands around words and is no part of them, besides a colon with nothing behind it.
+fn apart() -> str {
+    " \"'()[]\u{7b}\u{7d}<>|;,"
+}
+
+// Whether a cell belongs to a word. So a path, an address and an option are one word.
 fn in_word(t: Vt, cells: List[Cell], i: int, continued: bool) -> bool {
     let at = if i > 0 && width(cells[i]) == 0 then i - 1 else i
     let text = cells[at].text
@@ -122,7 +126,7 @@ fn in_word(t: Vt, cells: List[Cell], i: int, continued: bool) -> bool {
         return in_word(t, cells, at + 1, continued)
     }
     if c >= 128 { return c != 160 && c != 12288 }
-    for x in " \"'()[]\u{7b}\u{7d}<>|;,".bytes() { if x as int == c { return false } }
+    for x in apart().bytes() { if x as int == c { return false } }
     true
 }
 

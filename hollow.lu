@@ -37,9 +37,6 @@ const PAGE: int = 65536
 
 const NOBODY: int = -1
 
-/// How many rows the view moves for one notch of a wheel.
-const NOTCH: int = 3
-
 /// On the keyboard page of the USB HID Usage Tables.
 const HOME: int = 74
 
@@ -49,8 +46,17 @@ const END: int = 77
 
 const PAGE_DOWN: int = 78
 
+// What follows is a matter of taste: any of it can be another number, and nothing else has to change.
+
+/// How many rows the view moves for one notch of a wheel.
+const NOTCH: int = 3
+
 /// Two clicks in the same place within this many nanoseconds are a double one.
 const DOUBLE: int = 400000000
+
+/// So many rows of pixels at the upper and at the lower edge of the window count as beyond it, since beyond a
+/// window that reaches to the edge of the screen there is nowhere to go.
+const EDGE: int = 1
 
 /// While the pointer is held beyond an edge, the view moves a row each time so many nanoseconds have gone by.
 const STEP: int = 50000000
@@ -481,14 +487,13 @@ fn half_there(h: Hollow) -> int {
     if half > 2 * h.fit.cols then 2 * h.fit.cols else half
 }
 
-// Whether the pointer is beyond the upper edge, or the lower one. The last row of pixels counts, since
-// beyond a window that reaches to the edge of the screen there is nothing.
+// Whether the pointer is beyond the upper edge, or the lower one.
 fn above(h: Hollow) -> bool {
-    h.mouse_y <= 0
+    h.mouse_y < EDGE
 }
 
 fn below(h: Hollow) -> bool {
-    h.mouse_y >= h.fit.height - 1
+    h.mouse_y >= h.fit.height - EDGE
 }
 
 fn point(mut h: Hollow, x: int, y: int) {
