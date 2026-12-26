@@ -563,3 +563,83 @@ within = "fn step_on("
 edits = [["    vt.scroll_view(mut h.t, if above(h) then 1 else -1)\n", ""]]
 family = "window"
 red = ["window.select.beyond"]
+
+[[plant]]
+name = "find the last match of a row instead of the next"
+file = "vt/find.lu"
+within = "fn match_in("
+edits = [["        if !older { break }\n", ""]]
+family = "hostile"
+red = ["hostile.found"]
+
+[[plant]]
+name = "tell small letters from capitals"
+file = "vt/find.lu"
+within = "fn is_here("
+edits = [["(if s.fold then small(x) else x)", "x"]]
+family = "vt"
+red = ["find.small.and.capital"]
+
+[[plant]]
+name = "find half of a cluster"
+file = "vt/find.lu"
+within = "fn match_in("
+edits = [["        if i + n < text.len && at[i + n] < 0 { continue }\n", ""]]
+family = "vt"
+red = ["find.not.half.a.cluster"]
+
+[[plant]]
+name = "look at each row alone"
+file = "vt/find.lu"
+within = "fn match_in("
+edits = [["&& is_continued(t, last) {", "&& false {"]]
+family = "vt"
+red = ["find.over.the.edge.of.a.row"]
+
+[[plant]]
+name = "pass over a row that a match only begins in"
+file = "vt/find.lu"
+within = "fn letters_begin("
+edits = [["more && i + k == n", "false"]]
+family = "vt"
+red = ["find.half.kept"]
+
+[[plant]]
+name = "find the blanks at the end of a line"
+file = "vt/find.lu"
+within = "fn spell("
+edits = [["!goes_on_with_text(mut t, row)", "!is_continued(t, row)"]]
+family = "vt"
+red = ["find.no.blanks.at.the.end.of.a.line.of.many.rows"]
+
+[[plant]]
+name = "show a match at the edge of the view"
+file = "vt/find.lu"
+within = "fn show_place("
+edits = [["    scroll_view(mut t, t.rows / 2)\n", ""]]
+family = "vt"
+red = ["find.in.the.middle.of.the.view"]
+
+[[plant]]
+name = "lay the line over what was found"
+file = "hollow.lu"
+within = "fn line_row("
+edits = [["if last == foot then 0 else foot", "foot"]]
+family = "window"
+red = ["window.find.last.row"]
+
+[[plant]]
+name = "tell the program of a key that was not its own"
+file = "hollow.lu"
+within = "fn takes("
+edits = [["                return true\n", "                return false\n"]]
+family = "window"
+red = ["window.find.keys"]
+
+[[plant]]
+name = "go on searching when there is nothing more"
+file = "hollow.lu"
+within = "fn search_on("
+edits = [["        h.searches = false\n", ""]]
+family = "idle"
+red = ["idle.finding"]
