@@ -192,6 +192,14 @@ pub fn cell_text(mut t: Vt, c: Cell) -> str {
     str_from_utf8(unicode.utf8_encode(code)) else "\u{fffd}"
 }
 
+/// The first code point a cell shows, or 0 for a cell that was never written.
+pub fn code(mut t: Vt, c: Cell) -> int {
+    let code = c.text & CODE_ALL
+    if c.text & CLUSTER == 0 { return if c.text == EMPTY then 0 else code }
+    for ch in t.clusters[code].chars() { return ch as int }
+    0
+}
+
 fn repeat(mut t: Vt, n: int) {
     if t.latest == 0 { return }
     let most = t.rows * t.cols

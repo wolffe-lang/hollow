@@ -7,6 +7,40 @@ use vt
 /// No cursor on the cell.
 pub const NONE: int = 0
 
+/// The cell with its colours exchanged.
+pub const BLOCK: int = 1
+
+/// A line at the left of the cell.
+pub const BAR: int = 2
+
+/// A line at the foot of the cell.
+pub const UNDERLINE: int = 3
+
+/// A frame around the cell: the window does not have the keyboard.
+pub const OUTLINE: int = 4
+
+const HARD_SPACE: int = 160
+
+const ALL: int = 16777215
+
+// The places of things in `Look.face`, above 21 bits of code point.
+const COLUMNS_AT: int = 21
+
+const BOLD_AT: int = 23
+
+const UNDER_AT: int = 24
+
+const STRIKE_AT: int = 27
+
+const OVER_AT: int = 28
+
+const LINE_AT: int = 29
+
+// `face` of the second half of a wide character, and of a cell not drawn yet.
+const SECOND: int = -1
+
+const UNKNOWN: int = -2
+
 /// Where the cursor is and in what form it is drawn.
 pub struct Caret {
     pub row: int,
@@ -16,7 +50,12 @@ pub struct Caret {
 
 /// Everything one can see of a cell. Two cells that look the same are equal.
 pub struct Look {
+    // The code point, the columns, the kinds of lines and the underline's colour.
     face: int,
+    // The colour of the text in the upper half, of the paper in the lower.
+    colours: int,
+    // The cursor's form, and above it its colour.
+    mark: int,
 }
 
 /// A rectangle inside a cell, in pixels.
@@ -37,57 +76,206 @@ pub struct Run {
 /// What the cells looked like when they were last drawn.
 pub struct Shown {
     cols: int,
+    looks: List[Look],
 }
 
 /// The cursor of a terminal, in a window that has the keyboard or not.
 pub fn caret(mut t: vt.Vt, focused: bool) -> Caret {
-    Caret { row: 0, col: 0, form: NONE }
+    let c = vt.cursor(mut t)
+    let half = c.col > 0 && vt.width(vt.cell(mut t, c.row, c.col)) == 0
+    let form = if !c.visible {
+        NONE
+    } else if !focused {
+        OUTLINE
+    } else if c.shape < 3 {
+        BLOCK
+    } else if c.shape < 5 {
+        UNDERLINE
+    } else {
+        BAR
+    }
+    Caret { row: c.row, col: if half then c.col - 1 else c.col, form: form }
 }
 
 /// The look of the cell at a place, with the cursor at `c`.
 pub fn look(mut t: vt.Vt, row: int, col: int, c: Caret) -> Look {
-    Look { face: 0 }
+    let flipped = vt.modes(mut t).reverse
+    at(mut t, row, col, c, flipped)
+}
+
+fn rgb(mut t: vt.Vt, colour: int, usual: int) -> int {
+    if colour >= vt.DIRECT { return colour - vt.DIRECT }
+    vt.colour(mut t, if colour >= vt.INDEXED then colour - vt.INDEXED else usual)
+}
+
+// Two thirds of the text's colour and one of the paper's.
+fn faint(ink: int, paper: int) -> int {
+    var out = 0
+    for at in [65536, 256, 1] { out += (2 * (ink / at & 255) + (paper / at & 255)) / 3 * at }
+    out
+}
+
+// The first of these that can be seen on `paper`.
+fn seen(paper: int, first: int, second: int) -> int {
+    if first != paper { return first }
+    if second != paper then second else ALL - paper
+}
+
+fn at(mut t: vt.Vt, row: int, col: int, c: Caret, flipped: bool) -> Look {
+    let cell = vt.cell(mut t, row, col)
+    let wide = vt.width(cell)
+    if wide == 0 { return Look { face: SECOND, colours: 0, mark: 0 } }
+    let a = vt.attributes(cell)
+    var ink = rgb(mut t, vt.foreground(cell), vt.FOREGROUND)
+    var paper = rgb(mut t, vt.background(cell), vt.BACKGROUND)
+    if (a & vt.REVERSE != 0) != flipped {
+        let was = ink
+        ink = paper
+        paper = was
+    }
+    if a & vt.DIM != 0 { ink = faint(ink, paper) }
+    if a & vt.CONCEAL != 0 { ink = paper }
+    let form = if c.row == row && c.col == col then c.form else NONE
+    var mark = 0
+    if form != NONE {
+        let own = vt.colour(mut t, vt.CURSOR)
+        if form == BLOCK {
+            let was = paper
+            paper = if vt.colour_changed(mut t, vt.CURSOR) {
+                seen(was, own, ink)
+            } else {
+                seen(was, ink, own)
+            }
+            ink = was
+        } else {
+            mark = form + seen(paper, own, ink) * 8
+        }
+    }
+    var code = vt.code(mut t, cell)
+    if code == 32 || code == HARD_SPACE || a & vt.CONCEAL != 0 { code = 0 }
+    var face = code + (wide << COLUMNS_AT)
+    if a & (vt.UNDER_ALL | vt.STRIKE | vt.OVER) != 0 && a & vt.CONCEAL == 0 {
+        let under = (a & vt.UNDER_ALL) / vt.UNDER
+        if under != 0 {
+            let own = vt.line_colour(cell)
+            let line = if own == vt.DEFAULT then ink else rgb(mut t, own, vt.FOREGROUND)
+            face += (under << UNDER_AT) + (line << LINE_AT)
+        }
+        if a & vt.STRIKE != 0 { face += 1 << STRIKE_AT }
+        if a & vt.OVER != 0 { face += 1 << OVER_AT }
+    } else if code == 0 {
+        // The colour of nothing is nothing one can see.
+        ink = paper
+    }
+    if a & vt.BOLD != 0 && code != 0 { face += 1 << BOLD_AT }
+    Look { face: face, colours: ink * (ALL + 1) + paper, mark: mark }
 }
 
 /// The character, or 0 when none is to be seen.
 pub fn code(l: Look) -> int {
-    0
+    if l.face < 0 then 0 else l.face & 2097151
 }
 
 /// How many columns it takes: 1 or 2, or 0 for the second half of a wide one.
 pub fn columns(l: Look) -> int {
-    0
+    if l.face < 0 then 0 else l.face >> COLUMNS_AT & 3
 }
 
 /// The colour of the character, as `0xRRGGBB`.
 pub fn ink(l: Look) -> int {
-    0
+    l.colours / (ALL + 1)
 }
 
 /// The colour behind it.
 pub fn paper(l: Look) -> int {
-    0
+    l.colours & ALL
 }
 
 /// Whether the character is drawn twice, a pixel apart.
 pub fn is_bold(l: Look) -> bool {
-    false
+    l.face >= 0 && l.face >> BOLD_AT & 1 == 1
 }
 
 /// The lines and the cursor over the character, in the order to draw them.
 pub fn bars(l: Look) -> List[Bar] {
-    List[Bar]()
+    var out = List[Bar]()
+    if l.face < 0 { return out }
+    let across = columns(l) * vt.CELL_WIDE
+    let under = l.face >> UNDER_AT & 7
+    let line = l.face >> LINE_AT
+    if under == 2 {
+        (mut out).push(Bar { x: 0, y: 13, w: across, h: 1, colour: line })
+        (mut out).push(Bar { x: 0, y: 15, w: across, h: 1, colour: line })
+    } else if under == 3 {
+        for i in 0..across / 2 {
+            // Down and up again in eight pixels, so that neighbours join.
+            let y = if i % 4 == 0 then 15 else if i % 4 == 2 then 13 else 14
+            (mut out).push(Bar { x: i * 2, y: y, w: 2, h: 1, colour: line })
+        }
+    } else if under != 0 {
+        (mut out).push(Bar { x: 0, y: 14, w: across, h: 1, colour: line })
+    }
+    if l.face >> STRIKE_AT & 1 == 1 {
+        (mut out).push(Bar { x: 0, y: 8, w: across, h: 1, colour: ink(l) })
+    }
+    if l.face >> OVER_AT & 1 == 1 {
+        (mut out).push(Bar { x: 0, y: 0, w: across, h: 1, colour: ink(l) })
+    }
+    let form = l.mark & 7
+    let colour = l.mark >> 3
+    let high = vt.CELL_HIGH
+    if form == BAR {
+        (mut out).push(Bar { x: 0, y: 0, w: 2, h: high, colour: colour })
+    } else if form == UNDERLINE {
+        (mut out).push(Bar { x: 0, y: high - 2, w: across, h: 2, colour: colour })
+    } else if form == OUTLINE {
+        (mut out).push(Bar { x: 0, y: 0, w: across, h: 1, colour: colour })
+        (mut out).push(Bar { x: 0, y: high - 1, w: across, h: 1, colour: colour })
+        (mut out).push(Bar { x: 0, y: 1, w: 1, h: high - 2, colour: colour })
+        (mut out).push(Bar { x: across - 1, y: 1, w: 1, h: high - 2, colour: colour })
+    }
+    out
+}
+
+fn unknown() -> Look {
+    Look { face: UNKNOWN, colours: 0, mark: 0 }
 }
 
 /// Nothing drawn yet.
 pub fn unshown(rows: int, cols: int) -> Shown {
-    Shown { cols: cols }
+    var looks = List[Look]()
+    for i in 0..rows * cols { (mut looks).push(unknown()) }
+    Shown { cols: cols, looks: looks }
 }
 
 /// Forget what was drawn, and take another size.
-pub fn forget(mut s: Shown, rows: int, cols: int) {}
+pub fn forget(mut s: Shown, rows: int, cols: int) {
+    s.cols = cols
+    (mut s.looks).reset()
+    for i in 0..rows * cols { (mut s.looks).push(unknown()) }
+}
 
 /// The cells of a row that do not look as they were drawn, which counts them as drawn.
+/// A wide character is always whole in its run.
 pub fn changes(mut s: Shown, mut t: vt.Vt, row: int, c: Caret) -> List[Run] {
-    List[Run]()
+    let flipped = vt.modes(mut t).reverse
+    var out = List[Run]()
+    var from = -1
+    var whole = 0
+    for col in 0..s.cols {
+        let new = at(mut t, row, col, c, flipped)
+        let i = row * s.cols + col
+        let old = copy s.looks[i]
+        let same = old.face == new.face && old.colours == new.colours && old.mark == new.mark
+        if !same {
+            s.looks[i] = Look { face: new.face, colours: new.colours, mark: new.mark }
+            if from < 0 { from = col }
+            whole = col + columns(new)
+        } else if from >= 0 && col >= whole {
+            (mut out).push(Run { from: from, to: col })
+            from = -1
+        }
+    }
+    if from >= 0 { (mut out).push(Run { from: from, to: s.cols }) }
+    out
 }
