@@ -158,7 +158,7 @@ red = ["window.resize"]
 name = "sleep through the deadline"
 file = "hollow.lu"
 within = "fn rest("
-edits = [["pace.wait(mut h.p, time.monotonic_ns())", "-1"]]
+edits = [["pace.wait(mut h.p, now)", "-1"]]
 family = "window"
 red = ["window.forgotten.update.appears"]
 
@@ -456,7 +456,7 @@ red = ["window.view.wheel"]
 name = "type below what is seen"
 file = "hollow.lu"
 within = "fn heed("
-edits = [["        if b.len > 0 { bottom(mut h) }\n", ""]]
+edits = [["        if b.len > 0 { sent(mut h) }\n", ""]]
 family = "window"
 red = ["window.view.typed"]
 
