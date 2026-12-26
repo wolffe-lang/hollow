@@ -83,6 +83,11 @@ pub fn key(mut y: Typist, serial: int, k: Key, a: Asked) -> List[byte] {
     encode(k, a)
 }
 
+/// A key that somebody else took: its text is not to be sent either.
+pub fn mute(mut y: Typist, serial: int) {
+    y.sent = serial
+}
+
 /// The bytes for text; `cause` is the serial of the key it came from, or 0.
 pub fn text(y: Typist, cause: int, s: str) -> List[byte] {
     var out = List[byte]()

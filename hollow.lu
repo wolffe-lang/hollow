@@ -24,6 +24,7 @@ use std.fs
 use std.poll
 use std.signal
 use std.time
+use unicode
 use vt
 
 /// The most bytes read from the program in one turn.
@@ -46,6 +47,21 @@ const END: int = 77
 
 const PAGE_DOWN: int = 78
 
+const ENTER: int = 40
+
+const ESCAPE: int = 41
+
+const BACKSPACE: int = 42
+
+const DOWN: int = 81
+
+const UP: int = 82
+
+const PAD_ENTER: int = 88
+
+/// Rows of a search between two looks at the clock.
+const SOME: int = 256
+
 // What follows is a matter of taste: any of it can be another number, and nothing else has to change.
 
 /// How many rows the view moves for one notch of a wheel.
@@ -60,6 +76,18 @@ const EDGE: int = 1
 
 /// While the pointer is held beyond an edge, the view moves a row each time so many nanoseconds have gone by.
 const STEP: int = 50000000
+
+/// The longest piece of a search, in nanoseconds. Between two of them the window does everything else.
+const PIECE_OF_SEARCH: int = 4000000
+
+// What the line says at the right.
+const QUIET: int = 0
+
+const STILL_LOOKING: int = 1
+
+const NOT_FOUND: int = 2
+
+const NO_MORE: int = 3
 
 /// A place for one picture in the pool. `width` is 0 before it has a buffer.
 struct Slot {
@@ -112,6 +140,17 @@ struct Hollow {
     clicked: int,
     where_clicked: int,
     step: int,
+    // Finding: whether its line is there, what was typed into it, whether a search goes on and to which side, and what
+    // is said at the right.
+    finds: bool,
+    sought: List[byte],
+    searches: bool,
+    older: bool,
+    said: int,
+    // The keys whose press hollow took. Their release is not the program's either.
+    taken: List[int],
+    // Whether the search left out what was found last.
+    next: bool,
     // What a touchpad scrolled and was less than a row, in 256ths of a pixel.
     crumbs: int,
     out: List[byte],
@@ -359,6 +398,7 @@ fn settle(mut h: Hollow) {
     }
     if was.rows == h.fit.rows && was.cols == h.fit.cols { return }
     vt.resize(mut h.t, h.fit.rows, h.fit.cols)
+    if h.finds { show_line(mut h) }
     (mut h.changed).reset()
     for r in 0..h.fit.rows { (mut h.changed).push(true) }
     if h.started { child.resize(h.c, h.fit.rows, h.fit.cols, vt.CELL_WIDE, vt.CELL_HIGH) }
@@ -377,6 +417,8 @@ fn draw(mut h: Hollow) {
     if h.sized { settle(mut h) }
     if h.over { return }
     vt.arrange(mut h.t)
+    // What was found may have gone up to where the line is.
+    if h.finds && !vt.covered(h.t, line_row(h)) { show_line(mut h) }
     let parts = paint.draw(mut h.canvas, h.t, h.changed, h.focused)
     for r in 0..h.changed.len { h.changed[r] = false }
     h.cursor = vt.cursor(h.t)
@@ -452,14 +494,13 @@ fn wheel(mut h: Hollow, m: horizon.PointerScroll) {
 }
 
 // The four keys that move the view, on the main screen only. A program that has the whole window
-// gets them. Answers whether it was one of them, pressed or let go.
+// gets them. Answers whether it was one of them.
 fn moves_view(mut h: Hollow, m: horizon.KeyboardKey) -> bool {
     let shift = m.modifiers & keys.SHIFT + keys.CTRL + keys.ALT + keys.SUPER == keys.SHIFT
     if !shift || vt.modes(h.t).alternate { return false }
     let page = if h.fit.rows > 1 then h.fit.rows - 1 else 1
     let which = m.symbol - keys.NAMED
     if which != PAGE_UP && which != PAGE_DOWN && which != HOME && which != END { return false }
-    if m.press == keys.RELEASED { return true }
     if which == PAGE_UP {
         vt.scroll_view(mut h.t, page)
     } else if which == PAGE_DOWN {
@@ -533,6 +574,7 @@ fn button(mut h: Hollow, m: horizon.PointerButton) {
     }
     let now = time.monotonic_ns()
     let row = row_there(h)
+    if vt.covered(h.t, row) { return }
     let half = half_there(h)
     let cell = row * h.fit.cols + half / 2
     let again = cell == h.where_clicked && now - h.clicked < DOUBLE
@@ -557,10 +599,151 @@ fn sent(mut h: Hollow) {
     if some { note(mut h) }
 }
 
+// ---- finding
+
+fn open_line(mut h: Hollow) {
+    h.finds = true
+    (mut h.sought).reset()
+    h.searches = false
+    h.said = QUIET
+    show_line(mut h)
+}
+
+fn close_line(mut h: Hollow) {
+    h.finds = false
+    h.searches = false
+    vt.uncover(mut h.t)
+    note(mut h)
+}
+
+// Where the line belongs: at the foot, or on the first row if what was found is on the last.
+fn line_row(h: Hollow) -> int {
+    let foot = h.fit.rows - 1
+    let (_first, last) = vt.rows_marked(h.t)
+    if last == foot then 0 else foot
+}
+
+fn show_line(mut h: Hollow) {
+    vt.arrange(mut h.t)
+    let said = if h.said == STILL_LOOKING {
+        "..."
+    } else if h.said == NOT_FOUND {
+        "not found"
+    } else if h.said == NO_MORE {
+        if h.older then "no more above" else "no more below"
+    } else {
+        ""
+    }
+    let text = str_from_utf8(copy h.sought) else ""
+    vt.cover(mut h.t, line_row(h), "find: {text}", said)
+    note(mut h)
+}
+
+// Begin a search. `next` leaves out what was found last.
+fn seek(mut h: Hollow, older: bool, next: bool) {
+    h.older = older
+    h.next = next
+    h.said = QUIET
+    h.searches = h.sought.len > 0
+    if h.searches {
+        // A match under the line must not count as seen.
+        vt.arrange(mut h.t)
+        vt.find(mut h.t, h.sought, older, next)
+    }
+    show_line(mut h)
+}
+
+// Go on with a search for a while.
+fn search_on(mut h: Hollow) {
+    if !h.searches { return }
+    let start = time.monotonic_ns()
+    var came = vt.SEARCHING
+    while came == vt.SEARCHING && time.monotonic_ns() - start < PIECE_OF_SEARCH {
+        came = vt.search(mut h.t, SOME)
+    }
+    let was = h.said
+    if came == vt.SEARCHING {
+        h.said = STILL_LOOKING
+        if was == h.said { return }
+    } else {
+        h.searches = false
+        h.said = if came == vt.FOUND {
+            QUIET
+        } else if vt.has_marks(h.t) && h.next {
+            NO_MORE
+        } else {
+            NOT_FOUND
+        }
+    }
+    show_line(mut h)
+}
+
+fn typed(mut h: Hollow, s: str) {
+    let before = h.sought.len
+    // The first letter looks from what the view shows, and not from what happens to be selected.
+    if before == 0 { vt.unmark(mut h.t) }
+    for x in s.bytes() { if x as int >= 32 && x as int != 127 { (mut h.sought).push(x) } }
+    if h.sought.len > before { seek(mut h, true, false) }
+}
+
+// A key while the line is there. All that are pressed are its own.
+fn line_key(mut h: Hollow, m: horizon.KeyboardKey) {
+    let shift = m.modifiers & keys.SHIFT != 0
+    let which = m.symbol - keys.NAMED
+    if which == ESCAPE {
+        close_line(mut h)
+    } else if which == ENTER || which == PAD_ENTER {
+        seek(mut h, !shift, true)
+    } else if which == UP {
+        seek(mut h, true, true)
+    } else if which == DOWN {
+        seek(mut h, false, true)
+    } else if which == BACKSPACE && h.sought.len > 0 {
+        let least = unicode.gb_prev_bytes(h.sought, h.sought.len, h.sought.len)
+        while h.sought.len > least { let _last = (mut h.sought).pop() }
+        seek(mut h, true, false)
+    }
+}
+
 // ---- what the server says
 
+// Whether hollow takes this key for itself. A key belongs to whoever got its press, so that a program that is told of
+// releases never waits for one, and never hears of one that means nothing to it.
+fn takes(mut h: Hollow, m: horizon.KeyboardKey) -> bool {
+    if m.press == keys.RELEASED {
+        for i in 0..h.taken.len {
+            if h.taken[i] == m.key {
+                h.taken[i] = h.taken[h.taken.len - 1]
+                let _gone = (mut h.taken).pop()
+                return true
+            }
+        }
+        return false
+    }
+    let held = m.modifiers & keys.SHIFT + keys.CTRL + keys.ALT + keys.SUPER
+    let finds = held == keys.SHIFT + keys.CTRL && (m.symbol == 102 || m.symbol == 70)
+    let mine = if finds {
+        if !h.finds { open_line(mut h) } else { seek(mut h, true, true) }
+        true
+    } else if moves_view(mut h, m) {
+        true
+    } else if h.finds {
+        line_key(mut h, m)
+        true
+    } else {
+        false
+    }
+    if mine {
+        if held & keys.CTRL + keys.ALT != 0 { keys.mute(mut h.y, m.serial as int) }
+        var known = false
+        for x in h.taken { if x == m.key { known = true } }
+        if !known { (mut h.taken).push(m.key) }
+    }
+    mine
+}
+
 fn pressed(mut h: Hollow, m: horizon.KeyboardKey) {
-    if moves_view(mut h, m) { return }
+    if takes(mut h, m) { return }
     let on = vt.modes(h.t)
     let key = keys.Key {
         number: m.key,
@@ -571,12 +754,14 @@ fn pressed(mut h: Hollow, m: horizon.KeyboardKey) {
     }
     let asked = keys.Asked { cursor_keys: on.cursor_keys, flags: on.keys }
     let b = keys.key(mut h.y, m.serial as int, key, asked)
-    if b.len > 0 { sent(mut h) }
+    if b.len > 0 && m.press != keys.RELEASED { sent(mut h) }
     send(mut h, b)
 }
 
 fn focus(mut h: Hollow, gained: bool) {
     h.focused = gained
+    // Whatever was held is let go elsewhere.
+    if !gained { (mut h.taken).reset() }
     // The cursor looks different.
     pace.touch(mut h.p)
     let on = vt.modes(h.t)
@@ -601,6 +786,11 @@ fn heed(mut h: Hollow, e: horizon.Event) {
         pressed(mut h, m)
     } else if e.kind == horizon.KEYBOARD_TEXT {
         let m = horizon.as_keyboard_text(e) else return
+        if h.finds {
+            let b = keys.text(h.y, m.cause as int, m.text)
+            typed(mut h, str_from_utf8(b) else "")
+            return
+        }
         let b = keys.text(h.y, m.cause as int, m.text)
         if b.len > 0 { sent(mut h) }
         send(mut h, b)
@@ -683,7 +873,7 @@ fn rest(mut h: Hollow) {
     listen_for(mut h)
     if h.over { return }
     let now = time.monotonic_ns()
-    var most = pace.wait(mut h.p, now)
+    var most = if h.searches then 0 else pace.wait(mut h.p, now)
     if h.step >= 0 {
         let until = if h.step <= now then 0 else (h.step - now + 999999) / 1000000
         if most < 0 || until < most { most = until }
@@ -717,6 +907,7 @@ fn turn(mut h: Hollow) {
         type_out(mut h)
     }
     step_on(mut h)
+    search_on(mut h)
     draw(mut h)
     horizon.write_ready(mut h.k)
     retitle(mut h)
@@ -811,6 +1002,13 @@ fn show(take argv: List[str], history: int) -> int {
         clicked: 0,
         where_clicked: 0,
         step: -1,
+        finds: false,
+        sought: List[byte](),
+        searches: false,
+        older: true,
+        said: QUIET,
+        next: false,
+        taken: List[int](),
         crumbs: 0,
         out: List[byte](),
         sent: 0,
