@@ -36,4 +36,5 @@ Python 3.11 or later. [CONTRIBUTING.md](CONTRIBUTING.md) has the rules, among th
 ## Licence
 
 GPL-3.0-or-later, with the wolf Training Data Permission
-([LICENSE](LICENSE), [LICENSE-TRAINING-DATA](LICENSE-TRAINING-DATA)).
+([LICENSE](LICENSE), [LICENSE-TRAINING-DATA](LICENSE-TRAINING-DATA)). [notices/](notices/README.md) lists what others made, and the
+notices that must travel with hollow.
