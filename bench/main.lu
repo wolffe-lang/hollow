@@ -1,4 +1,4 @@
-//! What hollow's own modules cost, without a window: `main parse MEGABYTES TURNS` and
+//! What hollow's own modules cost, without a window: `main parse FILE MEGABYTES TURNS`, `main find FILE` and
 //! `main draw PICTURES`. tools/bench runs it. A line for each figure, then `hold`, and the
 //! program waits for a line, so that its memory can be read before it ends.
 
@@ -281,10 +281,50 @@ fn pictures(count: int) -> !int {
     0
 }
 
+// How long it takes to look through a full history for what is not there: a character that is nowhere, a beginning
+// that is in most rows, and letters that are all in most rows, but not one behind the other; and the longest that 256 rows take, which is how long a window may be deaf.
+fn seek(path: str) -> !int {
+    let piece = fs.read_bytes(path)?
+    var t = vt.new(33, 106, theme())
+    var rows = 0
+    // Until the oldest go.
+    while vt.kept(t) >= rows {
+        rows = vt.kept(t)
+        region one { vt.feed(mut t, piece, piece.len) }
+    }
+    rows = vt.kept(t)
+    let bytes = vt.kept_bytes(t)
+    for text in ["\x7e\x7e", "the \x7e", "THE \x7e", "eht"] {
+        var best: int = 1000000000000
+        var worst: int = 0
+        for turn in 0..5 {
+            vt.arrange(mut t)
+            vt.find(mut t, text.bytes(), true, false)
+            let start = time.monotonic_ns()
+            var came = vt.SEARCHING
+            while came == vt.SEARCHING {
+                let from = time.monotonic_ns()
+                came = vt.search(mut t, 256)
+                let took = time.monotonic_ns() - from
+                if took > worst { worst = took }
+            }
+            let took = time.monotonic_ns() - start
+            if took < best { best = took }
+            if came == vt.FOUND { print("WRONG it was found") }
+        }
+        print(
+            "{text}: {best / 1000} us through {rows} rows in {bytes / 1048576} MiB, 256 rows at most {worst / 1000} us",
+        )
+    }
+    0
+}
+
 fn main() -> !int {
     let args = env.args()
     let code = if args[0] == "parse" {
         parse(args[1], number(args[2]), number(args[3]))?
+    } else if args[0] == "find" {
+        seek(args[1])?
     } else {
         pictures(number(args[1]))?
     }

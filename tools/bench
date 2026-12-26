@@ -2,7 +2,7 @@
 """How fast hollow is, beside what it is compared with.
 
     python3 -I tools/bench --server PATH [--megabytes 50] [--turns 5] [--presses 20] [--pictures 200]
-                           [--only pour,keys,parse,draw] [--xterm PATH --xvfb PATH] [--program PATH] [--quick]
+                           [--only pour,keys,parse,find,draw] [--xterm PATH --xvfb PATH] [--program PATH] [--quick]
 
     pour     a program writes many megabytes and then asks for the cursor's place. The clock stops at the right answer, so all
              of it was read and understood. `reader` only reads and throws away: nothing can be faster than that. `hollow` runs
@@ -12,6 +12,9 @@
              read everything before. Both begin when the server's word that it presses the keys arrives here, which is right to
              about a tenth of a millisecond.
     parse    hollow's parser alone, from memory.
+    find     looking through a full history for what is not there: a character that is nowhere, one that is behind a word that is
+             often there, the same in capitals, and letters that are all there but not one behind the other. With it the longest
+             that 256 rows took.
     draw     a picture of 2560x1440 with every cell changed: compared, drawn and stored, beside the drawing library alone.
 
 Every figure comes with the peak memory of the process that did the work: resident memory on Linux, the footprint that the
@@ -309,7 +312,7 @@ def alone(name, program, *args):
         elif line.startswith("WRONG"):
             wrong(f"{name}: {line[6:].strip()}")
         else:
-            print((f"{name} " if name.startswith("parse.") else "") + line.strip(), flush=True)
+            print((f"{name} " if name.startswith(("parse.", "find.")) else "") + line.strip(), flush=True)
     host.stdout.close()
     if host.wait() != 0:
         wrong(f"{name}: exit {host.returncode}")
@@ -324,7 +327,7 @@ def main():
     p.add_argument("--turns", type=int, default=5)
     p.add_argument("--presses", type=int, default=20)
     p.add_argument("--pictures", type=int, default=200)
-    p.add_argument("--only", default="pour,keys,parse,draw")
+    p.add_argument("--only", default="pour,keys,parse,find,draw")
     p.add_argument("--xterm", type=Path)
     p.add_argument("--xvfb", type=Path)
     p.add_argument("--quick", action="store_true")
@@ -344,7 +347,7 @@ def main():
     program = a.program.resolve() if a.program else WORK / "hollow"
     if not a.program and {"pour", "keys"} & set(parts):
         build("hollow.lu", ROOT, program, "--deny-warnings")
-    if {"parse", "draw"} & set(parts):
+    if {"parse", "find", "draw"} & set(parts):
         home = WORK / "alone"
         home.mkdir()
         shutil.copy(ROOT / "bench" / "main.lu", home / "main.lu")
@@ -360,6 +363,9 @@ def main():
     if "parse" in parts:
         for name in files:
             alone(f"parse.{name}", home / "main.bin", "parse", WORK / f"{name}.block", max(1, int(a.megabytes)), a.turns)
+    if "find" in parts:
+        for name in files:
+            alone(f"find.{name}", home / "main.bin", "find", WORK / f"{name}.block")
     if "draw" in parts:
         alone("draw", home / "main.bin", "draw", a.pictures)
     for path in files.values():
