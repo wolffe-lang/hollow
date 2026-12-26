@@ -753,3 +753,60 @@ row .........
 row .....aaaa
 row .....aaaa
 end
+scene colours.in.turn
+grid 3 10 80 48 0 0 1
+input \e[?25l\e[31;44mAB\e[42mC日\e[34mD\e[44mE\e[31mF\r\n\e[7mGH\e[27m日I\e[1;4mJ\e[24mK\e[m\r\nL\e[31mM\e[mN日OA恁A
+colour . 0000ee
+colour a 00cd00
+colour b 000000
+colour c cd0000
+colour d e5e5e5
+row ................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa................bbbbbbbbbbbbbbbb
+row ................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa................bbbbbbbbbbbbbbbb
+row .ccccc..cccccc..accccccaacccccccccccccca......aa.........cccccc.bbbbbbbbbbbbbbbb
+row cc...cc.cc...cc.ccaaaaaaacaaaaaaaaaaaaca..aaa..a........cc......bbbbbbbbbbbbbbbb
+row cc...cc.cc...cc.ccaaaaaaacaaaaaaaaaaaaca..aaa..a........cc......bbbbbbbbbbbbbbbb
+row cc...cc.cc...cc.ccaaaaaaacaaaaaaaaaaaaca..aaa..a........cc......bbbbbbbbbbbbbbbb
+row ccccccc.cccccc..ccaaaaaaacaaaaaaaaaaaaca..aaa..a........ccccc...bbbbbbbbbbbbbbbb
+row cc...cc.cc...cc.ccaaaaaaacaaaaaaaaaaaaca..aaa..a........cc......bbbbbbbbbbbbbbbb
+row cc...cc.cc...cc.ccaaaaaaacaaaaaaaaaaaaca..aaa..a........cc......bbbbbbbbbbbbbbbb
+row cc...cc.cc...cc.ccaaaaaaacaaaaaaaaaaaaca..aaa..a........cc......bbbbbbbbbbbbbbbb
+row cc...cc.cc...cc.ccaaaaaaacaaaaaaaaaaaaca..aaa..a........cc......bbbbbbbbbbbbbbbb
+row cc...cc.cccccc..accccccaacaaaaaaaaaaaaca......aa........cc......bbbbbbbbbbbbbbbb
+row ................aaaaaaaaacaaaaaaaaaaaacaaaaaaaaa................bbbbbbbbbbbbbbbb
+row ................aaaaaaaaaccccccccccccccaaaaaaaaa................bbbbbbbbbbbbbbbb
+row ................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa................bbbbbbbbbbbbbbbb
+row ................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa................bbbbbbbbbbbbbbbb
+row cccccccccccccccc........................................bbbbbbbbbbbbbbbbbbbbbbbb
+row cccccccccccccccc........................................bbbbbbbbbbbbbbbbbbbbbbbb
+row c......c..ccc..c.cccccccccccccc..cccccc..cccccccccc..cccbbbbbbbbbbbbbbbbbbbbbbbb
+row ..cccccc..ccc..c.c............c....cc......ccc..ccc..cccbbbbbbbbbbbbbbbbbbbbbbbb
+row ..cccccc..ccc..c.c............c....cc......ccc..ccc..cccbbbbbbbbbbbbbbbbbbbbbbbb
+row ..cccccc..ccc..c.c............c....cc......ccc..ccc.ccc.bbbbbbbbbbbbbbbbbbbbbbbb
+row ..c....c.......c.c............c....cc......ccc..cccccc..bbbbbbbbbbbbbbbbbbbbbbbb
+row ..ccc..c..ccc..c.c............c....cc......ccc..ccc.ccc.bbbbbbbbbbbbbbbbbbbbbbbb
+row ..ccc..c..ccc..c.c............c....cc......ccc..ccc..cccbbbbbbbbbbbbbbbbbbbbbbbb
+row ..ccc..c..ccc..c.c............c....cc......ccc..ccc..cccbbbbbbbbbbbbbbbbbbbbbbbb
+row ..ccc..c..ccc..c.c............c....cc......ccc..ccc..cccbbbbbbbbbbbbbbbbbbbbbbbb
+row c......c..ccc..c.c............c..cccccc.ccccc...ccc..cccbbbbbbbbbbbbbbbbbbbbbbbb
+row cccccccccccccccc.c............c.........................bbbbbbbbbbbbbbbbbbbbbbbb
+row cccccccccccccccc.cccccccccccccc.........................bbbbbbbbbbbbbbbbbbbbbbbb
+row cccccccccccccccc........................cccccccc........bbbbbbbbbbbbbbbbbbbbbbbb
+row cccccccccccccccc........................................bbbbbbbbbbbbbbbbbbbbbbbb
+row bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+row bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+row ddbbbbbbccbbbccbddbbbddbbddddddddddddddbbdddddbbbdddddbbbddddddddddddddbbdddddbb
+row ddbbbbbbcccbcccbddbbbddbbdbbbbbbbbbbbbdbddbbbddbddbbbddbbdbbbbbbbbbbbbdbddbbbddb
+row ddbbbbbbcccccccbdddbbddbbdbbbbbbbbbbbbdbddbbbddbddbbbddbbdbbbbbbbbbbbbdbddbbbddb
+row ddbbbbbbccbcbccbdddbbddbbdbbbbbbbbbbbbdbddbbbddbddbbbddbbdbbbbbbbbbbbbdbddbbbddb
+row ddbbbbbbccbbbccbddbdbddbbdbbbbbbbbbbbbdbddbbbddbdddddddbbdbbbbbbbbbbbbdbdddddddb
+row ddbbbbbbccbbbccbddbdbddbbdbbbbbbbbbbbbdbddbbbddbddbbbddbbdbbbbbbbbbbbbdbddbbbddb
+row ddbbbbbbccbbbccbddbbdddbbdbbbbbbbbbbbbdbddbbbddbddbbbddbbdbbbbbbbbbbbbdbddbbbddb
+row ddbbbbbbccbbbccbddbbdddbbdbbbbbbbbbbbbdbddbbbddbddbbbddbbdbbbbbbbbbbbbdbddbbbddb
+row ddbbbbbbccbbbccbddbbbddbbdbbbbbbbbbbbbdbddbbbddbddbbbddbbdbbbbbbbbbbbbdbddbbbddb
+row bddddddbccbbbccbddbbbddbbdbbbbbbbbbbbbdbbdddddbbddbbbddbbdbbbbbbbbbbbbdbddbbbddb
+row bbbbbbbbbbbbbbbbbbbbbbbbbdbbbbbbbbbbbbdbbbbbbbbbbbbbbbbbbdbbbbbbbbbbbbdbbbbbbbbb
+row bbbbbbbbbbbbbbbbbbbbbbbbbddddddddddddddbbbbbbbbbbbbbbbbbbddddddddddddddbbbbbbbbb
+row bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+row bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+end

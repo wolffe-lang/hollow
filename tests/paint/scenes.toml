@@ -107,3 +107,17 @@ corner = [5, 5]
 grid = [1, 1]
 input = '\e[?25l█'
 draw = ["cell 0 0 █ e5e5e5 000000"]
+
+# Neighbours that share only the text's colour, only the paper's, or neither, with characters that the font lacks between them.
+# 恁 lies a multiple of 512 behind A, which is how many answers about the font hollow keeps.
+[[scene]]
+name = "colours.in.turn"
+input = '\e[?25l\e[31;44mAB\e[42mC日\e[34mD\e[44mE\e[31mF\r\n\e[7mGH\e[27m日I\e[1;4mJ\e[24mK\e[m\r\nL\e[31mM\e[mN日OA恁A'
+draw = [
+    "cell 0 0 A cd0000 0000ee", "cell 0 1 B cd0000 0000ee", "cell 0 2 C cd0000 00cd00", "box 0 3 2 cd0000 00cd00",
+    "cell 0 5 D 0000ee 00cd00", "cell 0 6 E 0000ee 0000ee", "cell 0 7 F cd0000 0000ee",
+    "cell 1 0 G 0000ee cd0000", "cell 1 1 H 0000ee cd0000", "box 1 2 2 cd0000 0000ee", "cell 1 4 I cd0000 0000ee",
+    "cell 1 5 J cd0000 0000ee bold", "fill 40 30 8 1 cd0000", "cell 1 6 K cd0000 0000ee bold",
+    "cell 2 0 L e5e5e5 000000", "cell 2 1 M cd0000 000000", "cell 2 2 N e5e5e5 000000", "box 2 3 2 e5e5e5 000000", "cell 2 5 O e5e5e5 000000",
+    "cell 2 6 A e5e5e5 000000", "box 2 7 2 e5e5e5 000000", "cell 2 9 A e5e5e5 000000",
+]
