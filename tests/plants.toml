@@ -9,6 +9,7 @@ within = "fn controlled("
 edits = [["extended(mut t, c)", "ordinary(mut t, c)"]]
 family = "vt"
 red = ["strings.private.forms.do.nothing"]
+also = ["answers.editor.start", "answers.identity", "answers.keyboard", "answers.keyboard.each.screen", "answers.version"]
 
 [[plant]]
 name = "wrap at once"
@@ -17,6 +18,29 @@ within = "fn advance("
 edits = [["        t.waiting = t.wrap\n", "        if t.wrap { next_line(mut t) }\n"]]
 family = "vt"
 red = ["text.wrap.waits", "text.wrap.cr", "cursor.move.ends.wrap"]
+also = [
+    "answers.position.while.waiting",
+    "cursor.column",
+    "cursor.cup.clamps",
+    "cursor.right",
+    "cursor.tab.set",
+    "erase.delete.characters",
+    "erase.insert.characters",
+    "find.over.the.edge.of.a.row",
+    "kept.narrower",
+    "kept.the.view.at.another.width",
+    "kept.wider",
+    "select.a.word.on.two.rows",
+    "select.a.word.that.is.half.kept",
+    "size.narrower",
+    "size.one.cell",
+    "size.wrap.pending",
+    "text.sets.all",
+    "text.tab.edge",
+    "text.wrap.bs",
+    "width.insert.pushes.off.half",
+    "width.wide.fits.exactly",
+]
 
 [[plant]]
 name = "measure each code point alone"
@@ -25,6 +49,18 @@ within = "fn print_code("
 edits = [["if !starts && t.joins", "if false && !starts && t.joins"]]
 family = "vt"
 red = ["width.family", "width.mark", "width.selector.grows"]
+also = [
+    "find.a.cluster",
+    "find.not.half.a.cluster",
+    "select.a.cluster",
+    "select.styles.among.kept.rows",
+    "width.flags",
+    "width.hangul.jamo",
+    "width.mark.at.edge",
+    "width.selector.at.edge",
+    "width.selector.grows.over.wide",
+    "width.text.selector",
+]
 
 [[plant]]
 name = "erase in the usual background"
@@ -33,6 +69,7 @@ within = "fn back("
 edits = [["t.pen_ink / BEHIND_AT * BEHIND_AT", "0"]]
 family = "vt"
 red = ["erase.background", "erase.background.scroll"]
+also = ["kept.an.erased.row.with.a.colour"]
 
 [[plant]]
 name = "forget a half-read character between reads"
@@ -41,6 +78,49 @@ within = "pub fn feed("
 edits = [["    var i = 0\n", "    var i = 0\n    t.need = 0\n"]]
 family = "vt"
 red = ["text.utf8", "width.wide"]
+also = [
+    "find.a.cluster",
+    "find.a.wide.character",
+    "find.a.wide.character.that.is.kept",
+    "find.not.half.a.cluster",
+    "kept.a.wide.character.that.did.not.fit",
+    "kept.styles",
+    "kept.the.same.width",
+    "select.a.blank.that.is.none",
+    "select.a.cluster",
+    "select.a.wide.character.whole",
+    "select.styles.among.kept.rows",
+    "size.narrower.cuts.wide",
+    "text.c1.is.not.control",
+    "text.utf8.broken",
+    "text.utf8.cut.by.escape",
+    "text.utf8.surrogate",
+    "width.delete.splits",
+    "width.erase.half",
+    "width.family",
+    "width.flags",
+    "width.hangul.jamo",
+    "width.hangul.parts",
+    "width.heart.alone.is.narrow",
+    "width.insert.pushes.off.half",
+    "width.insert.splits",
+    "width.left.half.overwritten",
+    "width.mark",
+    "width.mark.after.move",
+    "width.mark.alone",
+    "width.mark.at.edge",
+    "width.repeat",
+    "width.right.half.overwritten",
+    "width.selector.at.edge",
+    "width.selector.grows",
+    "width.selector.grows.over.wide",
+    "width.space.of.no.width",
+    "width.text.selector",
+    "width.wide.does.not.fit",
+    "width.wide.fits.exactly",
+    "width.wide.no.wrap",
+    "width.wide.over.wide",
+]
 
 [[plant]]
 name = "leave half of a wide character"
@@ -49,6 +129,7 @@ within = "fn split("
 edits = [["if b > 0 &&", "if false && b > 0 &&"]]
 family = "hostile"
 red = ["hostile.whole"]
+also = ["hostile.cut.the.same", "hostile.kept", "hostile.selected", "hostile.text.cut.the.same"]
 
 [[plant]]
 name = "hold an answer back while an update is open"
@@ -65,6 +146,7 @@ within = "fn answer_size("
 edits = [["    if what == 14", "    let shown = title(t)\n    if what == 21 { say(mut t, \"\\x1b]l\" + shown + \"\\x1b\\\\\") }\n    if what == 14"]]
 family = "vt"
 red = ["strings.title.not.told"]
+also = ["answers.sizes"]
 
 [[plant]]
 name = "send a key's text as well as the key"
@@ -73,6 +155,8 @@ within = "pub fn text("
 edits = [["if cause != 0 && cause == y.sent { return out }", ""]]
 family = "keys"
 red = ["text of a sent key is not", "8 - a \\e[97u"]
+# Nearly every key sends its text once more.
+also = ["*"]
 
 [[plant]]
 name = "keep a flag that is not served"
@@ -97,6 +181,15 @@ within = "pub fn ended("
 edits = [["change.child.slot == c.program.slot", "false"]]
 family = "child"
 red = ["child.left.behind"]
+also = [
+    "child.environment.removed",
+    "child.environment.set",
+    "child.interrupt",
+    "child.resize",
+    "child.size",
+    "child.size.of.another",
+    "child.terminal.is.its.own",
+]
 
 [[plant]]
 name = "tell the program its size after it has started"
@@ -105,6 +198,7 @@ within = "pub fn start("
 edits = [["term.set_size(pty.master, size, cols * cell_wide, rows * cell_high)", "term.set_size(pty.master, term.Size { rows: 0, columns: 0 }, 0, 0)"]]
 family = "child"
 red = ["child.size"]
+also = ["child.size.of.another"]
 
 [[plant]]
 name = "draw before the server asks"
@@ -121,6 +215,7 @@ within = "fn held("
 edits = [["now - p.since >= LONGEST", "false"]]
 family = "pace"
 red = ["pace.after.the.deadline", "pace.deadline.only.once"]
+also = ["pace.late.update.holds.no.more"]
 
 [[plant]]
 name = "put cells under the round corners"
@@ -129,6 +224,7 @@ within = "fn margin("
 edits = [["(75 * radius + 255) / 256", "0"]]
 family = "pace"
 red = ["fit.under.a.title.bar", "fit.large.corners", "fit.least"]
+also = ["fit.tiny", "fit.usual.size.with.corners"]
 
 [[plant]]
 name = "read on after an update"
@@ -145,6 +241,7 @@ within = "fn begin("
 edits = [["size.rows, size.cols", "24, 80"]]
 family = "window"
 red = ["window.size.is.told"]
+also = ["window.view.page.up", "window.view.wheel"]
 
 [[plant]]
 name = "keep a new size from the program"
@@ -153,6 +250,40 @@ within = "fn settle("
 edits = [["if h.started {", "if false {"]]
 family = "window"
 red = ["window.resize"]
+also = [
+    "window.find.closed",
+    "window.find.found",
+    "window.find.last.row",
+    "window.find.newer",
+    "window.find.no.more",
+    "window.find.nothing",
+    "window.find.older",
+    "window.find.opened",
+    "window.find.shorter",
+    "window.replay.after",
+    "window.replay.command",
+    "window.replay.inserted",
+    "window.replay.larger",
+    "window.replay.opened",
+    "window.replay.redone",
+    "window.replay.saved",
+    "window.replay.selected",
+    "window.replay.smaller",
+    "window.replay.undone",
+    "window.select.beyond",
+    "window.select.click",
+    "window.select.drag",
+    "window.select.ended",
+    "window.select.line",
+    "window.select.shift",
+    "window.select.word",
+    "window.view.newest",
+    "window.view.oldest",
+    "window.view.page.down",
+    "window.view.page.up",
+    "window.view.typed",
+    "window.view.wheel",
+]
 
 [[plant]]
 name = "sleep through the deadline"
@@ -169,6 +300,7 @@ within = "fn rest("
 edits = [["{ h.ended = true }", "{}"]]
 family = "window"
 red = ["window.closes.with.its.program"]
+also = ["window.hidden.still.reads", "window.typed.text.runs"]
 
 [[plant]]
 name = "keep the memory of every turn"
@@ -177,6 +309,7 @@ within = "fn show("
 edits = [["region one { turn(mut h) }", "turn(mut h)"]]
 family = "window"
 red = ["window.memory.stays"]
+also = ["window.memory.history", "window.memory.of.writes", "window.titles.wait.for.the.server"]
 
 [[plant]]
 name = "forget the second half of a wide character"
@@ -201,6 +334,14 @@ within = "fn at("
 edits = [["        ink = paper\n    }\n    if a & vt.BOLD", "        ink += 0\n    }\n    if a & vt.BOLD"]]
 family = "look"
 red = ["runs.invisible.colour", "look.space"]
+also = [
+    "cursor.block.on.a.blank",
+    "cursor.block.on.hidden.text",
+    "look.hard.space",
+    "look.never.written",
+    "look.space.in.colour",
+    "look.space.is.not.bold",
+]
 
 [[plant]]
 name = "take the whole cluster for one that was never written"
@@ -233,6 +374,7 @@ within = "fn cells("
 edits = [["code != 0 && has_glyph(mut c, code)", "code != 0"]]
 family = "paint"
 red = ["paint.missing"]
+also = ["paint.colours.in.turn", "paint.cursor.without.the.keyboard"]
 
 [[plant]]
 name = "leave the pixels around the cells alone"
@@ -249,6 +391,40 @@ within = "fn draw("
 edits = [["which * h.room) else", "which * h.room + 64) else"]]
 family = "window"
 red = ["window.pixels.arrive"]
+also = [
+    "window.find.closed",
+    "window.find.found",
+    "window.find.last.row",
+    "window.find.newer",
+    "window.find.no.more",
+    "window.find.nothing",
+    "window.find.older",
+    "window.find.opened",
+    "window.find.shorter",
+    "window.replay.after",
+    "window.replay.command",
+    "window.replay.inserted",
+    "window.replay.larger",
+    "window.replay.opened",
+    "window.replay.redone",
+    "window.replay.saved",
+    "window.replay.selected",
+    "window.replay.smaller",
+    "window.replay.undone",
+    "window.select.beyond",
+    "window.select.click",
+    "window.select.drag",
+    "window.select.ended",
+    "window.select.line",
+    "window.select.shift",
+    "window.select.word",
+    "window.view.newest",
+    "window.view.oldest",
+    "window.view.page.down",
+    "window.view.page.up",
+    "window.view.typed",
+    "window.view.wheel",
+]
 
 [[plant]]
 name = "tell the title outside the memory of a turn"
@@ -259,6 +435,21 @@ edits = [
 ]
 family = "window"
 red = ["window.memory.of.writes"]
+also = [
+    "window.memory.history",
+    "window.memory.stays",
+    "window.refused.request.is.told",
+    "window.replay.after",
+    "window.replay.command",
+    "window.replay.inserted",
+    "window.replay.larger",
+    "window.replay.redone",
+    "window.replay.saved",
+    "window.replay.selected",
+    "window.replay.smaller",
+    "window.replay.undone",
+    "window.resize",
+]
 
 [[plant]]
 name = "send every title to a server that does not read"
@@ -291,6 +482,38 @@ within = "fn draw("
 edits = [["height: r.h })", "height: r.h })\n            break"]]
 family = "window"
 red = ["window.replay.inserted"]
+also = [
+    "window.find.closed",
+    "window.find.found",
+    "window.find.last.row",
+    "window.find.newer",
+    "window.find.no.more",
+    "window.find.nothing",
+    "window.find.older",
+    "window.find.opened",
+    "window.find.shorter",
+    "window.replay.command",
+    "window.replay.larger",
+    "window.replay.opened",
+    "window.replay.redone",
+    "window.replay.saved",
+    "window.replay.selected",
+    "window.replay.smaller",
+    "window.replay.undone",
+    "window.select.beyond",
+    "window.select.click",
+    "window.select.drag",
+    "window.select.ended",
+    "window.select.line",
+    "window.select.shift",
+    "window.select.word",
+    "window.view.newest",
+    "window.view.oldest",
+    "window.view.page.down",
+    "window.view.page.up",
+    "window.view.typed",
+    "window.view.wheel",
+]
 
 [[plant]]
 name = "draw a picture of a new size in the old place of its rows"
@@ -299,6 +522,41 @@ within = "fn settle("
 edits = [["            rows: h.fit.rows,", "            rows: was.rows,"]]
 family = "window"
 red = ["window.replay.larger"]
+also = [
+    "window.find.closed",
+    "window.find.found",
+    "window.find.last.row",
+    "window.find.newer",
+    "window.find.no.more",
+    "window.find.nothing",
+    "window.find.older",
+    "window.find.opened",
+    "window.find.shorter",
+    "window.pixels.arrive",
+    "window.replay.after",
+    "window.replay.command",
+    "window.replay.inserted",
+    "window.replay.opened",
+    "window.replay.redone",
+    "window.replay.saved",
+    "window.replay.selected",
+    "window.replay.smaller",
+    "window.replay.undone",
+    "window.resize",
+    "window.select.beyond",
+    "window.select.click",
+    "window.select.drag",
+    "window.select.ended",
+    "window.select.line",
+    "window.select.shift",
+    "window.select.word",
+    "window.view.newest",
+    "window.view.oldest",
+    "window.view.page.down",
+    "window.view.page.up",
+    "window.view.typed",
+    "window.view.wheel",
+]
 
 [[plant]]
 name = "never sleep longer than a second"
@@ -307,6 +565,7 @@ within = "pub fn wait("
 edits = [["{ return -1 }", "{ return 1000 }"]]
 family = "idle"
 red = ["idle.start", "idle.typed", "idle.flood", "idle.hidden", "idle.forgotten.update", "idle.hidden.update"]
+also = ["idle.finding", "idle.history", "idle.selecting"]
 
 [[plant]]
 name = "look again and again after a forgotten update"
@@ -323,6 +582,16 @@ within = "fn listen_for("
 edits = [["(if horizon.wants_write(h.k) then poll.WRITE else 0)", "poll.WRITE"]]
 family = "idle"
 red = ["idle.start", "idle.hidden"]
+also = [
+    "idle.counter",
+    "idle.finding",
+    "idle.flood",
+    "idle.forgotten.update",
+    "idle.hidden.update",
+    "idle.history",
+    "idle.selecting",
+    "idle.typed",
+]
 
 [[plant]]
 name = "keep what joined what when the numbers of clusters change"
@@ -339,6 +608,7 @@ within = "fn text("
 edits = [["t.insert || !stands_alone(t.grouping.prev_gcb)", "t.insert"]]
 family = "hostile"
 red = ["hostile.text.cut.the.same"]
+also = ["hostile.cut.the.same"]
 
 [[plant]]
 name = "leave half a wide character behind a run of text"
@@ -347,6 +617,7 @@ within = "fn text("
 edits = [["if col < t.cols && width(t.cells[row + col]) == 0 {", "if col > t.cols {"]]
 family = "hostile"
 red = ["hostile.whole", "hostile.text.cut.the.same"]
+also = ["hostile.cut.the.same", "hostile.selected"]
 
 [[plant]]
 name = "keep the colour of the text for the whole run"
@@ -355,6 +626,7 @@ within = "fn cells("
 edits = [["if look.ink(l) != inks {", "if col == run.from {"]]
 family = "paint"
 red = ["paint.colours.in.turn"]
+also = ["paint.as.if.new", "paint.bold", "paint.cursor.block", "paint.margins", "paint.text"]
 
 [[plant]]
 name = "take one character's answer about the font for another's"
@@ -371,6 +643,7 @@ within = "pub fn has_bars("
 edits = [["l.mark != 0 || l.face >= 0 && l.face >> UNDER_AT != 0", "l.mark != 0"]]
 family = "paint"
 red = ["paint.lines"]
+also = ["paint.colours.in.turn"]
 
 [[plant]]
 name = "keep what scrolls under a heading"
@@ -395,6 +668,13 @@ within = "fn keep("
 edits = [["var ends: int = if on then GOES_ON else ENDS", "var ends: int = ENDS"]]
 family = "vt"
 red = ["kept.wider", "kept.a.blank.in.the.line"]
+also = [
+    "find.at.another.width",
+    "find.half.kept",
+    "select.a.word.among.kept.rows",
+    "select.a.word.that.is.half.kept",
+    "select.at.another.width",
+]
 
 [[plant]]
 name = "leave the view as it was while more is kept"
@@ -403,6 +683,7 @@ within = "fn keep("
 edits = [["if t.kept.line >= 0 && t.kept.above < t.rows { t.kept.stale = true }", ""]]
 family = "vt"
 red = ["kept.view.stays.half.above"]
+also = ["kept.view.stays"]
 
 [[plant]]
 name = "count the rows that have gone"
@@ -411,6 +692,7 @@ within = "fn drop_oldest("
 edits = [["    k.rows -= k.counts[k.first % k.most]\n", ""]]
 family = "hostile"
 red = ["hostile.kept.at.the.cap"]
+also = ["hostile.kept.longer.than.a.block", "hostile.kept.view.of.the.oldest"]
 
 [[plant]]
 name = "set the whole store aside for the first row"
@@ -419,6 +701,7 @@ within = "fn make_room("
 edits = [["else k.size)", "else k.size * 512)"]]
 family = "window"
 red = ["window.memory.short.history"]
+also = ["window.memory.history", "window.memory.stays"]
 
 [[plant]]
 name = "forget how far a row was written"
@@ -427,6 +710,7 @@ within = "fn put("
 edits = [["    reached(mut t, t.row, t.col + w)\n", ""]]
 family = "hostile"
 red = ["hostile.kept"]
+also = ["hostile.cut.the.same", "hostile.selected", "hostile.text.cut.the.same", "hostile.whole"]
 
 [[plant]]
 name = "take an erased row with a colour for a blank one"
@@ -451,6 +735,7 @@ within = "pub fn caret("
 edits = [["let row = c.row + vt.above(t)", "let row = c.row"]]
 family = "window"
 red = ["window.view.wheel"]
+also = ["window.select.beyond", "window.view.oldest", "window.view.page.down", "window.view.page.up"]
 
 [[plant]]
 name = "type below what is seen"
@@ -459,6 +744,14 @@ within = "fn heed("
 edits = [["        if b.len > 0 { sent(mut h) }\n", ""]]
 family = "window"
 red = ["window.view.typed"]
+also = [
+    "window.select.click",
+    "window.select.drag",
+    "window.select.ended",
+    "window.select.line",
+    "window.select.shift",
+    "window.select.word",
+]
 
 [[plant]]
 name = "take every row for one of plain letters"
@@ -475,6 +768,7 @@ within = "fn heed_marks("
 edits = [["    if !same { lose_marks(mut t) }", ""]]
 family = "vt"
 red = ["select.ends.when.written.over", "select.ends.when.erased"]
+also = ["select.ends.when.scrolled.inside"]
 
 [[plant]]
 name = "end a selection when its row is kept"
@@ -483,6 +777,7 @@ within = "fn marks_kept("
 edits = [["            if p < 0 {", "            if p < 0 || true {"]]
 family = "vt"
 red = ["select.of.a.row.that.is.kept"]
+also = ["find.stays.while.more.is.written"]
 
 [[plant]]
 name = "do not move a selection up with its text"
@@ -491,6 +786,7 @@ within = "fn marks_moved("
 edits = [["            t.marks.ends[i].row -= n\n", "            t.marks.ends[i].row -= 0\n"]]
 family = "vt"
 red = ["select.goes.up.with.its.text"]
+also = ["select.of.a.row.that.is.kept"]
 
 [[plant]]
 name = "cut a selected wide character in half"
@@ -499,6 +795,7 @@ within = "fn span("
 edits = [[" { b.cell += 1 }", " { b.cell += 0 }"]]
 family = "vt"
 red = ["select.a.wide.character.whole"]
+also = ["find.a.wide.character", "find.a.wide.character.that.is.kept"]
 
 [[plant]]
 name = "give blanks at the end of a line"
@@ -507,6 +804,7 @@ within = "pub fn marked_text("
 edits = [["            if rest { while", "            if false { while"]]
 family = "vt"
 red = ["select.no.blanks.at.the.end.of.a.line"]
+also = ["select.a.line.on.two.rows", "select.backwards", "select.by.lines", "select.goes.up.with.its.text"]
 
 [[plant]]
 name = "part a line where its rows are"
@@ -515,6 +813,16 @@ within = "pub fn marked_text("
 edits = [["        if !is_continued(t, row) {", "        if true {"]]
 family = "vt"
 red = ["select.a.line.on.two.rows"]
+also = [
+    "find.at.another.width",
+    "find.half.kept",
+    "find.over.the.edge.of.a.row",
+    "select.a.blank.that.is.none",
+    "select.a.word.among.kept.rows",
+    "select.a.word.on.two.rows",
+    "select.a.word.that.is.half.kept",
+    "select.at.another.width",
+]
 
 [[plant]]
 name = "keep a selection of rows that were erased"
@@ -531,6 +839,7 @@ within = "pub fn extend("
 edits = [["here - first < last - here", "here - first > last - here"]]
 family = "vt"
 red = ["select.extend.the.end", "select.extend.the.beginning"]
+also = ["select.by.words.after.extending", "select.extend.to.less"]
 
 [[plant]]
 name = "draw what is selected like the rest"
@@ -595,6 +904,7 @@ within = "fn match_in("
 edits = [["&& is_continued(t, last) {", "&& false {"]]
 family = "vt"
 red = ["find.over.the.edge.of.a.row"]
+also = ["find.at.another.width", "find.half.kept"]
 
 [[plant]]
 name = "pass over a row that a match only begins in"
@@ -603,6 +913,7 @@ within = "fn letters_begin("
 edits = [["more && i + k == n", "false"]]
 family = "vt"
 red = ["find.half.kept"]
+also = ["find.at.another.width"]
 
 [[plant]]
 name = "find the blanks at the end of a line"
@@ -619,6 +930,7 @@ within = "fn show_place("
 edits = [["    scroll_view(mut t, t.rows / 2)\n", ""]]
 family = "vt"
 red = ["find.in.the.middle.of.the.view"]
+also = ["find.among.kept.rows", "find.at.another.width"]
 
 [[plant]]
 name = "lay the line over what was found"
@@ -627,6 +939,7 @@ within = "fn line_row("
 edits = [["if last == foot then 0 else foot", "foot"]]
 family = "window"
 red = ["window.find.last.row"]
+also = ["window.find.nothing", "window.find.shorter"]
 
 [[plant]]
 name = "tell the program of a key that was not its own"
