@@ -224,7 +224,14 @@ within = "fn margin("
 edits = [["(75 * radius + 255) / 256", "0"]]
 family = "pace"
 red = ["fit.under.a.title.bar", "fit.large.corners", "fit.least"]
-also = ["fit.tiny", "fit.usual.size.with.corners"]
+also = [
+    "fit.size.3.with.corners",
+    "fit.size.least",
+    "fit.size.tiny",
+    "fit.size.usual.window",
+    "fit.tiny",
+    "fit.usual.size.with.corners",
+]
 
 [[plant]]
 name = "read on after an update"
@@ -277,6 +284,7 @@ also = [
     "window.select.line",
     "window.select.shift",
     "window.select.word",
+    "window.size.*",
     "window.view.newest",
     "window.view.oldest",
     "window.view.page.down",
@@ -374,7 +382,7 @@ within = "fn cells("
 edits = [["code != 0 && has_glyph(mut c, code)", "code != 0"]]
 family = "paint"
 red = ["paint.missing"]
-also = ["paint.colours.in.turn", "paint.cursor.without.the.keyboard"]
+also = ["paint.colours.in.turn", "paint.cursor.without.the.keyboard", "paint.size.2", "paint.size.3.frame"]
 
 [[plant]]
 name = "leave the pixels around the cells alone"
@@ -418,6 +426,7 @@ also = [
     "window.select.line",
     "window.select.shift",
     "window.select.word",
+    "window.size.*",
     "window.view.newest",
     "window.view.oldest",
     "window.view.page.down",
@@ -435,21 +444,7 @@ edits = [
 ]
 family = "window"
 red = ["window.memory.of.writes"]
-also = [
-    "window.memory.history",
-    "window.memory.stays",
-    "window.refused.request.is.told",
-    "window.replay.after",
-    "window.replay.command",
-    "window.replay.inserted",
-    "window.replay.larger",
-    "window.replay.redone",
-    "window.replay.saved",
-    "window.replay.selected",
-    "window.replay.smaller",
-    "window.replay.undone",
-    "window.resize",
-]
+also = ["window.*"]
 
 [[plant]]
 name = "send every title to a server that does not read"
@@ -507,6 +502,7 @@ also = [
     "window.select.line",
     "window.select.shift",
     "window.select.word",
+    "window.size.*",
     "window.view.newest",
     "window.view.oldest",
     "window.view.page.down",
@@ -550,6 +546,7 @@ also = [
     "window.select.line",
     "window.select.shift",
     "window.select.word",
+    "window.size.*",
     "window.view.newest",
     "window.view.oldest",
     "window.view.page.down",
@@ -565,7 +562,7 @@ within = "pub fn wait("
 edits = [["{ return -1 }", "{ return 1000 }"]]
 family = "idle"
 red = ["idle.start", "idle.typed", "idle.flood", "idle.hidden", "idle.forgotten.update", "idle.hidden.update"]
-also = ["idle.finding", "idle.history", "idle.selecting"]
+also = ["idle.finding", "idle.history", "idle.selecting", "idle.size"]
 
 [[plant]]
 name = "look again and again after a forgotten update"
@@ -590,6 +587,7 @@ also = [
     "idle.hidden.update",
     "idle.history",
     "idle.selecting",
+    "idle.size",
     "idle.typed",
 ]
 
@@ -626,7 +624,16 @@ within = "fn cells("
 edits = [["if look.ink(l) != inks {", "if col == run.from {"]]
 family = "paint"
 red = ["paint.colours.in.turn"]
-also = ["paint.as.if.new", "paint.bold", "paint.cursor.block", "paint.margins", "paint.text"]
+also = [
+    "paint.as.if.new",
+    "paint.bold",
+    "paint.cursor.block",
+    "paint.margins",
+    "paint.size.2",
+    "paint.size.2.block",
+    "paint.size.2.repeated",
+    "paint.text",
+]
 
 [[plant]]
 name = "take one character's answer about the font for another's"
@@ -643,7 +650,7 @@ within = "pub fn has_bars("
 edits = [["l.mark != 0 || l.face >= 0 && l.face >> UNDER_AT != 0", "l.mark != 0"]]
 family = "paint"
 red = ["paint.lines"]
-also = ["paint.colours.in.turn"]
+also = ["paint.colours.in.turn", "paint.size.2", "paint.size.2.repeated"]
 
 [[plant]]
 name = "keep what scrolls under a heading"
@@ -701,7 +708,7 @@ within = "fn make_room("
 edits = [["else k.size)", "else k.size * 512)"]]
 family = "window"
 red = ["window.memory.short.history"]
-also = ["window.memory.history", "window.memory.stays"]
+also = ["window.memory.history", "window.memory.stays*"]
 
 [[plant]]
 name = "forget how far a row was written"
@@ -735,7 +742,7 @@ within = "pub fn caret("
 edits = [["let row = c.row + vt.above(t)", "let row = c.row"]]
 family = "window"
 red = ["window.view.wheel"]
-also = ["window.select.beyond", "window.view.oldest", "window.view.page.down", "window.view.page.up"]
+also = ["window.select.beyond", "window.size.*", "window.view.oldest", "window.view.page.down", "window.view.page.up"]
 
 [[plant]]
 name = "type below what is seen"
@@ -956,3 +963,111 @@ within = "fn search_on("
 edits = [["        h.searches = false\n", ""]]
 family = "idle"
 red = ["idle.finding"]
+
+[[plant]]
+name = "make the text larger than the window"
+file = "pace/pace.lu"
+within = "pub fn fit("
+edits = [["if height > 0 && k >", "if height > 9999 && k >"]]
+family = "pace"
+red = ["fit.size.larger.than.that"]
+
+[[plant]]
+name = "round every scale down"
+file = "pace/pace.lu"
+within = "pub fn usual("
+edits = [["(2 * scale_num + scale_den) / (2 * scale_den)", "scale_num / scale_den"]]
+family = "pace"
+red = ["fit.size.scales"]
+
+[[plant]]
+name = "draw larger letters without their second stretch"
+file = "paint/paint.lu"
+within = "fn larger("
+edits = [["from = -1\n            }", "break\n            }"]]
+family = "paint"
+red = ["paint.size.2", "paint.size.3"]
+also = ["paint.size.*", "sizes.*"]
+
+[[plant]]
+name = "draw larger bold letters like plain ones"
+file = "paint/paint.lu"
+within = "fn larger("
+edits = [["if bold then plain | plain >> 1 else plain", "plain"]]
+family = "paint"
+red = ["paint.size.2", "paint.size.3"]
+also = ["paint.size.2.repeated"]
+
+[[plant]]
+name = "keep one letter's dots for another"
+file = "paint/paint.lu"
+within = "fn dots_at("
+edits = [["if c.dots_of[at] == code {", "if c.dots_of[at] >= 0 {"], ["code & KNOWN - 1", "code & 1"]]
+family = "paint"
+red = ["paint.size.2", "paint.size.3"]
+also = ["paint.size.2.b*", "sizes.*"]
+
+[[plant]]
+name = "draw lines a pixel high in larger text"
+file = "paint/paint.lu"
+within = "fn cells("
+edits = [["b.h * k)", "b.h)"]]
+family = "paint"
+red = ["paint.size.2", "paint.size.3", "paint.size.3.frame"]
+also = ["paint.size.2.bar", "paint.size.2.repeated"]
+
+[[plant]]
+name = "say what changed in pixels of the smallest text"
+file = "paint/paint.lu"
+within = "pub fn draw("
+edits = [["vt.CELL_WIDE * c.at.times", "vt.CELL_WIDE"]]
+family = "paint"
+red = ["sizes.damage"]
+
+[[plant]]
+name = "tell the terminal nothing of larger text"
+file = "hollow.lu"
+within = "fn settle("
+edits = [["    vt.text_size(mut h.t, h.fit.times)\n", ""]]
+family = "window"
+red = ["window.size.told"]
+
+[[plant]]
+name = "tell the system the smallest cell"
+file = "hollow.lu"
+within = "fn settle("
+edits = [["cell_wide(h), cell_high(h)", "vt.CELL_WIDE, vt.CELL_HIGH"]]
+family = "window"
+red = ["window.size.told"]
+
+[[plant]]
+name = "leave the least window as it was for larger text"
+file = "hollow.lu"
+within = "fn enlarge("
+edits = [["    tell_least(mut h, h.asked.times)", ""]]
+family = "window"
+red = ["window.size.told"]
+
+[[plant]]
+name = "find the cell under the pointer by the smallest text"
+file = "hollow.lu"
+within = "fn half_there("
+edits = [["cell_wide(h)", "vt.CELL_WIDE"]]
+family = "window"
+red = ["window.size.drag"]
+
+[[plant]]
+name = "copy a letter with the line under it"
+file = "paint/paint.lu"
+within = "fn cells("
+edits = [["if across > 1 || look.has_bars(l) then -1 else this", "this"]]
+family = "paint"
+red = ["paint.size.2.repeated"]
+
+[[plant]]
+name = "copy a letter of another colour"
+file = "paint/paint.lu"
+within = "fn cells("
+edits = [["            before = -1\n        }\n        if look.paper", "        }\n        if look.paper"]]
+family = "paint"
+red = ["paint.size.2.repeated"]
