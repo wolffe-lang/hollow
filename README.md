@@ -4,7 +4,7 @@ The terminal of aurora, a desktop for [PAX](https://github.com/wolffe-lang/pax),
 [wolf](https://github.com/wolffe-lang/wolf-lang). One window, one shell: programs write to it as to any terminal, and it
 draws the cells.
 
-**Status: early.** A shell runs in a window: hollow draws its cells in an 8x16 bitmap font, tells it its size, and sends it
+**Status: early.** A shell runs in a window: hollow draws its cells in an 8x16 bitmap font, each dot one pixel or more, tells it its size, and sends it
 the keys. The [yew](https://github.com/wolffe-lang/yew) editor runs correctly against the same terminal without a window, and
 what it wrote there is shown in a window pixel for pixel. The wheel and Shift with PageUp, PageDown, Home
 and End show what left the screen, and the mouse selects text. What is selected cannot be copied yet: that waits for the
@@ -18,8 +18,8 @@ display server's clipboard. Programs do not get the mouse, and nothing has run o
   and no answer hollow sends contains text a program chose.
 - **Idle means zero.** With nothing changing, hollow does not wake: the tests leave it alone for a minute, and none of its
   threads may run in that time.
-- **Your program gets the keys.** hollow keeps Ctrl+Shift+F (find) for itself, and will keep only these besides, once each does
-  something: Ctrl+Shift with C (copy), V (paste), N (new window), `+`, `-` and 0 (text size). Every other Ctrl+Shift key goes to the program.
+- **Your program gets the keys.** hollow keeps Ctrl+Shift with F (find), `+`, `-` and 0 (text size) for itself, and will keep only
+  these besides, once each does something: Ctrl+Shift with C (copy), V (paste) and N (new window). Every other Ctrl+Shift key goes to the program.
   Shift with PageUp, PageDown, Home and End moves the view, but not while a program has the whole window: then it gets them.
 - **Tests first.** A row is committed failing before the code that turns it green, and planted faults show that the rows can
   fail.
@@ -47,6 +47,13 @@ kept. Enter goes on to older matches, Shift and Enter back to newer ones, Escape
 are the same until you type a capital. There are no patterns: a point is a point. A match may go over the edge of a row, but
 not from one line to the next. It is selected like anything else, and stays so when the line is gone. While the line is
 there, your program gets no keys; it is not told anything, and goes on writing.
+
+## Text size
+
+Ctrl+Shift and `+` makes the text a step larger, `-` a step smaller, and 0 gives it its usual size again; the keypad's do the
+same. The window keeps its size and holds fewer rows and columns, which your program is told. The font has 8 by 16 dots for a
+character, so a step is a whole pixel for each dot: the first doubles the text. The usual size follows the scale of the
+display. The size is the window's own and is not remembered.
 
 There are no tabs and no splits, and there will be none: the desktop arranges windows. The cursor does not blink.
 
