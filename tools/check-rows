@@ -34,6 +34,7 @@ import argparse
 import collections
 import concurrent.futures
 import ctypes
+import fcntl
 import hashlib
 import json
 import os
@@ -60,6 +61,17 @@ SHARED = ("state", "typed", "lair")
 ENGINES = ("native", "checked", "lupin")
 SECONDS = 300
 
+# With --rows, only these are wanted, and only the parts are run that have them.
+WANTED = set()
+
+# Every row that was judged.
+JUDGED = set()
+
+
+def asked(*names):
+    """Whether any of these rows is wanted. A name may end in a star."""
+    return not WANTED or any(w.startswith(n[:-1]) if n.endswith("*") else w == n for n in names for w in WANTED)
+
 
 def tool(name):
     # Resolved, since wolf looks for its runtime beside the path it was started by.
@@ -69,11 +81,18 @@ def tool(name):
 def run(args, cwd):
     # Every engine uses the standard library that came with the pinned compiler.
     env = {**os.environ, "WOLF_STD": str(tool("wolf").parent / "std")}
+    # Several of these runs may go on at once, but a build takes about a gigabyte: they take turns with it.
+    turn = open(os.environ["HOLLOW_BUILD_TURNS"], "w") if "build" in args[1:2] and "HOLLOW_BUILD_TURNS" in os.environ else None
+    if turn:
+        fcntl.flock(turn, fcntl.LOCK_EX)
     try:
         return subprocess.run([str(a) for a in args], cwd=cwd, env=env, capture_output=True, text=True, errors="replace",
                               timeout=SECONDS)
     except subprocess.TimeoutExpired:
         raise SystemExit(f"FAIL {args[0]} took more than {SECONDS} s in {cwd}")
+    finally:
+        if turn:
+            turn.close()
 
 
 def stage(family):
@@ -139,6 +158,7 @@ def judge(label, out, end, wanted, quiet, failures):
         elif line.startswith("FAIL "):
             seen[re.split(r" \((?=cut |got )", line[5:])[0]] += 1
             failures.append(f"{label}: {line[5:]}")
+    JUDGED.update(seen)
     for name in wanted:
         if seen[name] != 1:
             failures.append(f"{label}: {name} was printed {seen[name]} times")
@@ -170,6 +190,8 @@ def pieces(family, engines, parts, native, quiet, failures):
     home = stage(family)
     if "native" in engines:
         build(home)
+    parts = {x: y for x, y in parts.items() if asked(*y)}
+    native = {x: y for x, y in native.items() if asked(*y)}
     for args, wanted in parts.items():
         outs = {}
         for engine in engines:
@@ -378,12 +400,15 @@ def window(server, keep, editor, quiet, failures):
 
     def say(name, ok, got):
         named.append(name)
+        JUDGED.add(name)
         if not ok:
             failures.append(f"native window: {name} (got {got.strip()[-600:]!r})")
         if not quiet or not ok:
             print("PASS" if ok else "FAIL", name)
 
     for row in rows:
+        if not asked(row["name"]):
+            continue
         at = place()
         (at / "steps").write_text(row["steps"])
         args = [server, "--scenario", at / "steps", at / "server", "--", program, *row.get("run", [])]
@@ -399,147 +424,157 @@ def window(server, keep, editor, quiet, failures):
     # the server takes the first away, and one of the two buffers in it must be the picture that tools/draw-goldens
     # draws of the same screen.
     drawer = runpy.run_path(str(ROOT / "tools/draw-goldens"))
-    scene = {"name": "window", "grid": [33, 106], "size": [849, 529], "behind": "101418", "input": "",
-             "draw": ["cell 0 0 H d0d0d0 101418", "cell 0 1 i d0d0d0 101418", "cell 0 3 r d05050 101418 bold",
-                      "cell 32 105 # 101418 60a860", "cell 2 0 > d0d0d0 101418", "fill 8 32 8 16 d0d0d0"]}
-    want = drawer["picture"](scene, drawer["font"]())
-    names = {x.split()[1]: bytes.fromhex(x.split()[2])[::-1] + b"\xff" for x in want if x.startswith("colour ")}
-    want = b"".join(names[c] for x in want if x.startswith("row ") for c in x[4:])
-    script = r"printf 'Hi \033[1;31mr\033[m\033[33;106H\033[7;32m#\033[m\033[3;1H>'; read x"
-    seen = "no pool was caught"
-    for _ in range(5):
+    if asked("window.pixels.arrive"):
+        scene = {"name": "window", "grid": [33, 106], "size": [849, 529], "behind": "101418", "input": "",
+                 "draw": ["cell 0 0 H d0d0d0 101418", "cell 0 1 i d0d0d0 101418", "cell 0 3 r d05050 101418 bold",
+                          "cell 32 105 # 101418 60a860", "cell 2 0 > d0d0d0 101418", "fill 8 32 8 16 d0d0d0"]}
+        want = drawer["picture"](scene, drawer["font"]())
+        names = {x.split()[1]: bytes.fromhex(x.split()[2])[::-1] + b"\xff" for x in want if x.startswith("colour ")}
+        want = b"".join(names[c] for x in want if x.startswith("row ") for c in x[4:])
+        script = r"printf 'Hi \033[1;31mr\033[m\033[33;106H\033[7;32m#\033[m\033[3;1H>'; read x"
+        seen = "no pool was caught"
+        for _ in range(5):
+            at = place()
+            host = subprocess.Popen([str(server), str(at / "server"), "--", str(program), "-e", "/bin/sh", "-c", script],
+                                    cwd=at / "home", env=variables(at), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+            def link():
+                for x in (at / "server" / "mem").glob("*"):
+                    try:
+                        os.link(x, at / "pool")
+                        return True
+                    except OSError:
+                        pass
+                return False
+            caught = until(link, pause=0)
+            time.sleep(1.5)
+            pool = (at / "pool").read_bytes() if caught else b""
+            host.terminate()
+            host.wait()
+            shutil.rmtree(at, ignore_errors=True)
+            if caught:
+                room = len(pool) // 2 // 64 * 64
+                off = [sum(a != b for a, b in zip(want, pool[i * room:])) for i in (0, 1)]
+                seen = "" if 0 in off else f"{off} bytes differ in the two buffers of {len(pool)}"
+                if keep:
+                    (keep / "pool").write_bytes(pool)
+                break
+        say("window.pixels.arrive", not seen, seen)
+
+    if asked("window.view.*", "window.select.*", "window.find.*") and WANTED != {"window.find.keys"}:
+        # The view above the bottom, as the server shows it. A hundred lines were written on 24 rows, the last of which is empty.
         at = place()
-        host = subprocess.Popen([str(server), str(at / "server"), "--", str(program), "-e", "/bin/sh", "-c", script],
-                                cwd=at / "home", env=variables(at), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-
-        def link():
-            for x in (at / "server" / "mem").glob("*"):
-                try:
-                    os.link(x, at / "pool")
-                    return True
-                except OSError:
-                    pass
-            return False
-        caught = until(link, pause=0)
-        time.sleep(1.5)
-        pool = (at / "pool").read_bytes() if caught else b""
-        host.terminate()
-        host.wait()
+        stops = {"wheel": ["point 100 100", "wheel 1", "screen 0 0"], "page.up": ["key shift+pageup"], "oldest": ["key shift+home"],
+                 "page.down": ["key shift+pagedown"], "newest": ["key shift+end"], "typed": ["key shift+pageup", "type q"]}
+        top = {"wheel": 75, "page.up": 52, "oldest": 1, "page.down": 24, "newest": 78, "typed": 78}
+        # The mouse. A cell is 8 by 16, so 41 40 is on column 5 of row 2, counted from 0. `marks` is what
+        # must look selected: from a row and a column up to another. After a double click Shift goes by words too. The view is still at the bottom, with a q in the last row.
+        away = ["screen 0 0"]
+        stops |= {"drag": ["point 41 40", "press left", "point 25 56", "release left", *away],
+                  "click": ["pause 500", "point 41 40", "click left", *away],
+                  "word": ["pause 500", "point 41 40", "click left", "click left", *away],
+                  "line": ["pause 500", "point 41 40", "click left", "click left", "click left", *away],
+                  "shift": ["pause 500", "point 41 40", "click left", "click left", "point 25 72", "down shift", "click left",
+                            "up shift", *away],
+                  "ended": ["type q"],
+                  # 77 rows at 20 a second.
+                  "beyond": ["point 41 40", "press left", "point 41 -60", "pause 6000", "release left", *away],
+                  # Finding. The view is at the bottom again and nothing is selected.
+                  "opened": ["key shift+end", "pause 500", "point 41 40", "click left", *away, "key ctrl+shift+f"],
+                  "found": ["type line 5"], "older": ["key enter"], "newer": ["key shift+enter"], "no.more": ["key down"] * 2,
+                  # What was typed is on the last row, so the line goes to the first.
+                  "last.row": ["key escape", "key shift+end", "key ctrl+shift+f", "type qq"], "nothing": ["type 9"],
+                  "shorter": ["key backspace"], "closed": ["key escape"]}
+        top |= {x: 78 for x in ("drag", "click", "word", "line", "shift", "ended")} | {"beyond": 1}
+        marks = {"drag": (2, 5, 3, 3), "word": (2, 5, 2, 7), "line": (2, 0, 2, 80), "shift": (2, 5, 4, 4), "beyond": (0, 5, 24, 0)}
+        finds = {"opened": (23, "", ""), "found": (23, "line 5", ""), "older": (23, "line 5", ""), "newer": (23, "line 5", ""),
+                 "no.more": (23, "line 5", "no more below"), "last.row": (0, "qq", ""), "nothing": (0, "qq9", "not found"),
+                 "shorter": (0, "qq", ""), "closed": None}
+        top |= {"opened": 78, "found": 47, "older": 47, "newer": 47, "no.more": 47} | {x: 78 for x in ("last.row", "nothing", "shorter", "closed")}
+        marks |= {"found": (12, 0, 12, 6), "older": (11, 0, 11, 6), "newer": (12, 0, 12, 6), "no.more": (12, 0, 12, 6)}
+        marks |= {x: (23, 0, 23, 2) for x in ("last.row", "nothing", "shorter", "closed")}
+        typed = {"typed": 1} | {x: 1 for x in ("drag", "click", "word", "line", "shift")} | {"ended": 2} | {x: 2 for x in finds}
+        kind = {x: "find" if x in finds else "select" if x in marks or x in ("click", "ended") else "view" for x in top}
+        # Each begins where the one before it ends, so they are done up to the last that is wanted.
+        last = max((i for i, x in enumerate(stops) if asked(f"window.{kind[x]}.{x}")), default=-1)
+        stops = dict(list(stops.items())[:last + 1])
+        steps = ["limit 60000", "wait windows 1", "resize 640 384", "wait title written", "screen 0 0"]
+        for name, some in stops.items():
+            steps += [*some, "pause 400", f"save {at}/{name}.px"]
+        (at / "steps").write_text("\n".join([*steps, "close", "wait exit 0", ""]))
+        script = ("until [ \"$(stty size)\" = '24 80' ]; do sleep 0.05; done; i=0; "
+                  "while [ $i -lt 100 ]; do i=$((i+1)); echo line $i; done; printf '\\033]2;written\\007'; read -r x")
+        said = scene_of(server, at, at / "home", variables(at), [program, "-e", "/bin/sh", "-c", script])
+        glyphs = drawer["font"]()
+        for name in stops:
+            first = top[name]
+            text = [f"line {first + i}" if first + i <= 100 else "" for i in range(24)]
+            text[23] += "q" * typed.get(name, 0)
+            r0, c0, r1, c1 = marks.get(name, (0, 0, 0, 0))
+            marked = {(r, c) for r in range(24) for c in range(80) if (r0, c0) <= (r, c) < (r1, c1)}
+            draw = [f"fill {8 * c} {16 * r} 8 16 d0d0d0" for r, c in sorted(marked)]
+            draw += [f"cell {r} {c} {x} " + ("101418 d0d0d0" if (r, c) in marked else "d0d0d0 101418")
+                     for r, line in enumerate(text) for c, x in enumerate(line) if x != " "]
+            if first == 78:
+                draw.append(f"fill {8 * typed.get(name, 0)} 368 8 16 d0d0d0")
+            if finds.get(name):
+                row, sought, told = finds[name]
+                line = f" find: {sought} ".ljust(79 - len(told)) + told + " "
+                draw += [f"fill 0 {16 * row} 640 16 d0d0d0", f"fill {8 * (7 + len(sought))} {16 * row} 8 16 101418"]
+                draw += [f"cell {row} {c} {x} 101418 d0d0d0" for c, x in enumerate(line) if x != " "]
+            got = drawer["picture"]({"name": name, "grid": [24, 80], "behind": "101418", "input": "", "draw": draw}, glyphs)
+            names = {x.split()[1]: x.split()[2] for x in got if x.startswith("colour ")}
+            why = unlike(at / f"{name}.px", ["".join(names[c] for c in x[4:]) for x in got if x.startswith("row ")])
+            say(f"window.{kind[name]}.{name}", not why, f"{why}; {said}")
         shutil.rmtree(at, ignore_errors=True)
-        if caught:
-            room = len(pool) // 2 // 64 * 64
-            off = [sum(a != b for a, b in zip(want, pool[i * room:])) for i in (0, 1)]
-            seen = "" if 0 in off else f"{off} bytes differ in the two buffers of {len(pool)}"
-            if keep:
-                (keep / "pool").write_bytes(pool)
-            break
-    say("window.pixels.arrive", not seen, seen)
 
-    # The view above the bottom, as the server shows it. A hundred lines were written on 24 rows, the last of which is empty.
-    at = place()
-    stops = {"wheel": ["point 100 100", "wheel 1", "screen 0 0"], "page.up": ["key shift+pageup"], "oldest": ["key shift+home"],
-             "page.down": ["key shift+pagedown"], "newest": ["key shift+end"], "typed": ["key shift+pageup", "type q"]}
-    top = {"wheel": 75, "page.up": 52, "oldest": 1, "page.down": 24, "newest": 78, "typed": 78}
-    # The mouse. A cell is 8 by 16, so 41 40 is on column 5 of row 2, counted from 0. `marks` is what
-    # must look selected: from a row and a column up to another. After a double click Shift goes by words too. The view is still at the bottom, with a q in the last row.
-    away = ["screen 0 0"]
-    stops |= {"drag": ["point 41 40", "press left", "point 25 56", "release left", *away],
-              "click": ["pause 500", "point 41 40", "click left", *away],
-              "word": ["pause 500", "point 41 40", "click left", "click left", *away],
-              "line": ["pause 500", "point 41 40", "click left", "click left", "click left", *away],
-              "shift": ["pause 500", "point 41 40", "click left", "click left", "point 25 72", "down shift", "click left",
-                        "up shift", *away],
-              "ended": ["type q"],
-              # 77 rows at 20 a second.
-              "beyond": ["point 41 40", "press left", "point 41 -60", "pause 6000", "release left", *away],
-              # Finding. The view is at the bottom again and nothing is selected.
-              "opened": ["key shift+end", "pause 500", "point 41 40", "click left", *away, "key ctrl+shift+f"],
-              "found": ["type line 5"], "older": ["key enter"], "newer": ["key shift+enter"], "no.more": ["key down"] * 2,
-              # What was typed is on the last row, so the line goes to the first.
-              "last.row": ["key escape", "key shift+end", "key ctrl+shift+f", "type qq"], "nothing": ["type 9"],
-              "shorter": ["key backspace"], "closed": ["key escape"]}
-    top |= {x: 78 for x in ("drag", "click", "word", "line", "shift", "ended")} | {"beyond": 1}
-    marks = {"drag": (2, 5, 3, 3), "word": (2, 5, 2, 7), "line": (2, 0, 2, 80), "shift": (2, 5, 4, 4), "beyond": (0, 5, 24, 0)}
-    finds = {"opened": (23, "", ""), "found": (23, "line 5", ""), "older": (23, "line 5", ""), "newer": (23, "line 5", ""),
-             "no.more": (23, "line 5", "no more below"), "last.row": (0, "qq", ""), "nothing": (0, "qq9", "not found"),
-             "shorter": (0, "qq", ""), "closed": None}
-    top |= {"opened": 78, "found": 47, "older": 47, "newer": 47, "no.more": 47} | {x: 78 for x in ("last.row", "nothing", "shorter", "closed")}
-    marks |= {"found": (12, 0, 12, 6), "older": (11, 0, 11, 6), "newer": (12, 0, 12, 6), "no.more": (12, 0, 12, 6)}
-    marks |= {x: (23, 0, 23, 2) for x in ("last.row", "nothing", "shorter", "closed")}
-    typed = {"typed": 1} | {x: 1 for x in ("drag", "click", "word", "line", "shift")} | {"ended": 2} | {x: 2 for x in finds}
-    steps = ["limit 60000", "wait windows 1", "resize 640 384", "wait title written", "screen 0 0"]
-    for name, some in stops.items():
-        steps += [*some, "pause 400", f"save {at}/{name}.px"]
-    (at / "steps").write_text("\n".join([*steps, "close", "wait exit 0", ""]))
-    script = ("until [ \"$(stty size)\" = '24 80' ]; do sleep 0.05; done; i=0; "
-              "while [ $i -lt 100 ]; do i=$((i+1)); echo line $i; done; printf '\\033]2;written\\007'; read -r x")
-    said = scene_of(server, at, at / "home", variables(at), [program, "-e", "/bin/sh", "-c", script])
-    glyphs = drawer["font"]()
-    for name, first in top.items():
-        text = [f"line {first + i}" if first + i <= 100 else "" for i in range(24)]
-        text[23] += "q" * typed.get(name, 0)
-        r0, c0, r1, c1 = marks.get(name, (0, 0, 0, 0))
-        marked = {(r, c) for r in range(24) for c in range(80) if (r0, c0) <= (r, c) < (r1, c1)}
-        draw = [f"fill {8 * c} {16 * r} 8 16 d0d0d0" for r, c in sorted(marked)]
-        draw += [f"cell {r} {c} {x} " + ("101418 d0d0d0" if (r, c) in marked else "d0d0d0 101418")
-                 for r, line in enumerate(text) for c, x in enumerate(line) if x != " "]
-        if first == 78:
-            draw.append(f"fill {8 * typed.get(name, 0)} 368 8 16 d0d0d0")
-        if finds.get(name):
-            row, sought, told = finds[name]
-            line = f" find: {sought} ".ljust(79 - len(told)) + told + " "
-            draw += [f"fill 0 {16 * row} 640 16 d0d0d0", f"fill {8 * (7 + len(sought))} {16 * row} 8 16 101418"]
-            draw += [f"cell {row} {c} {x} 101418 d0d0d0" for c, x in enumerate(line) if x != " "]
-        got = drawer["picture"]({"name": name, "grid": [24, 80], "behind": "101418", "input": "", "draw": draw}, glyphs)
-        names = {x.split()[1]: x.split()[2] for x in got if x.startswith("colour ")}
-        why = unlike(at / f"{name}.px", ["".join(names[c] for c in x[4:]) for x in got if x.startswith("row ")])
-        kind = "find" if name in finds else "select" if name in marks or name in ("click", "ended") else "view"
-        say(f"window.{kind}.{name}", not why, f"{why}; {said}")
-    shutil.rmtree(at, ignore_errors=True)
+    if asked("window.find.keys"):
+        # Whose a key is. The program asks for every key and its release. Ctrl and Shift went down before the line was there, so
+        # their release is the program's; of F, of what is typed into the line and of Escape it hears nothing. Num Lock is on,
+        # which counts 128.
+        at = place()
+        (at / "steps").write_text("\n".join([
+            "limit 20000", "wait windows 1", "wait title ready", "down ctrl", "down shift", "key f", "up shift", "up ctrl", "type ab",
+            "down escape", "pause 200", "up escape", "type z", "pause 500", "close", "wait exit 0", ""]))
+        script = "stty raw -echo; printf '\\033[>11u\\033]2;ready\\007'; exec cat > ../heard"
+        said = scene_of(server, at, at / "home", variables(at), [program, "-e", "/bin/sh", "-c", script])
+        heard = (at / "heard").read_bytes() if (at / "heard").exists() else b""
+        want = b"\x1b[57442;133u\x1b[57441;134u\x1b[57441;133:3u\x1b[57442;129:3u\x1b[122;129u\x1b[122;129:3u"
+        say("window.find.keys", heard == want, f"{heard}; {said}")
+        shutil.rmtree(at, ignore_errors=True)
 
-    # Whose a key is. The program asks for every key and its release. Ctrl and Shift went down before the line was there, so
-    # their release is the program's; of F, of what is typed into the line and of Escape it hears nothing. Num Lock is on,
-    # which counts 128.
-    at = place()
-    (at / "steps").write_text("\n".join([
-        "limit 20000", "wait windows 1", "wait title ready", "down ctrl", "down shift", "key f", "up shift", "up ctrl", "type ab",
-        "down escape", "pause 200", "up escape", "type z", "pause 500", "close", "wait exit 0", ""]))
-    script = "stty raw -echo; printf '\\033[>11u\\033]2;ready\\007'; exec cat > ../heard"
-    said = scene_of(server, at, at / "home", variables(at), [program, "-e", "/bin/sh", "-c", script])
-    heard = (at / "heard").read_bytes() if (at / "heard").exists() else b""
-    want = b"\x1b[57442;133u\x1b[57441;134u\x1b[57441;133:3u\x1b[57442;129:3u\x1b[122;129u\x1b[122;129:3u"
-    say("window.find.keys", heard == want, f"{heard}; {said}")
-    shutil.rmtree(at, ignore_errors=True)
-
-    # The editor in the window. What the server's screen shows must be the picture of the grid that the editor's session has,
-    # drawn without hollow. First the bytes that the editor wrote in that session: each part goes out when the window has its
-    # size, and the next when the server has saved the screen.
-    here = ROOT / "tests" / "session"
-    want = screens(drawer)
-    at = place()
-    record, begun, size, steps, script = (here / "record").read_bytes(), 0, None, [], "stty raw -echo; "
-    for line in (here / "record.marks").read_text().splitlines():
-        what, *w = line.split()
-        if what != "state":
-            size = [int(x) for x in w[-2:]]
-            steps.append(f"resize {size[1] * 8} {size[0] * 16}")
-            script += f"until [ \"$(stty size)\" = '{size[0]} {size[1]}' ]; do sleep 0.05; done; "
-            continue
-        (at / f"{w[1]}.part").write_bytes(record[begun:int(w[0])])
-        begun = int(w[0])
-        script += f"cat ../{w[1]}.part; printf '\\033]2;{w[1]}\\007'; until [ -e ../{w[1]}.px ]; do sleep 0.05; done; "
-        steps += [f"wait title {w[1]}", "pause 400", f"save {at}/{w[1]}.px"]
-    (at / "steps").write_text("\n".join(["limit 20000", "wait windows 1", "screen 0 0", *steps, "wait exit 0", ""]))
-    said = scene_of(server, at, at / "home", variables(at), [program, "-e", "/bin/sh", "-c", script])
-    for name, (_, _, picture) in want.items():
-        why = unlike(at / f"{name}.px", picture)
-        say(f"window.replay.{name}", not why, f"{why}; {said}")
-        if keep and (at / f"{name}.px").exists():
-            shutil.copy(at / f"{name}.px", keep / f"replay-{name}.px")
-    shutil.rmtree(at, ignore_errors=True)
+    if asked("window.replay.*"):
+        # The editor in the window. What the server's screen shows must be the picture of the grid that the editor's session has,
+        # drawn without hollow. First the bytes that the editor wrote in that session: each part goes out when the window has its
+        # size, and the next when the server has saved the screen.
+        here = ROOT / "tests" / "session"
+        want = screens(drawer)
+        at = place()
+        record, begun, size, steps, script = (here / "record").read_bytes(), 0, None, [], "stty raw -echo; "
+        for line in (here / "record.marks").read_text().splitlines():
+            what, *w = line.split()
+            if what != "state":
+                size = [int(x) for x in w[-2:]]
+                steps.append(f"resize {size[1] * 8} {size[0] * 16}")
+                script += f"until [ \"$(stty size)\" = '{size[0]} {size[1]}' ]; do sleep 0.05; done; "
+                continue
+            (at / f"{w[1]}.part").write_bytes(record[begun:int(w[0])])
+            begun = int(w[0])
+            script += f"cat ../{w[1]}.part; printf '\\033]2;{w[1]}\\007'; until [ -e ../{w[1]}.px ]; do sleep 0.05; done; "
+            steps += [f"wait title {w[1]}", "pause 400", f"save {at}/{w[1]}.px"]
+        (at / "steps").write_text("\n".join(["limit 20000", "wait windows 1", "screen 0 0", *steps, "wait exit 0", ""]))
+        said = scene_of(server, at, at / "home", variables(at), [program, "-e", "/bin/sh", "-c", script])
+        for name, (_, _, picture) in want.items():
+            why = unlike(at / f"{name}.px", picture)
+            say(f"window.replay.{name}", not why, f"{why}; {said}")
+            if keep and (at / f"{name}.px").exists():
+                shutil.copy(at / f"{name}.px", keep / f"replay-{name}.px")
+        shutil.rmtree(at, ignore_errors=True)
 
     # Then the editor itself, with the same script on the keyboard of the server.
-    if editor:
+    here = ROOT / "tests" / "session"
+    want = screens(drawer) if editor else {}
+    if editor and asked("window.editor.*"):
         at = place()
         (at / "work").mkdir()
         shutil.copy(here / "notes.txt", at / "work" / "notes.txt")
@@ -579,7 +614,7 @@ def window(server, keep, editor, quiet, failures):
         say("window.editor.saves", (at / "work" / "notes.txt").read_bytes() == (here / "saved").read_bytes(),
             "the saved file is not tests/session/saved")
         shutil.rmtree(at, ignore_errors=True)
-    else:
+    elif not editor and not WANTED:
         print("NOTE the editor itself was not run in the window: it needs --editor PATH")
 
     def alone(*args, env=None):
@@ -587,19 +622,22 @@ def window(server, keep, editor, quiet, failures):
                              timeout=20)
         return got.returncode, got.stdout, got.stderr
 
-    code, out, _ = alone("--version")
-    say("window.version", code == 0 and re.fullmatch(r"hollow \d+\.\d+\.\d+\n", out), f"{code} {out}")
-    code, out, err = alone("--nonsense")
-    say("window.usage", code == 2 and "usage: hollow" in err, f"{code} {out} {err}")
-    code, out, err = alone("--history", "some", "-e", "/bin/sh")
-    say("window.usage.history", code == 2 and "usage: hollow" in err, f"{code} {out} {err}")
-    code, out, err = alone(env={"HORIZON_SOCKET": "/nowhere/display-1"})
-    say("window.no.server", code == 1 and err.startswith("hollow: ") and err.count("\n") == 1, f"{code} {out} {err}")
+    if asked("window.version", "window.usage*", "window.no.server"):
+        code, out, _ = alone("--version")
+        say("window.version", code == 0 and re.fullmatch(r"hollow \d+\.\d+\.\d+\n", out), f"{code} {out}")
+        code, out, err = alone("--nonsense")
+        say("window.usage", code == 2 and "usage: hollow" in err, f"{code} {out} {err}")
+        code, out, err = alone("--history", "some", "-e", "/bin/sh")
+        say("window.usage.history", code == 2 and "usage: hollow" in err, f"{code} {out} {err}")
+        code, out, err = alone(env={"HORIZON_SOCKET": "/nowhere/display-1"})
+        say("window.no.server", code == 1 and err.startswith("hollow: ") and err.count("\n") == 1, f"{code} {out} {err}")
 
     # Memory is read while pictures are drawn without end; the last step is only passed if they still are. No two lines
     # are alike, since a picture that looks like the last one is not sent.
     def memory(name, script, steps, most, *options, least=0):
         """Six seconds in the life of a window whose program runs `script`. The steps end well only if it still draws."""
+        if not asked(name):
+            return
         at = place()
         (at / "steps").write_text(steps)
         host = subprocess.Popen([str(server), "--scenario", str(at / "steps"), str(at / "server"), "--", str(program), *options,
@@ -617,30 +655,31 @@ def window(server, keep, editor, quiet, failures):
         shutil.rmtree(at, ignore_errors=True)
 
     steps = "wait windows 1\npause 9000\nwait picture\nclose\nwait exit 0\n"
-    # What a history sets aside before there is one. Some systems give memory only when it is used and some at once, so what
-    # counts is what the process asked for, used or not: against a hollow that keeps nothing. A hundred lines are kept. It is
-    # the least of three starts. macOS sets room aside for the program in steps of its own, 128 MiB on one machine, which says
-    # nothing about hollow: there only what is in use is judged.
-    asked = {"none": [], "32": []}
-    for kept in ("none", "32") * 3:
-        at = place()
-        script = "echo $PPID > ../outside; i=0; while [ $i -lt 133 ]; do i=$((i+1)); echo line $i; done; read x"
-        host = subprocess.Popen([str(server), str(at / "server"), "--", str(program), "--history", kept, "-e", "/bin/sh", "-c",
-                                 script], cwd=at / "home", env=variables(at), stdout=subprocess.DEVNULL,
-                                stderr=subprocess.DEVNULL)
-        until(lambda: (at / "outside").exists() and (at / "outside").read_text().endswith("\n"))
-        time.sleep(1.5)
-        pid = int((at / "outside").read_text() or 0) if (at / "outside").exists() else 0
-        asked[kept].append((whole_size(pid), resident(pid)) if pid else (0, 0))
-        host.terminate()
-        host.wait()
-        shutil.rmtree(at, ignore_errors=True)
-    more = [min(b) - min(a) for a, b in zip(zip(*asked["none"]), zip(*asked["32"]))]
-    say("window.memory.short.history", all(min(x) > 0 for one in asked.values() for x in one) and more[1] < 1024
-        and (more[0] < 16384 or sys.platform == "darwin"),
-        f"{asked}: {more[0]} KiB more asked for, {more[1]} KiB more in use")
+    if asked("window.memory.short.history"):
+        # What a history sets aside before there is one. Some systems give memory only when it is used and some at once, so what
+        # counts is what the process asked for, used or not: against a hollow that keeps nothing. A hundred lines are kept. It is
+        # the least of three starts. macOS sets room aside for the program in steps of its own, 128 MiB on one machine, which says
+        # nothing about hollow: there only what is in use is judged.
+        sizes = {"none": [], "32": []}
+        for kept in ("none", "32") * 3:
+            at = place()
+            script = "echo $PPID > ../outside; i=0; while [ $i -lt 133 ]; do i=$((i+1)); echo line $i; done; read x"
+            host = subprocess.Popen([str(server), str(at / "server"), "--", str(program), "--history", kept, "-e", "/bin/sh", "-c",
+                                     script], cwd=at / "home", env=variables(at), stdout=subprocess.DEVNULL,
+                                    stderr=subprocess.DEVNULL)
+            until(lambda: (at / "outside").exists() and (at / "outside").read_text().endswith("\n"))
+            time.sleep(1.5)
+            pid = int((at / "outside").read_text() or 0) if (at / "outside").exists() else 0
+            sizes[kept].append((whole_size(pid), resident(pid)) if pid else (0, 0))
+            host.terminate()
+            host.wait()
+            shutil.rmtree(at, ignore_errors=True)
+        more = [min(b) - min(a) for a, b in zip(zip(*sizes["none"]), zip(*sizes["32"]))]
+        say("window.memory.short.history", all(min(x) > 0 for one in sizes.values() for x in one) and more[1] < 1024
+            and (more[0] < 16384 or sys.platform == "darwin"),
+            f"{sizes}: {more[0]} KiB more asked for, {more[1]} KiB more in use")
 
-    # With a small history, which is full before the first reading.
+    # Each of these is not run when it is not wanted. The first with a small history, which is full before the first reading.
     memory("window.memory.stays", "i=0; while :; do i=$((i+1)); echo line $i of many; done", steps, 256, "--history", "1")
     # The usual history, filled to its cap in the first moments: more than 32 MiB are in use, not much
     # more, and it stays at that. The shell counts too, so that each picture is another.
@@ -650,63 +689,65 @@ def window(server, keep, editor, quiet, failures):
     memory("window.memory.of.writes", "t=0123456789; t=$t$t$t$t$t; t=$t$t$t$t; t=$t$t$t$t; i=0; "
            "while :; do i=$((i+1)); printf '\\033]2;%s %s\\007%s\\r' $i $t $i; done", steps, 1024)
 
-    # The server stops reading while a program sets twenty million bytes of titles. Only the newest is worth keeping for it,
-    # and that one must arrive once it reads again.
-    at = place()
-    (at / "steps").write_text("limit 60000\nwait windows 1\nwait title the last\nclose\nwait exit 0\n")
-    script = ("t=0123456789; t=$t$t$t$t$t; t=$t$t$t$t; t=$t$t$t$t; echo $PPID > ../outside; "
-              "until [ -e ../stopped ]; do sleep 0.1; done; i=0; "
-              "while [ $i -lt 20000 ]; do i=$((i+1)); printf '\\033]2;%s %s\\007' $i $t; done; "
-              "printf '\\033]2;the last\\007\\033[c'; stty -icanon -echo; dd bs=1 count=1 > /dev/null 2>&1; "
-              "echo > ../said; read -r x")
-    host = subprocess.Popen([str(server), "--scenario", str(at / "steps"), str(at / "server"), "--", str(program), "-e",
-                             "/bin/sh", "-c", script], cwd=at / "home", env=variables(at), stdout=subprocess.PIPE,
-                            stderr=subprocess.STDOUT, text=True)
-    until((at / "outside").exists)
-    time.sleep(1)
-    outside = int((at / "outside").read_text() or 0) if (at / "outside").exists() else 0
-    early = resident(outside) if outside else 0
-    host.send_signal(signal.SIGSTOP)
-    (at / "stopped").write_text("")
-    heard = until((at / "said").exists, seconds=40)
-    late = resident(outside) if outside else 0
-    host.send_signal(signal.SIGCONT)
-    try:
-        said, _ = host.communicate(timeout=70)
-    except subprocess.TimeoutExpired:
-        host.kill()
-        said, _ = host.communicate()
-    say("window.titles.wait.for.the.server", host.returncode == 0 and heard and 0 < late < early + 1024,
-        f"{early} KiB, after the titles {late} KiB; all heard: {heard}; exit {host.returncode} {said}")
-    shutil.rmtree(at, ignore_errors=True)
-
-    # The server is killed under a running program.
-    at = place()
-    host = subprocess.Popen([str(server), str(at / "server")], env=variables(at), stdout=subprocess.DEVNULL,
-                            stderr=subprocess.DEVNULL)
-    socket = at / "server" / "display-1"
-    until(socket.exists)
-    script = "echo $$ > ../inside; i=0; while :; do i=$((i+1)); echo line $i of many; done"
-    guest = subprocess.Popen([str(program), "-e", "/bin/sh", "-c", script], cwd=at / "home", stderr=subprocess.PIPE, text=True,
-                             env={**variables(at), "HORIZON_SOCKET": str(socket)})
-    try:
-        until((at / "inside").exists)
+    if asked("window.titles.wait.for.the.server"):
+        # The server stops reading while a program sets twenty million bytes of titles. Only the newest is worth keeping for it,
+        # and that one must arrive once it reads again.
+        at = place()
+        (at / "steps").write_text("limit 60000\nwait windows 1\nwait title the last\nclose\nwait exit 0\n")
+        script = ("t=0123456789; t=$t$t$t$t$t; t=$t$t$t$t; t=$t$t$t$t; echo $PPID > ../outside; "
+                  "until [ -e ../stopped ]; do sleep 0.1; done; i=0; "
+                  "while [ $i -lt 20000 ]; do i=$((i+1)); printf '\\033]2;%s %s\\007' $i $t; done; "
+                  "printf '\\033]2;the last\\007\\033[c'; stty -icanon -echo; dd bs=1 count=1 > /dev/null 2>&1; "
+                  "echo > ../said; read -r x")
+        host = subprocess.Popen([str(server), "--scenario", str(at / "steps"), str(at / "server"), "--", str(program), "-e",
+                                 "/bin/sh", "-c", script], cwd=at / "home", env=variables(at), stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, text=True)
+        until((at / "outside").exists)
         time.sleep(1)
-        host.kill()
-        host.wait()
-        _, err = guest.communicate(timeout=5)
-        inside = int((at / "inside").read_text()) if (at / "inside").exists() else 0
-        say("window.server.killed", guest.returncode == 1 and err.startswith("hollow: ") and inside > 0
-            and until(lambda: not lives(inside)),
-            f"{guest.returncode} {err}, the program: {inside}")
-    except subprocess.TimeoutExpired:
-        say("window.server.killed", False, "hollow goes on")
-    finally:
-        for x in (host, guest):
-            if x.poll() is None:
-                x.kill()
-                x.wait()
+        outside = int((at / "outside").read_text() or 0) if (at / "outside").exists() else 0
+        early = resident(outside) if outside else 0
+        host.send_signal(signal.SIGSTOP)
+        (at / "stopped").write_text("")
+        heard = until((at / "said").exists, seconds=40)
+        late = resident(outside) if outside else 0
+        host.send_signal(signal.SIGCONT)
+        try:
+            said, _ = host.communicate(timeout=70)
+        except subprocess.TimeoutExpired:
+            host.kill()
+            said, _ = host.communicate()
+        say("window.titles.wait.for.the.server", host.returncode == 0 and heard and 0 < late < early + 1024,
+            f"{early} KiB, after the titles {late} KiB; all heard: {heard}; exit {host.returncode} {said}")
         shutil.rmtree(at, ignore_errors=True)
+
+    if asked("window.server.killed"):
+        # The server is killed under a running program.
+        at = place()
+        host = subprocess.Popen([str(server), str(at / "server")], env=variables(at), stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL)
+        socket = at / "server" / "display-1"
+        until(socket.exists)
+        script = "echo $$ > ../inside; i=0; while :; do i=$((i+1)); echo line $i of many; done"
+        guest = subprocess.Popen([str(program), "-e", "/bin/sh", "-c", script], cwd=at / "home", stderr=subprocess.PIPE, text=True,
+                                 env={**variables(at), "HORIZON_SOCKET": str(socket)})
+        try:
+            until((at / "inside").exists)
+            time.sleep(1)
+            host.kill()
+            host.wait()
+            _, err = guest.communicate(timeout=5)
+            inside = int((at / "inside").read_text()) if (at / "inside").exists() else 0
+            say("window.server.killed", guest.returncode == 1 and err.startswith("hollow: ") and inside > 0
+                and until(lambda: not lives(inside)),
+                f"{guest.returncode} {err}, the program: {inside}")
+        except subprocess.TimeoutExpired:
+            say("window.server.killed", False, "hollow goes on")
+        finally:
+            for x in (host, guest):
+                if x.poll() is None:
+                    x.kill()
+                    x.wait()
+            shutil.rmtree(at, ignore_errors=True)
     return len(named)
 
 
@@ -765,10 +806,11 @@ def idle(server, editor, quiet, failures):
         # Not idle: a line a second. Without it a count that is always 0 would make every row green.
         "idle.counter": ("i=0; while :; do i=$((i+1)); echo line $i; sleep 1; done", first, []),
     }
-    if editor:
+    rows = {x: y for x, y in rows.items() if asked(x)}
+    if editor and asked("idle.editor"):
         rows["idle.editor"] = (f"cp '{ROOT}/tests/session/notes.txt' .; exec '{editor.resolve()}' notes.txt",
                                ["wait windows 1", "pause 3000"], [])
-    else:
+    elif not editor and not WANTED:
         print("NOTE the editor was not left idle in the window: it needs --editor PATH")
 
     def watch(name):
@@ -802,6 +844,7 @@ def idle(server, editor, quiet, failures):
     # Side by side, each with a server of its own.
     with concurrent.futures.ThreadPoolExecutor(len(rows)) as pool:
         seen = dict(zip(rows, pool.map(watch, rows)))
+    JUDGED.update(seen)
     for name, (count, got, answered) in seen.items():
         ok = answered and (50 <= count <= 600 if name == "idle.counter" else count == 0)
         if not ok:
@@ -890,7 +933,11 @@ def main():
     p.add_argument("--take", type=Path)
     p.add_argument("--server", type=Path)
     p.add_argument("--quiet", action="store_true")
+    p.add_argument("--rows", help="only these, parted by commas; their family must be given")
     a = p.parse_args()
+    if a.rows and not a.family:
+        p.error("--rows needs --family")
+    WANTED.update(a.rows.split(",") if a.rows else ())
     engines = a.engine or ENGINES
     files, failures = cases()
     got = run([sys.executable, "-I", ROOT / "tools" / "fetch-pigment", "--check"], ROOT)
@@ -903,16 +950,17 @@ def main():
         if "native" in engines:
             build(home)
         for name, wanted in files.items():
-            if a.file and a.file != name:
+            if a.file and a.file != name or not asked(*wanted):
                 continue
+            some = [x for x in wanted if x in WANTED]
             outs = {}
             for engine in engines:
-                outs[engine], end = observe(engine, home, [name] + (["all"] if engine == "native" else []),
+                outs[engine], end = observe(engine, home, [name, "all" if engine == "native" else "some", *some],
                                             first(outs))
-                judge(f"{engine} {name}", outs[engine], end, wanted, a.quiet, failures)
+                judge(f"{engine} {name}", outs[engine], end, some or wanted, a.quiet, failures)
             if len(set(outs.values())) > 1:
                 failures.append(f"{name}: the engines printed different things")
-            checked += len(wanted)
+            checked += len(some or wanted)
     if a.family in (None, "keys"):
         checked += whole("keys", engines, keys(), a.quiet, failures)
     if a.family in (None, "hostile"):
@@ -966,6 +1014,7 @@ def main():
             print("NOTE decoder was not run: it needs the native engine and --editor-source DIR")
     if checked == 0:
         failures.append("nothing was checked")
+    failures += [f"{x} is no row of {a.family}, or was not run" for x in sorted(WANTED - JUDGED)]
     for line in failures:
         print("FAIL", line)
     print("RED" if failures else "GREEN", f"rows: {checked}, {', '.join(engines)}, {len(failures)} failures")

@@ -178,7 +178,8 @@ fn is_hand(word: str) -> bool {
 fn main() -> !int {
     let args = env_args()
     let file = args[0]
-    let all = args.len > 1
+    // Then `all` to cut the bytes at every place, or `some`; then the cases to run, or none for every one.
+    let all = args.len > 1 && args[1] == "all"
     var name = ""
     var rows = 4
     var cols = 10
@@ -189,7 +190,9 @@ fn main() -> !int {
         if wanting && line != "end" {
             want = want + line + "\n"
         } else if line == "end" {
-            let _ = judge(name, rows, cols, steps, want, all)
+            var wanted = args.len < 3
+            for i in 2..args.len { if args[i] == name { wanted = true } }
+            if wanted { let _ = judge(name, rows, cols, steps, want, all) }
             wanting = false
         } else if line == "want" {
             wanting = true
