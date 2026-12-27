@@ -607,6 +607,72 @@ while True:
         say("window.size.told", said.startswith("exit 0 "), said)
         shutil.rmtree(at, ignore_errors=True)
 
+    if asked("window.new.*"):
+        # Another window is another hollow. The first is found on the PATH, was given --history and runs a program; the second has the
+        # shell, which writes down who it is, who started it, where, and what else it was left open, and then says in the title how many
+        # have done so: on a busy machine nothing else tells when it is done.
+        at = place()
+        (at / "bin").mkdir()
+        (at / "bin" / "hollow").symlink_to(program)
+        shell = at / "bin" / "shell"
+        shell.write_text("#!/bin/sh\necho $$ $PPID $(pwd) $(ls /dev/fd | wc -l) >> ../shells\n"
+                         "printf '\\033]2;shells %d\\007' $(wc -l < ../shells)\nread -r x\n")
+        shell.chmod(0o755)
+        steps = ["limit 20000", "wait windows 1", "wait title shells 1", "down ctrl", "down shift", "down n", "pause 1500", "up n", "up shift",
+                 "up ctrl", "wait windows 2", "wait title shells 2", "pause 300", "wait windows 2", "say held", "pause 1500", "close",
+                 "wait windows 1", "pause 700", "say ended", "pause 1500", "key ctrl+shift+n", "wait windows 2", "wait title shells 3", "close 1", "wait exit 0", "pause 700",
+                 "wait windows 1", "say alone", "pause 1500", "close", "wait windows 0", ""]
+        (at / "steps").write_text("\n".join(steps))
+        host = subprocess.Popen([str(server), "--scenario", str(at / "steps"), str(at / "server"), "--", "hollow", "--history", "3", "-e",
+                                 "/bin/sh", str(shell)], cwd=at / "home", stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                env={**variables(at), "PATH": f"{at}/bin:/usr/bin:/bin", "SHELL": str(shell)})
+        clock = threading.Timer(90, host.kill)
+        clock.start()
+
+        def shells():
+            return [x.split() for x in (at / "shells").read_text().splitlines()] if (at / "shells").exists() else []
+
+        def state(pid):
+            got = subprocess.run(["ps", "-ww", "-o", "stat=,args=", "-p", pid], capture_output=True, text=True).stdout.split()
+            return (got or [""])[0], got[1:]
+        seen, said = {}, []
+        for line in host.stdout:
+            said.append(line)
+            now = shells()
+            if line == "held\n" and len(now) > 1:
+                pids = [int(x) for x in (now[0][1], now[1][1])]
+                seen["held"] = len(now), [os.getsid(x) for x in pids], state(now[1][1]), now
+            elif line in ("ended\n", "alone\n"):
+                seen[line.strip()] = len(now), [state(x[1]) for x in now]
+        host.wait()
+        clock.cancel()
+        count, sessions, second, now = seen.get("held", (0, [0, 0], ("", []), []))
+        got = f"{seen}; exit {host.returncode} {''.join(said)}"
+        say("window.new.opens", count == 2 and now[0][1] != now[1][1] and sessions[1] == int(now[1][1]) != sessions[0], got)
+        say("window.new.with.the.history", second[1][1:] == ["--history", "3"], got)
+        say("window.new.there", count > 1 and now[0][2] == now[1][2] == str(at / "home"), got)
+        say("window.new.inherits.nothing", count > 1 and now[0][3] == now[1][3], got)
+        ended = seen.get("ended", (0, []))
+        say("window.new.ends", ended[0] == 2 and ended[1][0][0] != "" and ended[1][1][0] == "", got)
+        alone_ = seen.get("alone", (0, []))
+        say("window.new.survives", host.returncode == 0 and alone_[0] == 3 and alone_[1][0][0] == "" and alone_[1][2][0] != "", got)
+        shutil.rmtree(at, ignore_errors=True)
+
+    if asked("window.new.missing", "window.new.held"):
+        # The program has gone from where it was, as after an upgrade. The window goes on, and says why at each press. A key that is
+        # held is one press: this is seen here, where no new window takes the keyboard before the server repeats the key.
+        at = place()
+        shutil.copy(program, at / "hollow")
+        (at / "steps").write_text("limit 20000\nwait title gone\nkey ctrl+shift+n\nkey ctrl+shift+n\npause 300\nsay held\n"
+                                "down ctrl\ndown shift\ndown n\npause 1500\nup n\nup shift\nup ctrl\npause 300\nwait windows 1\nclose\nwait exit 0\n")
+        script = "rm ../hollow; printf '\\033]2;gone\\007'; read -r x"
+        said = scene_of(server, at, at / "home", variables(at), [at / "hollow", "-e", "/bin/sh", "-c", script])
+        # Two presses, and then the one that lasts.
+        told = said.count("cannot open another window: there is no such program")
+        say("window.new.missing", said.startswith("exit 0 ") and told >= 2, said)
+        say("window.new.held", said.startswith("exit 0 ") and told == 3, said)
+        shutil.rmtree(at, ignore_errors=True)
+
     if asked("window.find.keys"):
         # Whose a key is. The program asks for every key and its release. Ctrl and Shift went down before the line was there, so
         # their release is the program's; of F, of `=`, of what is typed into the line and of Escape it hears nothing. Num Lock is on,
@@ -885,6 +951,8 @@ def idle(server, editor, quiet, failures):
         # Larger text, and the most of it.
         "idle.size": ("exec /bin/sh", [*first, "key ctrl+shift+=", "wait picture", *["key ctrl+shift+="] * 40, "pause 500"],
                       ["key ctrl+shift+0", "wait picture"]),
+        # Another window was opened, and has ended.
+        "idle.new.window": ("read -r x", [*first, "key ctrl+shift+n", "wait windows 2", "pause 500", "close", "wait windows 1", "pause 500"], []),
         # Not idle: a line a second. Without it a count that is always 0 would make every row green.
         "idle.counter": ("i=0; while :; do i=$((i+1)); echo line $i; sleep 1; done", first, []),
     }
