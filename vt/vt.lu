@@ -28,6 +28,8 @@ struct Saved {
 pub struct Vt {
     rows: int,
     cols: int,
+    // How many pixels each dot of a character is wide and high.
+    times: int,
     theme: Theme,
     // Both screens, one after the other; `base` is where the one shown begins and
     // `top` which of its rows is the first.
@@ -158,6 +160,7 @@ pub fn new(rows: int, cols: int, theme: Theme) -> Vt {
     Vt {
         rows: rows,
         cols: cols,
+        times: 1,
         theme: copy theme,
         cells: cells,
         base: 0,

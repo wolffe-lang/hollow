@@ -6,10 +6,10 @@ use unicode
 /// What hollow calls itself when asked.
 pub const VERSION: str = "0.0.0"
 
-/// One cell's width in pixels, as programs are told.
+/// One cell's width in dots, which are pixels at the smallest size of the text.
 pub const CELL_WIDE: int = 8
 
-/// One cell's height in pixels.
+/// One cell's height in dots.
 pub const CELL_HIGH: int = 16
 
 // The palette, then the text, the background and the cursor.
@@ -35,9 +35,16 @@ fn answer_mode(mut t: Vt) {
     say(mut t, "\x1b[{mark}{mode};{state}$y")
 }
 
+/// The text is drawn so many times as large as its dots, and a program that asks is told so.
+pub fn text_size(mut t: Vt, times: int) {
+    t.times = times
+}
+
 fn answer_size(mut t: Vt, what: int) {
-    if what == 14 { say(mut t, "\x1b[4;{t.rows * CELL_HIGH};{t.cols * CELL_WIDE}t") }
-    if what == 16 { say(mut t, "\x1b[6;{CELL_HIGH};{CELL_WIDE}t") }
+    if what == 14 {
+        say(mut t, "\x1b[4;{t.rows * CELL_HIGH * t.times};{t.cols * CELL_WIDE * t.times}t")
+    }
+    if what == 16 { say(mut t, "\x1b[6;{CELL_HIGH * t.times};{CELL_WIDE * t.times}t") }
     if what == 18 { say(mut t, "\x1b[8;{t.rows};{t.cols}t") }
 }
 
