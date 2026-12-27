@@ -55,7 +55,8 @@ same. The window keeps its size and holds fewer rows and columns, which your pro
 character, so a step is a whole pixel for each dot: the first doubles the text. The usual size follows the scale of the
 display. The size is the window's own and is not remembered.
 
-Ctrl+Shift+N opens another window with your shell, in the directory in which this hollow was started. It is a process of its own:
+Ctrl+Shift+N opens another window with your shell, in the directory your shell is in if it says so (`OSC 7`,
+which many do) and otherwise where this hollow was started. It is a process of its own:
 neither window ends with the other. There are no tabs and no splits, and there will be none: the desktop arranges windows. The cursor does not blink.
 
 ## What it asks for

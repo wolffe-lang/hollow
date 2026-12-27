@@ -557,10 +557,33 @@ fn open_another(h: Hollow) {
         (mut argv).push("--history")
         (mut argv).push(copy h.history)
     }
+    // Where the shell says it is, if that is here and can be entered; else where hollow was started.
+    let there = vt.place(h.t, this_host())
+    let back = env.cwd() else |_| ""
+    var moved = there != "" && back != ""
+    if moved { env.set_cwd(there) else |_| { moved = false } }
     child.apart(argv) else |e| {
         let reason = why("{e}")
         complain("cannot open another window: {reason}")
     }
+    if moved { env.set_cwd(back) else |_| complain("cannot go back to {back}") }
+}
+
+// The name of this host, or nothing where no file says it.
+fn this_host() -> str {
+    let text = fs.read_text("/etc/hostname") else |_| ""
+    var end = 0
+    let b = text.bytes()
+    while end < b.len && b[end] as int > 32 { end += 1 }
+    text[0..end]
+}
+
+// The name that hollow was started by, so that it is still found from another directory.
+fn own_name() -> str {
+    let name = env.arg0()
+    if name.starts_with("/") || !name.contains("/") { return name }
+    let here = env.cwd() else |_| { return name }
+    "{here}/{name}"
 }
 
 // ---- the view
@@ -1101,7 +1124,7 @@ fn show(take argv: List[str], history: int, said: str) -> int {
         round_bottom: 0,
         changed: [true],
         cursor: cursor,
-        itself: env.arg0(),
+        itself: own_name(),
         history: said,
         argv: argv,
         c: child.nobody(),
