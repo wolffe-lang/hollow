@@ -21,8 +21,7 @@ jobs:
         os: [ubuntu-24.04, macos-15]
     name: rows (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    # 46 planted faults took 20 minutes and the rows 10. There are 80 now, so about 50 in all.
-    timeout-minutes: 90
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - name: toolchain

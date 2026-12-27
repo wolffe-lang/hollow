@@ -1,18 +1,29 @@
 #!/usr/bin/env python3
 """Each planted fault in tests/plants.toml must turn its own rows red.
 
-    python3 -I tools/check-plants [--only WORDS] [--server PATH]
+    python3 -I tools/check-plants [--whole] [--only WORDS] [--part K/N] [--server PATH]
 
 The fault goes into a copy of the tree. A plant passes when every name in its `red` list is among the
 failures. The run starts with the unchanged copy, which must be green, so that a tree that is red for
-another reason cannot pass for a caught fault. Plants run on the native build, on the plant's family only.
+another reason cannot pass for a caught fault. Plants run on the native build, and of the plant's family only
+the rows that it names.
+
+With --whole the family runs whole for each plant, which takes several times as long, and the rows that turn red must be
+those that the plant names in `red` and `also`, no others and no fewer. So a fault that begins to break something else,
+or no longer breaks what it did, is seen there. A name in `also` that ends in a star stands for all that begin so, which
+may be red and need not. --part 2/4 takes the second of four parts.
+
 Those of the families `window` and `idle` need the display server without a screen (tools/build-server); without --server the run
 says that they were left out.
 """
 import argparse
+import concurrent.futures
+import os
+import re
 import shutil
 import subprocess
 import sys
+import time
 import tomllib
 from pathlib import Path
 
@@ -23,17 +34,18 @@ COPY = ROOT / ".work" / "plants" / "tree"
 SERVED = ("window", "idle")
 
 
-def fresh():
-    shutil.rmtree(COPY, ignore_errors=True)
-    COPY.mkdir(parents=True)
+def fresh(tree):
+    """An unspoilt copy of the tree."""
+    shutil.rmtree(tree, ignore_errors=True)
+    tree.mkdir(parents=True)
     names = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard"], cwd=ROOT,
                            capture_output=True, text=True, check=True).stdout.split("\n")
     for name in names:
         if name and (ROOT / name).is_file():
-            (COPY / name).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy(ROOT / name, COPY / name)
-    (COPY / ".wolf-bin").symlink_to(ROOT / ".wolf-bin")
-    (COPY / ".deps").symlink_to(ROOT / ".deps")
+            (tree / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(ROOT / name, tree / name)
+    (tree / ".wolf-bin").symlink_to(ROOT / ".wolf-bin")
+    (tree / ".deps").symlink_to(ROOT / ".deps")
 
 
 def spoiled(plant, text):
@@ -49,15 +61,17 @@ def spoiled(plant, text):
     return text[:start] + part + text[end:]
 
 
-def spoil(plant):
-    path = COPY / plant["file"]
+def spoil(plant, tree):
+    path = tree / plant["file"]
     path.write_text(spoiled(plant, path.read_text()))
 
 
-def rows(family, server):
+def rows(family, server, names, tree):
     got = subprocess.run([sys.executable, "-I", "tools/check-rows", "--quiet", "--engine", "native", "--family", family,
-                          *(["--server", server] if family in SERVED else [])],
-                         cwd=COPY, capture_output=True, text=True)
+                          *(["--server", server] if family in SERVED else []),
+                          *(["--rows", ",".join(names)] if names else [])],
+                         cwd=tree, capture_output=True, text=True,
+                         env={**os.environ, "HOLLOW_BUILD_TURNS": str(COPY.with_name("build-turns"))})
     return got.returncode, got.stdout + got.stderr
 
 
@@ -66,8 +80,25 @@ def failed(name, out):
     return any(x.startswith("FAIL ") and (f": {name} (cut " in x or f": {name} (got " in x) for x in out.splitlines())
 
 
+def reddened(out):
+    """Every row that failed: by its own judgement, or since the run ended before it."""
+    lines = [x for x in out.splitlines() if x.startswith("FAIL ")]
+    found = {m[1] for x in lines if (m := re.match(r"FAIL [^:]+: (.+?) \((?:cut|got) ", x))}
+    return found | {m[1] for x in lines if (m := re.match(r"FAIL [^:]+: (.+) was printed 0 times$", x))}
+
+
+def compared(plant, shown):
+    """The rows that the plant names and that are not red, and those that are red and that it does not name."""
+    named = [*plant["red"], *plant.get("also", [])]
+    stars = tuple(x[:-1] for x in named if x.endswith("*"))
+    return sorted(x for x in named if x not in shown and not x.endswith("*")), sorted(
+        x for x in shown if x not in named and not (stars and x.startswith(stars)))
+
+
 def main():
     p = argparse.ArgumentParser()
+    p.add_argument("--whole", action="store_true")
+    p.add_argument("--part", default="1/1")
     p.add_argument("--only")
     p.add_argument("--server", type=Path)
     a = p.parse_args()
@@ -77,29 +108,59 @@ def main():
     for x in plants:
         spoiled(x, (ROOT / x["file"]).read_text())
     plants = [x for x in plants if not only or only in x["name"]]
+    part, parts = (int(x) for x in a.part.split("/"))
+    plants = plants[part - 1::parts]
     if not server and any(x["family"] in SERVED for x in plants):
         plants = [x for x in plants if x["family"] not in SERVED]
         print("NOTE the plants of the window and of idle were not run: they need --server PATH")
-    fresh()
-    for family in sorted({x["family"] for x in plants}):
-        code, out = rows(family, server)
+
+    def unspoilt(family, tree):
+        fresh(tree)
+        named = sorted({y for x in plants if x["family"] == family for y in x["red"]})
+        code, out = rows(family, server, () if a.whole else named, tree)
         if code != 0:
             print(out[-3000:])
             raise SystemExit(f"FAIL the unchanged tree is not green on {family}")
-    bad = 0
-    for plant in plants:
-        fresh()
-        spoil(plant)
-        code, out = rows(plant["family"], server)
+
+    for family in sorted({x["family"] for x in plants} - {"idle"}):
+        unspoilt(family, COPY)
+
+    def judged(plant, tree):
+        """What is to be said of this plant, whether it is caught, and how long that took."""
+        begun = time.monotonic()
+        fresh(tree)
+        spoil(plant, tree)
+        code, out = rows(plant["family"], server, () if a.whole else plant["red"], tree)
         missed = [x for x in plant["red"] if not failed(x, out)]
         if "does not build" in out:
             missed = ["it does not build"]
+        lost, more = compared(plant, reddened(out))
+        text, caught = f"PASS {plant['name']}: {', '.join(plant['red'])}", True
         if code == 0 or missed:
-            bad += 1
-            print(f"FAIL {plant['name']}: not caught by {', '.join(missed) or 'anything'}")
-            print("    " + "\n    ".join(out.splitlines()[-6:]))
-        else:
-            print(f"PASS {plant['name']}: {', '.join(plant['red'])}")
+            text = f"FAIL {plant['name']}: not caught by {', '.join(missed) or 'anything'}\n    " + "\n    ".join(out.splitlines()[-6:])
+            caught = False
+        elif a.whole and (lost or more):
+            text = f"FAIL {plant['name']}: also red: {more}; named, but not red: {lost}"
+            caught = False
+        print(text, flush=True)
+        return caught, plant["family"], time.monotonic() - begun
+
+    # Nothing but a wait of a minute is in the idle ones, so those are done side by side. The others are not: some of them
+    # look at the time.
+    quiet = [x for x in plants if x["family"] == "idle"]
+    done = [judged(x, COPY) for x in plants if x["family"] != "idle"]
+    # A whole family has ten windows open at a time.
+    with concurrent.futures.ThreadPoolExecutor(2 if a.whole else len(quiet) + 1) as pool:
+        clean = pool.submit(unspoilt, "idle", COPY) if quiet else None
+        done += pool.map(judged, quiet, [COPY.with_name(f"idle-{i}") for i in range(len(quiet))])
+        if clean:
+            clean.result()
+    for x in COPY.parent.glob("idle-*"):
+        shutil.rmtree(x)
+    bad = sum(not caught for caught, _, _ in done)
+    for family in sorted({x for _, x, _ in done}):
+        times = [x for _, name, x in done if name == family]
+        print(f"TIME {family}: {len(times)} plants, {sum(times):.0f} s" + (", side by side" if family == "idle" else ""))
     print("RED" if bad or not plants else "GREEN", f"plants: {len(plants) - bad} of {len(plants)} caught")
     return 1 if bad or not plants else 0
 
