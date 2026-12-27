@@ -463,6 +463,9 @@ def window(server, keep, editor, quiet, failures):
 
     if asked("window.view.*", "window.select.*", "window.find.*") and WANTED != {"window.find.keys"}:
         # The view above the bottom, as the server shows it. A hundred lines were written on 24 rows, the last of which is empty.
+        # Each fifth line is longer. The server hears of the title at once and of the text with its next frame, so the wheel may come
+        # before the text was on the screen; with lines of one length that picture would be a single part, and nothing could be
+        # missing from what the server is told of it.
         at = place()
         stops = {"wheel": ["point 100 100", "wheel 1", "screen 0 0"], "page.up": ["key shift+pageup"], "oldest": ["key shift+home"],
                  "page.down": ["key shift+pagedown"], "newest": ["key shift+end"], "typed": ["key shift+pageup", "type q"]}
@@ -503,12 +506,12 @@ def window(server, keep, editor, quiet, failures):
             steps += [*some, "pause 400", f"save {at}/{name}.px"]
         (at / "steps").write_text("\n".join([*steps, "close", "wait exit 0", ""]))
         script = ("until [ \"$(stty size)\" = '24 80' ]; do sleep 0.05; done; i=0; "
-                  "while [ $i -lt 100 ]; do i=$((i+1)); echo line $i; done; printf '\\033]2;written\\007'; read -r x")
+                  "while [ $i -lt 100 ]; do i=$((i+1)); [ $((i % 5)) = 0 ] && echo line $i and more || echo line $i; done; printf '\\033]2;written\\007'; read -r x")
         said = scene_of(server, at, at / "home", variables(at), [program, "-e", "/bin/sh", "-c", script])
         glyphs = drawer["font"]()
         for name in stops:
             first = top[name]
-            text = [f"line {first + i}" if first + i <= 100 else "" for i in range(24)]
+            text = [f"line {n}" + " and more" * (n % 5 == 0) if n <= 100 else "" for n in range(first, first + 24)]
             text[23] += "q" * typed.get(name, 0)
             r0, c0, r1, c1 = marks.get(name, (0, 0, 0, 0))
             marked = {(r, c) for r in range(24) for c in range(80) if (r0, c0) <= (r, c) < (r1, c1)}
@@ -726,6 +729,13 @@ while True:
                 steps.append(f"resize {size[1] * 8} {size[0] * 16}")
                 script += f"until [ \"$(stty size)\" = '{size[0]} {size[1]}' ]; do sleep 0.05; done; "
                 continue
+            if begun == 0:
+                # On an empty screen the first state is a single part too. Its beginning is shown by itself first, wherever the system
+                # cuts what a program writes.
+                (at / "half.part").write_bytes(record[:1024])
+                begun = 1024
+                script += "cat ../half.part; printf '\\033]2;half\\007'; until [ -e ../half.px ]; do sleep 0.05; done; "
+                steps += ["wait title half", "pause 400", f"save {at}/half.px"]
             (at / f"{w[1]}.part").write_bytes(record[begun:int(w[0])])
             begun = int(w[0])
             script += f"cat ../{w[1]}.part; printf '\\033]2;{w[1]}\\007'; until [ -e ../{w[1]}.px ]; do sleep 0.05; done; "
