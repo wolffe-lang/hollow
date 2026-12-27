@@ -18,8 +18,8 @@ display server's clipboard. Programs do not get the mouse, and nothing has run o
   and no answer hollow sends contains text a program chose.
 - **Idle means zero.** With nothing changing, hollow does not wake: the tests leave it alone for a minute, and none of its
   threads may run in that time.
-- **Your program gets the keys.** hollow keeps Ctrl+Shift with F (find), `+`, `-` and 0 (text size) for itself, and will keep only
-  these besides, once each does something: Ctrl+Shift with C (copy), V (paste) and N (new window). Every other Ctrl+Shift key goes to the program.
+- **Your program gets the keys.** hollow keeps Ctrl+Shift with F (find), N (new window), `+`, `-` and 0 (text size) for itself, and
+  will keep only these besides, once each does something: Ctrl+Shift with C (copy) and V (paste). Every other Ctrl+Shift key goes to the program.
   Shift with PageUp, PageDown, Home and End moves the view, but not while a program has the whole window: then it gets them.
 - **Tests first.** A row is committed failing before the code that turns it green, and planted faults show that the rows can
   fail.
@@ -55,7 +55,8 @@ same. The window keeps its size and holds fewer rows and columns, which your pro
 character, so a step is a whole pixel for each dot: the first doubles the text. The usual size follows the scale of the
 display. The size is the window's own and is not remembered.
 
-There are no tabs and no splits, and there will be none: the desktop arranges windows. The cursor does not blink.
+Ctrl+Shift+N opens another window with your shell, in the directory in which this hollow was started. It is a process of its own:
+neither window ends with the other. There are no tabs and no splits, and there will be none: the desktop arranges windows. The cursor does not blink.
 
 ## What it asks for
 
