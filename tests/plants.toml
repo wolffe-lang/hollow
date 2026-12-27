@@ -562,7 +562,7 @@ within = "pub fn wait("
 edits = [["{ return -1 }", "{ return 1000 }"]]
 family = "idle"
 red = ["idle.start", "idle.typed", "idle.flood", "idle.hidden", "idle.forgotten.update", "idle.hidden.update"]
-also = ["idle.finding", "idle.history", "idle.selecting", "idle.size"]
+also = ["idle.finding", "idle.history", "idle.new.window", "idle.selecting", "idle.size"]
 
 [[plant]]
 name = "look again and again after a forgotten update"
@@ -586,6 +586,7 @@ also = [
     "idle.forgotten.update",
     "idle.hidden.update",
     "idle.history",
+    "idle.new.window",
     "idle.selecting",
     "idle.size",
     "idle.typed",
@@ -1071,3 +1072,36 @@ within = "fn cells("
 edits = [["            before = -1\n        }\n        if look.paper", "        }\n        if look.paper"]]
 family = "paint"
 red = ["paint.size.2.repeated"]
+
+[[plant]]
+name = "open a window for each time a held key repeats"
+file = "hollow.lu"
+within = "fn takes("
+edits = [["if m.press == keys.PRESSED { open", "if true { open"]]
+family = "window"
+red = ["window.new.held"]
+
+[[plant]]
+name = "forget --history in another window"
+file = "hollow.lu"
+within = "fn open_another("
+edits = [['if h.history != ""', "if false"]]
+family = "window"
+red = ["window.new.with.the.history"]
+
+[[plant]]
+name = "open another window in the session of this one"
+file = "child/child.lu"
+within = "pub fn apart("
+edits = [["process.start_session(c, 0)", "process.start(c)"]]
+family = "window"
+red = ["window.new.opens"]
+
+[[plant]]
+name = "end when another window ends"
+file = "child/child.lu"
+within = "pub fn ended("
+edits = [["change.child.slot == c.program.slot && ", ""]]
+family = "window"
+red = ["window.new.ends"]
+also = ["window.new.*", "window.where.*"]
