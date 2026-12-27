@@ -137,6 +137,9 @@ struct Hollow {
     // The rows that the next picture must look at, and the cursor of the last one.
     changed: List[bool],
     cursor: vt.Cursor,
+    // How hollow itself was started, for another window: its name, and what `--history` said, or nothing.
+    itself: str,
+    history: str,
     // The program.
     argv: List[str],
     c: child.Child,
@@ -210,6 +213,13 @@ fn theme() -> vt.Theme {
     }
 }
 
+// Why a program did not start, from the name of the error.
+fn why(name: str) -> str {
+    if name == "not_found" { return "there is no such program" }
+    if name == "denied" { return "it may not be run" }
+    "the system refused"
+}
+
 fn complain(text: str) {
     var err = fs.stderr()
     fs.write(mut err, "hollow: {text}\n") else |_| {}
@@ -254,12 +264,8 @@ fn begin(mut h: Hollow) {
     let wide = vt.CELL_WIDE * size.times
     let high = vt.CELL_HIGH * size.times
     h.c = child.start(h.argv, vars, size.rows, size.cols, wide, high) else |e| {
-        let why = match e {
-            not_found => "there is no such program",
-            denied => "it may not be run",
-            io => "the system refused",
-        }
-        tell(mut h, "cannot start {h.argv[0]}: {why}")
+        let reason = why("{e}")
+        tell(mut h, "cannot start {h.argv[0]}: {reason}")
         return
     }
     h.started = true
@@ -542,6 +548,21 @@ fn draw(mut h: Hollow) {
     pace.drawn(mut h.p)
 }
 
+// Another window is another process, which neither ends with this one nor takes it along. It has the user's shell,
+// also when this window was asked for one program.
+fn open_another(h: Hollow) {
+    var argv = List[str]()
+    (mut argv).push(copy h.itself)
+    if h.history != "" {
+        (mut argv).push("--history")
+        (mut argv).push(copy h.history)
+    }
+    child.apart(argv) else |e| {
+        let reason = why("{e}")
+        complain("cannot open another window: {reason}")
+    }
+}
+
 // ---- the view
 
 fn scroll(mut h: Hollow, rows: int) {
@@ -802,6 +823,10 @@ fn takes(mut h: Hollow, m: horizon.KeyboardKey) -> bool {
         true
     } else if both && sizes_text(mut h, m) {
         true
+    } else if both && (m.symbol == 110 || m.symbol == 78) {
+        // Holding it opens one, not many.
+        if m.press == keys.PRESSED { open_another(h) }
+        true
     } else if moves_view(mut h, m) {
         true
     } else if h.finds {
@@ -966,7 +991,8 @@ fn rest(mut h: Hollow) {
             h.readable = true
         }
     }
-    if came.meaning == signal.child() && h.started && child.ended(h.c) { h.ended = true }
+    // Asked even without a program: another window that ended is cleared away by it.
+    if came.meaning == signal.child() && child.ended(h.c) && h.started { h.ended = true }
 }
 
 fn turn(mut h: Hollow) {
@@ -1017,7 +1043,7 @@ fn one_cell() -> paint.Place {
     paint.Place { left: 0, top: 0, rows: 1, cols: 1, times: 1 }
 }
 
-fn show(take argv: List[str], history: int) -> int {
+fn show(take argv: List[str], history: int, said: str) -> int {
     let k = horizon.connect("hollow", ["core"]) else |e| {
         let why = match e {
             no_server => "there is no display server",
@@ -1075,6 +1101,8 @@ fn show(take argv: List[str], history: int) -> int {
         round_bottom: 0,
         changed: [true],
         cursor: cursor,
+        itself: env.arg0(),
+        history: said,
         argv: argv,
         c: child.nobody(),
         started: false,
@@ -1145,9 +1173,11 @@ fn history_size(s: str) -> int {
 fn main() -> int {
     let given = env.args()
     var history = vt.USUAL_HISTORY
+    var said = ""
     var from = 0
     if given.len > 1 && given[0] == "--history" {
         history = history_size(given[1])
+        said = given[1]
         from = 2
     }
     var args = List[str]()
@@ -1159,7 +1189,7 @@ fn main() -> int {
     if args.len > 1 && args[0] == "-e" && history != -2 {
         var asked = List[str]()
         for i in 1..args.len { (mut asked).push(copy args[i]) }
-        return show(take asked, history)
+        return show(take asked, history, said)
     }
     if args.len > 0 || history == -2 {
         complain("usage: hollow [--history none|MiB|all] [-e PROGRAM ARGUMENT...]")
@@ -1169,5 +1199,5 @@ fn main() -> int {
     let uid = os_uid() else 0
     var shell = List[str]()
     (mut shell).push(child.shell(env.vars(), accounts, uid))
-    show(take shell, history)
+    show(take shell, history, said)
 }
