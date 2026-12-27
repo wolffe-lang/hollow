@@ -1,0 +1,47 @@
+//! vt: the directory that the shell says it is in, as `file://HOST/PATH`. It is never told to a program.
+
+// The number that a hexadecimal digit stands for, or -1.
+fn half_byte(c: int) -> int {
+    if c >= 48 && c <= 57 { return c - 48 }
+    let low = c | 32
+    if low >= 97 && low <= 102 then low - 87 else -1
+}
+
+// Whether the bytes are this name, of which large and small letters are the same.
+fn is_named(b: List[byte], name: str) -> bool {
+    let n = name.bytes()
+    if n.len != b.len { return false }
+    for i in 0..b.len { if small(n[i] as int) != b[i] as int { return false } }
+    true
+}
+
+/// The path said last, or nothing when none was, when it makes no sense, or when it is on another
+/// host than `host`. A program can say anything: whether there is such a directory is not known here.
+pub fn place(t: Vt, host: str) -> str {
+    let mark = "file://".bytes()
+    if t.place.len <= mark.len { return "" }
+    for i in 0..mark.len { if t.place[i] != mark[i] { return "" } }
+    var at = mark.len
+    var named = List[byte]()
+    while at < t.place.len && t.place[at] as int != 47 {
+        (mut named).push(small(t.place[at] as int) as byte)
+        at += 1
+    }
+    if named.len > 0 && !is_named(named, "localhost") && !is_named(named, host) { return "" }
+    var out = List[byte]()
+    while at < t.place.len {
+        var c = t.place[at] as int
+        at += 1
+        if c == 37 {
+            if at + 1 >= t.place.len { return "" }
+            let high = half_byte(t.place[at] as int)
+            let low = half_byte(t.place[at + 1] as int)
+            if high < 0 || low < 0 { return "" }
+            c = high * 16 + low
+            at += 2
+        }
+        if c < 32 { return "" }
+        (mut out).push(c as byte)
+    }
+    str_from_utf8(out) else ""
+}

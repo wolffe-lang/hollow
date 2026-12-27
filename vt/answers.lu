@@ -159,6 +159,11 @@ fn commanded(mut t: Vt, bell: bool) {
                 at = to + 1
             }
         },
+        7 => {
+            (mut t.place).reset()
+            // One that was cut off would name another directory.
+            if words.len < KEPT { for i in at..words.len { (mut t.place).push(words[i]) } }
+        },
         10 | 11 | 12 => {
             var which = what
             while at < words.len && which <= 12 {

@@ -23,6 +23,7 @@ a choice.
 | Keyboard | `CSI ? u`, `CSI > flags u`, `CSI < n u`, `CSI = flags ; how u`, with flags 1, 2, 4 and 8 |
 | Reset | `ESC c`, `CSI ! p`; test pattern `ESC # 8` |
 | Title | `OSC 0` and `OSC 2` |
+| Directory | `OSC 7` with `file://HOST/PATH`, which only says where another window begins, if the host is this one |
 | Colours of the window | `OSC 4`, `10`, `11`, `12` with `#rrggbb` or `rgb:r/g/b`; back with `OSC 104`, `110`, `111`, `112` |
 
 ## Questions

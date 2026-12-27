@@ -80,6 +80,8 @@ pub struct Vt {
     depths: List[int],
     // What goes out.
     title: List[byte],
+    // What `OSC 7` said, as it came.
+    place: List[byte],
     palette: List[int],
     replies: List[byte],
     // The parser.
@@ -202,6 +204,7 @@ pub fn new(rows: int, cols: int, theme: Theme) -> Vt {
         keys: numbers_of(2 * (DEEPEST + 1), 0),
         depths: numbers_of(2, 0),
         title: List[byte](),
+        place: List[byte](),
         palette: numbers_of(COLOURS, -1),
         replies: List[byte](),
         state: GROUND,
