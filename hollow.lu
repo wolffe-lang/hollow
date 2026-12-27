@@ -569,13 +569,9 @@ fn open_another(h: Hollow) {
     if moved { env.set_cwd(back) else |_| complain("cannot go back to {back}") }
 }
 
-// The name of this host, or nothing where no file says it.
+// The name that the system has for this host, or nothing.
 fn this_host() -> str {
-    let text = fs.read_text("/etc/hostname") else |_| ""
-    var end = 0
-    let b = text.bytes()
-    while end < b.len && b[end] as int > 32 { end += 1 }
-    text[0..end]
+    os_hostname() else |_| ""
 }
 
 // The name that hollow was started by, so that it is still found from another directory.
