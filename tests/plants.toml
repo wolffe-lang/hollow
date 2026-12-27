@@ -1105,3 +1105,27 @@ edits = [["change.child.slot == c.program.slot && ", ""]]
 family = "window"
 red = ["window.new.ends"]
 also = ["window.new.*", "window.where.*"]
+
+[[plant]]
+name = "begin in a directory of another host"
+file = "vt/place.lu"
+within = "pub fn place("
+edits = [["&& !is_named(named, host)", "&& false"]]
+family = "vt"
+red = ["strings.place.other.host"]
+
+[[plant]]
+name = "take a directory whose name was cut off"
+file = "vt/answers.lu"
+within = "fn commanded("
+edits = [["if words.len < KEPT { for", "if true { for"]]
+family = "vt"
+red = ["strings.place.too.long"]
+
+[[plant]]
+name = "stay in the directory of the other window"
+file = "hollow.lu"
+within = "fn open_another("
+edits = [["if moved { env.set_cwd(back)", "if false { env.set_cwd(back)"]]
+family = "window"
+red = ["window.where.other.host", "window.where.gone"]
