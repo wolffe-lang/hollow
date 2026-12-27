@@ -7,7 +7,8 @@
 #   fill X Y WIDTH HEIGHT COLOUR                   pixels, counted from the corner of the first cell
 #
 # `behind` is the colour of everything else. Unless a scene says otherwise it has 3 rows of 10 cells, the size of exactly
-# those cells, the keyboard, and the cursor hidden by its input.
+# those cells, the keyboard, and the cursor hidden by its input. With `times` each dot is a square of so many pixels; what is
+# drawn is still said in dots, and only `corner` and `size` in pixels.
 
 [[scene]]
 name = "text"
@@ -120,4 +121,70 @@ draw = [
     "cell 1 5 J cd0000 0000ee bold", "fill 40 30 8 1 cd0000", "cell 1 6 K cd0000 0000ee bold",
     "cell 2 0 L e5e5e5 000000", "cell 2 1 M cd0000 000000", "cell 2 2 N e5e5e5 000000", "box 2 3 2 e5e5e5 000000", "cell 2 5 O e5e5e5 000000",
     "cell 2 6 A e5e5e5 000000", "box 2 7 2 e5e5e5 000000", "cell 2 9 A e5e5e5 000000",
+]
+
+# Larger text. The first has every kind of line, and a character is cut off by the edge in the middle of a dot.
+[[scene]]
+name = "size.2"
+times = 2
+grid = [2, 8]
+corner = [3, 1]
+size = [130, 62]
+behind = "000000"
+input = '\e[?25l\e[4mg\e[21mB\e[4:3mC\e[m\e[9mD\e[m\e[53mE\e[m\e[1mM\e[7m8\e[m\r\n日a\e[41;4;58;2;255;128;0m \e[m\u{fffd}┌\e[1m日\e[m'
+draw = [
+    "cell 0 0 g e5e5e5 000000", "fill 0 14 8 1 e5e5e5",
+    "cell 0 1 B e5e5e5 000000", "fill 8 13 8 1 e5e5e5", "fill 8 15 8 1 e5e5e5",
+    "cell 0 2 C e5e5e5 000000", "fill 16 15 2 1 e5e5e5", "fill 18 14 2 1 e5e5e5", "fill 20 13 2 1 e5e5e5", "fill 22 14 2 1 e5e5e5",
+    "cell 0 3 D e5e5e5 000000", "fill 24 8 8 1 e5e5e5",
+    "cell 0 4 E e5e5e5 000000", "fill 32 0 8 1 e5e5e5",
+    "cell 0 5 M e5e5e5 000000 bold", "cell 0 6 8 000000 e5e5e5 bold",
+    "box 1 0 2 e5e5e5 000000", "cell 1 2 a e5e5e5 000000", "fill 24 16 8 16 cd0000", "fill 24 30 8 1 ff8000",
+    "box 1 4 1 e5e5e5 000000", "cell 1 5 ┌ e5e5e5 000000", "box 1 6 2 e5e5e5 000000",
+]
+
+[[scene]]
+name = "size.2.block"
+times = 2
+grid = [1, 3]
+input = 'AB\e[1;2H'
+draw = ["cell 0 0 A e5e5e5 000000", "cell 0 1 B 000000 e5e5e5"]
+
+[[scene]]
+name = "size.2.bar"
+times = 2
+grid = [1, 3]
+input = '\e[6 qAB\e[1;2H'
+draw = ["cell 0 0 A e5e5e5 000000", "cell 0 1 B e5e5e5 000000", "fill 8 0 2 16 ffffff"]
+
+[[scene]]
+name = "size.3"
+times = 3
+grid = [1, 4]
+input = '\e[4 qa\e[1mg\e[m#\e[1;3H'
+draw = ["cell 0 0 a e5e5e5 000000", "cell 0 1 g e5e5e5 000000 bold", "cell 0 2 # e5e5e5 000000", "fill 16 14 8 2 ffffff"]
+
+[[scene]]
+name = "size.3.frame"
+times = 3
+grid = [1, 3]
+focused = false
+input = 'a日\e[1;2H'
+draw = ["cell 0 0 a e5e5e5 000000", "box 0 1 2 e5e5e5 000000", "fill 8 0 16 1 ffffff", "fill 8 15 16 1 ffffff", "fill 8 1 1 14 ffffff", "fill 23 1 1 14 ffffff"]
+
+# The same character several times: under a cursor, in another colour, bold, underlined, and after each of these again.
+[[scene]]
+name = "size.2.repeated"
+times = 2
+grid = [2, 10]
+corner = [1, 1]
+size = [165, 65]
+behind = "000000"
+input = 'aaaaa\e[31maa\e[1maa\e[m\r\n\e[4maa\e[maab\e[7mbb\e[mb \e[1;3H'
+draw = [
+    "cell 0 0 a e5e5e5 000000", "cell 0 1 a e5e5e5 000000", "cell 0 2 a 000000 e5e5e5", "cell 0 3 a e5e5e5 000000", "cell 0 4 a e5e5e5 000000",
+    "cell 0 5 a cd0000 000000", "cell 0 6 a cd0000 000000", "cell 0 7 a cd0000 000000 bold", "cell 0 8 a cd0000 000000 bold",
+    "cell 1 0 a e5e5e5 000000", "fill 0 30 8 1 e5e5e5", "cell 1 1 a e5e5e5 000000", "fill 8 30 8 1 e5e5e5",
+    "cell 1 2 a e5e5e5 000000", "cell 1 3 a e5e5e5 000000", "cell 1 4 b e5e5e5 000000", "cell 1 5 b 000000 e5e5e5", "cell 1 6 b 000000 e5e5e5",
+    "cell 1 7 b e5e5e5 000000",
 ]

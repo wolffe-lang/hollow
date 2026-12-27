@@ -107,6 +107,7 @@ fn play(rows: int, cols: int, steps: List[Step], cut: int) -> str {
         if s.hand != "" {
             vt.arrange(mut t)
             let half = s.cols * 2
+            if s.hand == "larger" { vt.text_size(mut t, s.up) }
             if s.hand == "press" { vt.press(mut t, s.up, half, vt.CHARACTERS) }
             if s.hand == "words" { vt.press(mut t, s.up, half, vt.WORDS) }
             if s.hand == "lines" { vt.press(mut t, s.up, half, vt.LINES) }
@@ -169,7 +170,7 @@ fn judge(name: str, rows: int, cols: int, steps: List[Step], want: str, all: boo
 }
 
 fn is_hand(word: str) -> bool {
-    for x in fields("press words lines drag extend release unmark older newer uncover", 32) {
+    for x in fields("larger press words lines drag extend release unmark older newer uncover", 32) {
         if x == word { return true }
     }
     false

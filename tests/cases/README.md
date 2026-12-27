@@ -6,6 +6,7 @@ A case is what a program sends and the state that must result. One file holds ma
 case erase.line.right          a name, unique in all files
 size 4 10                      rows and columns; 4 10 when left out
 covers CSI K                   what it proves, as SET spells it; more lines may follow
+larger 2                       the text is drawn so many times as large
 in abcdef\e[1;3H\e[K           bytes to send
 resize 5 12                    in between, the window may change size
 press 0 3                      or the mouse does something: also drag, extend, words, lines; the row and column from 0

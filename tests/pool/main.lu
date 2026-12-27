@@ -53,7 +53,7 @@ fn main() -> !int {
     for i in 0..BYTES { (mut sevens).push(7 as byte) }
     fs.write_bytes("pool", sevens)?
     var t = vt.new(3, 10, state.theme())
-    let place = paint.Place { left: 5, top: 1, rows: 3, cols: 10 }
+    let place = paint.Place { left: 5, top: 1, rows: 3, cols: 10, times: 1 }
     var c = paint.canvas(WIDE, HIGH, place)?
     var p = paint.open_pool("pool", BYTES)?
     feed(mut t, "first \x1b[44mpicture")
@@ -86,7 +86,7 @@ fn main() -> !int {
     paint.store(mut c, mut p, 1, BYTES - 64) else |e| { row = "{e}" }
     check("pool.outside", row.contains("outside"), row)
     // Another size, with the same pool.
-    let larger = paint.Place { left: 0, top: 0, rows: 2, cols: 4 }
+    let larger = paint.Place { left: 0, top: 0, rows: 2, cols: 4, times: 1 }
     paint.resize(mut c, 40, 33, larger)?
     vt.resize(mut t, 2, 4)
     let parts = paint.draw(mut c, t, all(), true)

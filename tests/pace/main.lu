@@ -11,8 +11,15 @@ fn check(name: str, ok: bool, got: str) {
 const MS: int = 1000000
 
 fn fits(name: str, asked: List[int], want: str) {
-    let f = pace.fit(asked[0], asked[1], asked[2], asked[3])
+    let f = pace.fit(asked[0], asked[1], asked[2], asked[3], 1)
     let got = "{f.width}x{f.height} at {f.left},{f.top} holds {f.rows}x{f.cols}"
+    check(name, got == want && f.times == 1, got)
+}
+
+// The same with characters so many times as large as asked for in the end.
+fn sized(name: str, asked: List[int], want: str) {
+    let f = pace.fit(asked[0], asked[1], asked[2], asked[3], asked[4])
+    let got = "{f.width}x{f.height} at {f.left},{f.top} holds {f.rows}x{f.cols} at size {f.times}"
     check(name, got == want, got)
 }
 
@@ -71,10 +78,42 @@ fn fitting() {
     fits("fit.under.a.title.bar", [656, 400, 0, 16], "656x400 at 5,0 holds 24x80")
     fits("fit.large.corners", [656, 400, 40, 16], "656x400 at 12,12 holds 23x79")
     fits("fit.tiny", [3, 2, 16, 16], "3x2 at 5,5 holds 1x1")
-    let least = pace.least(0, 16)
+    let least = pace.least(0, 16, 1)
     let small = "{least.width}x{least.height} holds {least.rows}x{least.cols}"
     check("fit.least", small == "18x21 holds 1x1", small)
     fits("fit.one.side.given", [656, 0, 0, 0], "656x384 at 0,0 holds 24x82")
+}
+
+fn sizing() {
+    sized("fit.size.2", [656, 400, 0, 0, 2], "656x400 at 0,0 holds 12x41 at size 2")
+    sized("fit.size.3.with.corners", [656, 400, 16, 16, 3], "656x400 at 5,5 holds 8x26 at size 3")
+    sized("fit.size.usual.window", [0, 0, 16, 16, 2], "1290x778 at 5,5 holds 24x80 at size 2")
+    // A cell of size 24 is 192 by 384, and one of 25 is 400 high.
+    sized("fit.size.largest", [656, 400, 0, 0, 25], "656x400 at 0,0 holds 1x3 at size 25")
+    sized("fit.size.larger.than.that", [656, 400, 0, 0, 26], "656x400 at 0,0 holds 1x3 at size 25")
+    sized("fit.size.narrow", [50, 400, 0, 0, 9], "50x400 at 0,0 holds 4x1 at size 6")
+    sized("fit.size.tiny", [3, 2, 16, 16, 2], "3x2 at 5,5 holds 1x1 at size 1")
+    let least = pace.least(0, 16, 3)
+    let small = "{least.width}x{least.height} holds {least.rows}x{least.cols} at size {least.times}"
+    check("fit.size.least", small == "34x53 holds 1x1 at size 3", small)
+    var got = ""
+    let scales: List[List[int]] = [
+        [1, 1],
+        [2, 1],
+        [3, 1],
+        [5, 4],
+        [4, 3],
+        [3, 2],
+        [7, 4],
+        [9, 4],
+        [5, 2],
+        [1, 2],
+        [1, 1024],
+    ]
+    for s in scales {
+        got = got + "{pace.usual(s[0], s[1])} "
+    }
+    check("fit.size.scales", got == "1 2 3 1 1 2 2 2 3 1 1 ", got)
 }
 
 fn drawing() {
@@ -158,6 +197,7 @@ fn rows() {
 
 fn main() {
     fitting()
+    sizing()
     drawing()
     holding()
     reading()

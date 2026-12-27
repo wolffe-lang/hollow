@@ -89,6 +89,20 @@ cursor 1 1
 reply \e[4;48;56t\e[6;16;8t\e[8;3;7t
 end
 
+# What a cell's size is in pixels, once the text is larger; a full reset does not make it smaller.
+case answers.sizes.larger
+size 3 7
+in \e[16t
+larger 2
+in \e[14t\e[16t\e[18t\ec\e[16t
+want
+|       |
+|       |
+|       |
+cursor 1 1
+reply \e[6;16;8t\e[4;96;112t\e[6;32;16t\e[8;3;7t\e[6;32;16t
+end
+
 case answers.keyboard
 covers CSI ?u
 covers CSI >u

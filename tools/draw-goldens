@@ -35,13 +35,17 @@ def font():
 def picture(scene, glyphs):
     rows, cols = scene.get("grid", [3, 10])
     left, top = scene.get("corner", [0, 0])
-    width, height = scene.get("size", [cols * 8, rows * 16])
+    # Everything is said in dots, each a square of so many pixels; only the corner and the size are in pixels.
+    times = scene.get("times", 1)
+    width, height = scene.get("size", [cols * 8 * times, rows * 16 * times])
     px = [[scene.get("behind", "000000")] * width for _ in range(height)]
 
     def put(x, y, colour):
         # Positions count from the first cell; what lies outside the window is not seen.
-        if 0 <= x + left < width and 0 <= y + top < height:
-            px[y + top][x + left] = colour
+        for j in range(y * times + top, (y + 1) * times + top):
+            for i in range(x * times + left, (x + 1) * times + left):
+                if 0 <= i < width and 0 <= j < height:
+                    px[j][i] = colour
 
     def fill(x, y, w, h, colour):
         for j in range(y, y + h):
@@ -65,7 +69,8 @@ def picture(scene, glyphs):
             fill(x + 2, y + 3, wide - 4, 10, w[4])
         else:
             raise SystemExit(f"FAIL {scene['name']}: no such step: {step}")
-    out = [f"scene {scene['name']}", f"grid {rows} {cols} {width} {height} {left} {top} {int(scene.get('focused', True))}",
+    out = [f"scene {scene['name']}", f"grid {rows} {cols} {width} {height} {left} {top} {int(scene.get('focused', True))}"
+           + f" {times}" * (times > 1),
            f"input {scene['input']}"]
     names = {}
     for line in px:
