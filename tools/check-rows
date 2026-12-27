@@ -659,15 +659,17 @@ while True:
         shutil.rmtree(at, ignore_errors=True)
 
     if asked("window.where.*"):
-        # Where another window begins. The shell names a directory with a space in it, then one on another host, then one that is not
-        # there; and hollow itself was started by a name that is only good where it was started.
+        # Where another window begins. The shell names a directory with a space in it, then the same one with the name that the system
+        # has for this host, then one on another host, then one that is not there; and hollow itself was started by a name that is only
+        # good where it was started.
         at = place()
         (at / "home" / "a b").mkdir()
         (at / "home" / "hollow").symlink_to(program)
         shell = at / "shell"
         shell.write_text(f"#!/bin/sh\npwd >> {at}/where\nprintf '\\033]2;written\\007'\nread -r x\n")
         shell.chmod(0o755)
-        said = {"named": f"file://{at}/home/a%20b", "other.host": f"file://no.such.host{at}/home/a%20b", "gone": f"file://{at}/home/gone"}
+        said = {"named": f"file://{at}/home/a%20b", "this.host": f"file://{os.uname().nodename}{at}/home/a%20b",
+                "other.host": f"file://no.such.host{at}/home/a%20b", "gone": f"file://{at}/home/gone"}
         script, steps = "", ["limit 20000", "wait windows 1"]
         for name, url in said.items():
             script += f"printf '%s' '{url}' | (printf '\\033]7;'; cat; printf '\\007\\033]2;{name}\\007'); read -r x; "
@@ -675,8 +677,8 @@ while True:
         (at / "steps").write_text("\n".join([*steps, "wait exit 0", ""]))
         got = scene_of(server, at, at / "home", {**variables(at), "SHELL": str(shell)}, ["./hollow", "-e", "/bin/sh", "-c", script])
         where = (at / "where").read_text().splitlines() if (at / "where").exists() else []
-        for i, (name, want) in enumerate(zip(said, (at / "home" / "a b", at / "home", at / "home"))):
-            say(f"window.where.{name}", len(where) == 3 and where[i] == str(want), f"{where}; {got}")
+        for i, (name, want) in enumerate(zip(said, [at / "home" / "a b"] * 2 + [at / "home"] * 2)):
+            say(f"window.where.{name}", len(where) == 4 and where[i] == str(want), f"{where}; {got}")
         shutil.rmtree(at, ignore_errors=True)
 
     if asked("window.new.missing", "window.new.held"):
