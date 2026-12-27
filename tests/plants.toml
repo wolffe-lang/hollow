@@ -1129,3 +1129,11 @@ within = "fn open_another("
 edits = [["if moved { env.set_cwd(back)", "if false { env.set_cwd(back)"]]
 family = "window"
 red = ["window.where.other.host", "window.where.gone"]
+
+[[plant]]
+name = "forget the name of this host"
+file = "hollow.lu"
+within = "fn this_host("
+edits = [['os_hostname() else |_| ""', '""']]
+family = "window"
+red = ["window.where.this.host"]
