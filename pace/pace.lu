@@ -1,6 +1,7 @@
 //! pace: how many cells a window holds, and when its next picture is due.
 //! It reads no clock and no socket: the time is an argument.
 
+/// In dots, each of which is as many pixels as the size of the text says.
 const CELL_WIDE: int = 8
 
 const CELL_HIGH: int = 16
@@ -18,6 +19,8 @@ pub struct Fit {
     pub top: int,
     pub rows: int,
     pub cols: int,
+    /// How many pixels each dot of a character is wide and high: the size of the text.
+    pub times: int,
 }
 
 // How far from the corner of a square a circle of this radius cuts, rounded up.
@@ -25,16 +28,29 @@ fn margin(radius: int) -> int {
     (75 * radius + 255) / 256
 }
 
+/// The usual size of the text on a display of this scale: the nearest whole number, at least 1.
+pub fn usual(scale_num: int, scale_den: int) -> int {
+    let near = (2 * scale_num + scale_den) / (2 * scale_den)
+    if near < 1 then 1 else near
+}
+
 /// How a window of this size is filled, when the server cuts its corners to these radii. A side
-/// of 0 is hollow's to choose. No cell lies where a corner is cut.
-pub fn fit(width: int, height: int, round_top: int, round_bottom: int) -> Fit {
+/// of 0 is hollow's to choose. No cell lies where a corner is cut. The text is `times` its dots, or
+/// the most at which a whole cell fits.
+pub fn fit(width: int, height: int, round_top: int, round_bottom: int, times: int) -> Fit {
     let top = margin(round_top)
     let bottom = margin(round_bottom)
     let side = if top > bottom then top else bottom
-    let w = if width > 0 then width else 80 * CELL_WIDE + 2 * side
-    let h = if height > 0 then height else 24 * CELL_HIGH + top + bottom
-    let cols = (w - 2 * side) / CELL_WIDE
-    let rows = (h - top - bottom) / CELL_HIGH
+    var k = times
+    if width > 0 && k > (width - 2 * side) / CELL_WIDE { k = (width - 2 * side) / CELL_WIDE }
+    if height > 0 && k > (height - top - bottom) / CELL_HIGH {
+        k = (height - top - bottom) / CELL_HIGH
+    }
+    if k < 1 { k = 1 }
+    let w = if width > 0 then width else 80 * CELL_WIDE * k + 2 * side
+    let h = if height > 0 then height else 24 * CELL_HIGH * k + top + bottom
+    let cols = (w - 2 * side) / (CELL_WIDE * k)
+    let rows = (h - top - bottom) / (CELL_HIGH * k)
     Fit {
         width: w,
         height: h,
@@ -42,13 +58,15 @@ pub fn fit(width: int, height: int, round_top: int, round_bottom: int) -> Fit {
         top: top,
         rows: if rows < 1 then 1 else rows,
         cols: if cols < 1 then 1 else cols,
+        times: k,
     }
 }
 
-/// The smallest window with a whole cell in it.
-pub fn least(round_top: int, round_bottom: int) -> Fit {
-    let f = fit(0, 0, round_top, round_bottom)
-    fit(f.width - 79 * CELL_WIDE, f.height - 23 * CELL_HIGH, round_top, round_bottom)
+/// The smallest window with a whole cell of this size in it.
+pub fn least(round_top: int, round_bottom: int, times: int) -> Fit {
+    let f = fit(0, 0, round_top, round_bottom, times)
+    let w = f.width - 79 * CELL_WIDE * times
+    fit(w, f.height - 23 * CELL_HIGH * times, round_top, round_bottom, times)
 }
 
 /// What is known about the pictures of one window.
