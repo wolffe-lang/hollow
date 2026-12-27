@@ -146,6 +146,8 @@ pub fn lines(mut t: vt.Vt, replies: List[byte]) -> str {
     if on != "" { out = out + "modes" + on + "\n" }
     let title = vt.title(t)
     if title != "" { out = out + "title " + title + "\n" }
+    let place = vt.place(t, "here")
+    if place != "" { out = out + "place " + place + "\n" }
     if vt.colour_changed(t, vt.FOREGROUND) {
         out = out + "colour fg " + hex(vt.colour(t, vt.FOREGROUND)) + "\n"
     }

@@ -33,6 +33,7 @@ After `want` comes the whole state in one fixed form, and **anything not written
 | `marked ROW:FROM-TO ...` | when something is selected, and `text ...`, what one would get |
 | `modes ...` | when any is not at its start: `alt appcursor keypad reverse origin nowrap insert focus paste sync keys=N` |
 | `title ...` | when one was set |
+| `place ...` | when a directory on the host `here` was named |
 | `colour NAME #rrggbb` | when a program changed one: `fg`, `bg`, `cursor` or a number |
 | `reply ...` | when hollow answered |
 
