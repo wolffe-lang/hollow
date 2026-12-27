@@ -1,0 +1,41 @@
+name: every fault, whole
+
+# `ci` runs for each planted fault only the rows that it names. Here its whole family runs, and the rows that turn red must be
+# exactly those that tests/plants.toml names. That takes several times as long, so it runs each night, and on a pull request
+# that has the label `every-fault`.
+
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  pull_request:
+    types: [labeled, synchronize]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: faults-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  faults:
+    if: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'every-fault') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # macOS each night only; before a merge it is tested on a machine of our own.
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-24.04"]' || '["ubuntu-24.04", "macos-15"]') }}
+    name: every fault, whole (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: toolchain
+        run: python3 -I tools/fetch-toolchain
+      - name: the drawing library, by commit and digest
+        run: python3 -I tools/fetch-pigment
+      - name: the display server without a screen
+        run: python3 -I tools/build-server
+      - name: plants, whole
+        run: python3 -I tools/check-plants --whole --server .work/server/horizon-headless

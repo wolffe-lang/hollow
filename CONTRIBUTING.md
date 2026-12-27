@@ -15,6 +15,10 @@ used; add to it when you use something new.
 A test that has never failed proves nothing, so every kind of mistake we guard against also has a planted fault in
 `tests/plants.toml`, and `tools/check-plants` demands that the named rows catch it.
 
+`tools/check-plants` runs only the rows that a fault names in `red`. With `--whole` it runs the fault's whole family, and what
+turns red must be exactly what the fault names in `red` and `also`. That runs each night, and on a pull request with the label
+`every-fault`: ask for it when you change a fault, or code that many rows go through.
+
 Most rows are cases: text files in `tests/cases/` with a screen size, the bytes a program sends, and the picture that must
 result. [tests/cases/README.md](tests/cases/README.md) has the form. An expected picture is worked out by hand from the
 documents. It is never copied from what hollow drew. The same holds for the pictures of `paint/`: `tools/draw-goldens` draws
