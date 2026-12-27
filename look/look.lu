@@ -58,7 +58,7 @@ pub struct Look {
     mark: int,
 }
 
-/// A rectangle inside a cell, in pixels.
+/// A rectangle inside a cell, in dots.
 pub struct Bar {
     pub x: int,
     pub y: int,

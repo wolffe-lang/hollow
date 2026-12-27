@@ -15,6 +15,8 @@ pub struct Place {
     pub top: int,
     pub rows: int,
     pub cols: int,
+    /// How many pixels each dot of a character is wide and high.
+    pub times: int,
 }
 
 /// The newest picture of a terminal.
@@ -32,6 +34,11 @@ pub struct Canvas {
     second: List[pigment.Rect],
     // Whether the font has a character: `code * 2`, and 1 more if it has.
     known: List[int],
+    // For larger text, which the library does not draw: a bitmap of one cell, and the rows of dots of
+    // the characters drawn lately, 16 of 8 each, with the code of each character. Empty until needed.
+    one: pigment.Bitmap,
+    dots: List[byte],
+    dots_of: List[int],
 }
 
 // How many of those answers are kept. A power of two.
@@ -44,6 +51,11 @@ pub fn canvas(width: int, height: int, at: Place) -> Canvas ! {no_memory} {
         pigment.end_font(take f)
         return no_memory
     }
+    let one = pigment.bitmap(vt.CELL_WIDE, vt.CELL_HIGH, pigment.BGRX) else |_| {
+        pigment.end_font(take f)
+        pigment.end_bitmap(take b)
+        return no_memory
+    }
     Canvas {
         b: b,
         f: f,
@@ -54,12 +66,16 @@ pub fn canvas(width: int, height: int, at: Place) -> Canvas ! {no_memory} {
         first: List[pigment.Rect](),
         second: List[pigment.Rect](),
         known: unknown(),
+        one: one,
+        dots: List[byte](),
+        dots_of: List[int](),
     }
 }
 
 /// Give its memory back.
 pub fn end(take c: Canvas) {
     pigment.end_bitmap(take c.b)
+    pigment.end_bitmap(take c.one)
     pigment.end_font(take c.f)
 }
 
@@ -90,16 +106,81 @@ fn has_glyph(mut c: Canvas, code: int) -> bool {
     c.known[at] & 1 == 1
 }
 
+// Where in `dots` the rows of a character's dots are, which is found out if it is not known.
+fn dots_at(mut c: Canvas, code: int) -> int {
+    let at = code & KNOWN - 1
+    if c.dots.len == 0 {
+        for i in 0..KNOWN * vt.CELL_HIGH { (mut c.dots).push(0 as byte) }
+        for i in 0..KNOWN { (mut c.dots_of).push(-1) }
+    }
+    if c.dots_of[at] == code { return at * vt.CELL_HIGH }
+    let all = pigment.area(c.one)
+    pigment.cell(mut c.one, all, 0, 0, code, c.f, pigment.rgb(255, 255, 255), pigment.rgb(0, 0, 0))
+    for y in 0..vt.CELL_HIGH {
+        var row: int = 0
+        for x in 0..vt.CELL_WIDE { row = row * 2 + (pigment.pixel(c.one, x, y) & 1) }
+        c.dots[at * vt.CELL_HIGH + y] = row as byte
+    }
+    c.dots_of[at] = code
+    at * vt.CELL_HIGH
+}
+
+// A character with each dot a square of `times` pixels: a rectangle for each stretch of dots, over
+// as many rows as have the same ones. A bold one is drawn twice, a dot apart, within its cell.
+fn larger(
+    mut c: Canvas,
+    x: int,
+    y: int,
+    code: int,
+    bold: bool,
+    ink: pigment.Color,
+    paper: pigment.Color,
+) {
+    let k = c.at.times
+    let all = pigment.area(c.b)
+    pigment.fill(mut c.b, all, pigment.rect(x, y, vt.CELL_WIDE * k, vt.CELL_HIGH * k), paper)
+    let at = dots_at(mut c, code)
+    var row = 0
+    while row < vt.CELL_HIGH {
+        let plain = c.dots[at + row] as int
+        var end = row + 1
+        while end < vt.CELL_HIGH && c.dots[at + end] as int == plain { end += 1 }
+        let bits = if bold then plain | plain >> 1 else plain
+        var from = -1
+        for col in 0..vt.CELL_WIDE + 1 {
+            let on = bits << 1 >> vt.CELL_WIDE - col & 1 == 1
+            if on && from < 0 {
+                from = col
+            } else if !on && from >= 0 {
+                let part = pigment.rect(
+                    x + from * k,
+                    y + row * k,
+                    (col - from) * k,
+                    (end - row) * k,
+                )
+                pigment.fill(mut c.b, all, part, ink)
+                from = -1
+            }
+        }
+        row = end
+    }
+}
+
 // The cells `run` of a row, as they are in `shown`. Nothing else draws characters.
 fn cells(mut c: Canvas, row: int, run: look.Run) {
     let all = pigment.area(c.b)
-    let y = c.at.top + row * vt.CELL_HIGH
+    let k = c.at.times
+    let cell_wide = vt.CELL_WIDE * k
+    let cell_high = vt.CELL_HIGH * k
+    let y = c.at.top + row * cell_high
     var col = run.from
     // Most cells have the colours of the one before.
     var inks: int = 0
     var ink = colour(0)
     var papers: int = 0
     var paper = colour(0)
+    // Of larger text, the character just left of this one, if it has these colours and nothing over it.
+    var before = -1
     while col < run.to {
         let l = look.drawn(c.shown, row, col)
         let across = look.columns(l)
@@ -107,32 +188,46 @@ fn cells(mut c: Canvas, row: int, run: look.Run) {
             col += 1
             continue
         }
-        let x = c.at.left + col * vt.CELL_WIDE
+        let x = c.at.left + col * cell_wide
         if look.ink(l) != inks {
             inks = look.ink(l)
             ink = colour(inks)
+            before = -1
         }
         if look.paper(l) != papers {
             papers = look.paper(l)
             paper = colour(papers)
+            before = -1
         }
         let code = look.code(l)
-        let wide = across * vt.CELL_WIDE
+        let wide = across * cell_wide
         if code != 0 && has_glyph(mut c, code) {
-            if look.is_bold(l) {
+            if k > 1 {
+                let this = code * 2 + (if look.is_bold(l) then 1 else 0)
+                if this == before {
+                    // Some characters are many rectangles, and those that are stand in rows: a copy costs less.
+                    let left = pigment.rect(x - cell_wide, y, cell_wide, cell_high)
+                    pigment.shift(mut c.b, all, left, cell_wide, 0)
+                } else {
+                    larger(mut c, x, y, code, look.is_bold(l), ink, paper)
+                }
+                before = if across > 1 || look.has_bars(l) then -1 else this
+            } else if look.is_bold(l) {
                 pigment.bold_cell(mut c.b, all, x, y, code, c.f, ink, paper)
             } else {
                 pigment.cell(mut c.b, all, x, y, code, c.f, ink, paper)
             }
             if across > 1 {
-                let rest = pigment.rect(x + vt.CELL_WIDE, y, wide - vt.CELL_WIDE, vt.CELL_HIGH)
+                let rest = pigment.rect(x + cell_wide, y, wide - cell_wide, cell_high)
                 pigment.fill(mut c.b, all, rest, paper)
             }
         } else {
-            pigment.fill(mut c.b, all, pigment.rect(x, y, wide, vt.CELL_HIGH), paper)
+            before = -1
+            pigment.fill(mut c.b, all, pigment.rect(x, y, wide, cell_high), paper)
             // A character that the font lacks: its size is seen, and that it is one.
             if code != 0 {
-                pigment.outline(mut c.b, all, pigment.rect(x + 1, y + 2, wide - 2, 12), 1, ink)
+                let sign = pigment.rect(x + k, y + 2 * k, wide - 2 * k, 12 * k)
+                pigment.outline(mut c.b, all, sign, k, ink)
             }
         }
         if look.has_bars(l) {
@@ -140,7 +235,7 @@ fn cells(mut c: Canvas, row: int, run: look.Run) {
                 pigment.fill(
                     mut c.b,
                     all,
-                    pigment.rect(x + b.x, y + b.y, b.w, b.h),
+                    pigment.rect(x + b.x * k, y + b.y * k, b.w * k, b.h * k),
                     colour(b.colour),
                 )
             }
@@ -172,9 +267,11 @@ pub fn draw(mut c: Canvas, t: vt.Vt, changed: List[bool], focused: bool) -> List
         if runs.len == 0 { continue }
         for run in runs { cells(mut c, row, run) }
         if fresh { continue }
-        let x = c.at.left + runs[0].from * vt.CELL_WIDE
-        let right = c.at.left + runs[runs.len - 1].to * vt.CELL_WIDE
-        let part = pigment.rect(x, c.at.top + row * vt.CELL_HIGH, right - x, vt.CELL_HIGH)
+        let wide = vt.CELL_WIDE * c.at.times
+        let high = vt.CELL_HIGH * c.at.times
+        let x = c.at.left + runs[0].from * wide
+        let right = c.at.left + runs[runs.len - 1].to * wide
+        let part = pigment.rect(x, c.at.top + row * high, right - x, high)
         join(mut out, pigment.meet(part, whole(c)))
     }
     c.cursor = caret.row
@@ -276,6 +373,7 @@ pub fn resize(mut c: Canvas, width: int, height: int, at: Place) -> () ! {no_mem
     c.at.top = at.top
     c.at.rows = at.rows
     c.at.cols = at.cols
+    c.at.times = at.times
     c.behind = -1
     c.cursor = 0
     caught_up(mut c, 0)
