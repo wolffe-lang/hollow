@@ -618,8 +618,9 @@ def window(server, keep, editor, quiet, failures):
 
     steps = "wait windows 1\npause 9000\nwait picture\nclose\nwait exit 0\n"
     # What a history sets aside before there is one. Some systems give memory only when it is used and some at once, so what
-    # counts is what the process asked for, used or not: against a hollow that keeps nothing. A hundred lines are kept. A
-    # system may set aside 12 MiB more for one start than for another, so it is the least of three.
+    # counts is what the process asked for, used or not: against a hollow that keeps nothing. A hundred lines are kept. It is
+    # the least of three starts. macOS sets room aside for the program in steps of its own, 128 MiB on one machine, which says
+    # nothing about hollow: there only what is in use is judged.
     asked = {"none": [], "32": []}
     for kept in ("none", "32") * 3:
         at = place()
@@ -635,7 +636,8 @@ def window(server, keep, editor, quiet, failures):
         host.wait()
         shutil.rmtree(at, ignore_errors=True)
     more = [min(b) - min(a) for a, b in zip(zip(*asked["none"]), zip(*asked["32"]))]
-    say("window.memory.short.history", all(min(x) > 0 for one in asked.values() for x in one) and more[0] < 16384 and more[1] < 1024,
+    say("window.memory.short.history", all(min(x) > 0 for one in asked.values() for x in one) and more[1] < 1024
+        and (more[0] < 16384 or sys.platform == "darwin"),
         f"{asked}: {more[0]} KiB more asked for, {more[1]} KiB more in use")
 
     # With a small history, which is full before the first reading.
