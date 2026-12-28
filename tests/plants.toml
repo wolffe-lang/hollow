@@ -291,6 +291,7 @@ also = [
     "window.view.page.up",
     "window.view.typed",
     "window.view.wheel",
+    "window.copy.*", "window.paste.*",
 ]
 
 [[plant]]
@@ -317,7 +318,7 @@ within = "fn show("
 edits = [["region one { turn(mut h) }", "turn(mut h)"]]
 family = "window"
 red = ["window.memory.stays"]
-also = ["window.memory.history", "window.memory.of.writes", "window.titles.wait.for.the.server"]
+also = ["window.memory.history", "window.memory.of.writes", "window.titles.wait.for.the.server", "window.copy.memory*"]
 
 [[plant]]
 name = "forget the second half of a wide character"
@@ -433,13 +434,14 @@ also = [
     "window.view.page.up",
     "window.view.typed",
     "window.view.wheel",
+    "window.copy.refused",
 ]
 
 [[plant]]
 name = "tell the title outside the memory of a turn"
 file = "hollow.lu"
 edits = [
-    ["    retitle(mut h)\n    heed_unwritten(mut h)\n    horizon.write_ready(mut h.k)\n    if", "    if"],
+    ["    retitle(mut h)\n    heed_unwritten(mut h)\n    horizon.write_ready(mut h.k)\n    copy_on(mut h)\n    if", "    if"],
     ["region one { turn(mut h) }", "region one { turn(mut h) }\n        retitle(mut h)"],
 ]
 family = "window"
@@ -509,6 +511,7 @@ also = [
     "window.view.page.up",
     "window.view.typed",
     "window.view.wheel",
+    "window.copy.refused*",
 ]
 
 [[plant]]
@@ -553,6 +556,7 @@ also = [
     "window.view.page.up",
     "window.view.typed",
     "window.view.wheel",
+    "window.copy.*", "window.paste.*",
 ]
 
 [[plant]]
@@ -709,7 +713,7 @@ within = "fn make_room("
 edits = [["else k.size)", "else k.size * 512)"]]
 family = "window"
 red = ["window.memory.short.history"]
-also = ["window.memory.history", "window.memory.stays*"]
+also = ["window.memory.history", "window.memory.stays*", "window.copy.memory*"]
 
 [[plant]]
 name = "forget how far a row was written"
@@ -872,6 +876,7 @@ within = "fn sent("
 edits = [["    vt.unmark(mut h.t)\n", ""]]
 family = "window"
 red = ["window.select.ended"]
+also = ["window.copy.refused"]
 
 [[plant]]
 name = "never move the view beyond the edge"
@@ -1176,4 +1181,109 @@ file = "hollow.lu"
 within = "fn rest("
 edits = [["r.facts & poll.READ != 0", "h.program_for & poll.READ != 0"]]
 family = "window"
-red = ["window.answers.read.late"]
+red = ["window.answers.read.late", "window.paste.cut.short", "window.paste.long"]
+
+[[plant]]
+name = "paste control characters"
+file = "keys/paste.lu"
+within = "pub fn piece("
+edits = [["c == 9 || c >= 32 && c != 127", "c != 10"]]
+family = "keys"
+red = ["paste.controls.go", "paste.return.then.control"]
+
+[[plant]]
+name = "paste control characters of two bytes"
+file = "keys/paste.lu"
+within = "pub fn piece("
+edits = [["if c == 0xC2 &&", "if c == 0 &&"]]
+family = "keys"
+red = ["paste.controls.go"]
+
+[[plant]]
+name = "press Enter twice for the two bytes of a line end"
+file = "keys/paste.lu"
+within = "pub fn piece("
+edits = [["p.returned = c == 13", "p.returned = false"]]
+family = "keys"
+red = ["paste.line.ends", "paste.line.end.in.two.pieces"]
+
+[[plant]]
+name = "cut a character at the end of a piece"
+file = "keys/paste.lu"
+within = "pub fn piece_end("
+edits = [["== 0x80 { end -= 1 }", "== 0x100 { end -= 1 }"]]
+family = "keys"
+red = ["paste.pieces.are.whole"]
+
+[[plant]]
+name = "copy nothing over what is on the clipboard"
+file = "hollow.lu"
+within = "fn copy_marked("
+edits = [["    if text.len == 0 { return }\n", ""]]
+family = "window"
+red = ["window.copy.nothing"]
+
+[[plant]]
+name = "close before a copy has arrived"
+file = "hollow.lu"
+within = "fn show("
+edits = [["if h.wrong.len == 0 { finish_copy", "if false { finish_copy"]]
+family = "window"
+red = ["window.copy.long"]
+
+[[plant]]
+name = "say nothing of a copy that was refused"
+file = "hollow.lu"
+within = "fn offered("
+edits = [["    say(mut h, \"not copied", "    if h.over { say(mut h, \"not copied"], ["NOT_COPIED)", "NOT_COPIED) }"]]
+family = "window"
+red = ["window.copy.refused"]
+
+[[plant]]
+name = "let what is typed get into a paste"
+file = "hollow.lu"
+within = "fn send("
+edits = [["if h.paste.id != 0 &&", "if h.over &&"]]
+family = "window"
+red = ["window.paste.long"]
+also = ["window.paste.marked*", "window.paste.typed*"]
+
+[[plant]]
+name = "leave a paste that was cut short without its end mark"
+file = "hollow.lu"
+within = "fn end_paste("
+edits = [["if h.begun {", "if h.begun && h.came >= h.whole {"]]
+family = "window"
+red = ["window.paste.cut.short", "window.paste.stopped"]
+
+[[plant]]
+name = "go on with a paste in spite of Ctrl+C"
+file = "hollow.lu"
+within = "fn pressed("
+edits = [["if h.paste.id != 0 &&", "if h.over &&"]]
+family = "window"
+red = ["window.paste.stopped"]
+
+[[plant]]
+name = "send the rest of what was taken in after Ctrl+C"
+file = "hollow.lu"
+within = "fn stop_paste("
+edits = [["while h.out.len > keep {", "while h.over && h.out.len > keep {"]]
+family = "window"
+red = ["window.paste.stopped"]
+
+[[plant]]
+name = "paste past the line that is open"
+file = "hollow.lu"
+within = "fn ask_paste("
+edits = [["h.into_line = h.finds", "h.into_line = false"]]
+family = "window"
+red = ["window.paste.find"]
+
+[[plant]]
+name = "keep what it takes to read every row of a copy"
+file = "vt/marks.lu"
+within = "pub fn marked_text("
+edits = [["region one {", "if row >= 0 {"]]
+family = "window"
+red = ["window.copy.memory"]
