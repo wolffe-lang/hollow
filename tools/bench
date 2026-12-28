@@ -42,6 +42,9 @@ ROOT = Path(__file__).resolve().parents[1]
 WOLF = (ROOT / ".wolf-bin" / "bin" / "wolf").resolve()
 WORK = ROOT / ".work" / "bench"
 ROWS, COLS = 33, 106
+# On a screen of this size the server gives a first window of 849 by 529 pixels below its strip, which is that. Figures taken
+# before there was a strip had the same.
+SCREEN = "1280x860"
 WRONG = []
 
 # In the terminal that is measured: write a file, ask for the cursor, and say when the answer came.
@@ -217,8 +220,8 @@ def pour(a, program, files):
     def hollow(path):
         at = place()
         (at / "steps").write_text("limit 600000\nwait windows 1\nwait exit 0\n")
-        return windowed([a.server, "--scenario", at / "steps", at / "server", "--", program, "-e", sys.executable, "-I", "-c",
-                         WRITER, path, at / "out", at / "done"], variables(at), at, 600)
+        return windowed([a.server, "--screen", SCREEN, "--scenario", at / "steps", at / "server", "--", program, "-e",
+                         sys.executable, "-I", "-c", WRITER, path, at / "out", at / "done"], variables(at), at, 600)
 
     def xterm(path):
         at = place()
@@ -276,8 +279,8 @@ def keys(a, program):
         for n in range(a.presses):
             steps += [f"wait title begun {n}", "pause 300", "say press", "key ctrl+c", f"wait title stopped {n}", "say seen"]
         (at / "steps").write_text("\n".join([*steps, "wait exit 0", ""]))
-        host = subprocess.Popen([str(x) for x in [a.server, "--scenario", at / "steps", at / "server", "--", program, "-e",
-                                                  sys.executable, "-I", "-c", FLOODER, at / "out", a.presses, kind]],
+        host = subprocess.Popen([str(x) for x in [a.server, "--screen", SCREEN, "--scenario", at / "steps", at / "server", "--",
+                                                  program, "-e", sys.executable, "-I", "-c", FLOODER, at / "out", a.presses, kind]],
                                 cwd=at / "home", env=variables(at), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         clock = threading.Timer(30 + 5 * a.presses, host.kill)
         clock.start()
