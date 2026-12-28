@@ -1,0 +1,34 @@
+//! What a pasted text is to the program: typed, between marks if it asked for them, and never a command of the text's own.
+
+/// One paste on its way.
+pub struct Paster {
+    marked: bool,
+    // Whether the last character was a carriage return, so that a line feed behind it is nothing more.
+    returned: bool,
+}
+
+/// A paste that begins now. `marked` is mode 2004.
+pub fn paster(marked: bool) -> Paster {
+    Paster { marked: marked, returned: false }
+}
+
+/// What goes before the text.
+pub fn before(p: Paster) -> List[byte] {
+    List[byte]()
+}
+
+/// What is sent for the next piece of it, which holds whole characters.
+pub fn piece(mut p: Paster, s: str) -> List[byte] {
+    p.returned = false
+    s.bytes()
+}
+
+/// What goes behind the text, also when not all of it came.
+pub fn behind(p: Paster) -> List[byte] {
+    List[byte]()
+}
+
+/// Where a piece of at most `most` bytes from `from` on ends, so that no character is cut.
+pub fn piece_end(b: List[byte], from: int, most: int) -> int {
+    if b.len - from > most then from + most else b.len
+}

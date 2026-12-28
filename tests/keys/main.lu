@@ -65,6 +65,33 @@ fn check(name: str, ok: bool) {
     if ok { print("PASS {name}") } else { print("FAIL {name} (got something else)") }
 }
 
+// What a paste of these pieces sends in all.
+fn pasted(marked: bool, pieces: List[str]) -> str {
+    var p = keys.paster(marked)
+    var s = written(keys.before(p))
+    for x in pieces { s = s + written(keys.piece(mut p, x)) }
+    s + written(keys.behind(p))
+}
+
+fn pastes() {
+    check("paste.line.ends", pasted(false, ["a\nb\r\nc\rd\n\n"]) == "a\\rb\\rc\\rd\\r\\r")
+    check("paste.line.end.in.two.pieces", pasted(false, ["a\r", "\nb", "\nc"]) == "a\\rb\\rc")
+    check("paste.tab.stays", pasted(false, ["a\tb"]) == "a\\tb")
+    check(
+        "paste.controls.go",
+        pasted(false, ["\x01a\x1b[201~b\x7fc\u{9b}d\u{80}\u{9f}\u{a0}é\x03"]) ==
+            "a[201~bcd\\xc2\\xa0\\xc3\\xa9",
+    )
+    check("paste.return.then.control", pasted(false, ["a\r\x1b\nb"]) == "a\\r\\rb")
+    check("paste.marks", pasted(true, ["a", "b"]) == "\\e[200~ab\\e[201~")
+    let b = "aé€🐺z".bytes()
+    // The characters begin at 0, 1, 3, 6 and 10, and there are 11 bytes.
+    var ends = ""
+    for most in 4..12 { ends = ends + " {keys.piece_end(b, 0, most)}" }
+    check("paste.pieces.are.whole", ends == " 3 3 6 6 6 6 10 11")
+    check("paste.last.piece", keys.piece_end(b, 6, 4) == 10 && keys.piece_end(b, 6, 5) == 11)
+}
+
 fn main() -> !int {
     for line in typed.fields(fs_read_text("table.txt")?, 10) {
         if line != "" && !line.starts_with("#") { row(line) }
@@ -84,6 +111,7 @@ fn main() -> !int {
     check("text of a sent key is not", keys.text(y, 3, "c").len == 0)
     check("focus gained", written(keys.focus(true)) == "\\e[I")
     check("focus lost", written(keys.focus(false)) == "\\e[O")
+    pastes()
     print("DONE keys")
     0
 }
