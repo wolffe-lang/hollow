@@ -975,16 +975,17 @@ while True:
 
     # Memory is read while pictures are drawn without end; the last step is only passed if they still are. No two lines
     # are alike, since a picture that looks like the last one is not sent.
-    def memory(name, script, steps, most, *options, least=0, after=2):
-        """Six seconds in the life of a window whose program runs `script`. The steps end well only if it still draws."""
+    def memory(name, script, steps, most, *options, least=0, after=2, before=""):
+        """Six seconds in the life of a window whose program runs `script`. The steps end well only if it still draws. What the
+        program does `before` is done, and taken in by hollow, when the time begins."""
         if not asked(name):
             return
         at = place()
         (at / "steps").write_text(steps)
         host = subprocess.Popen([str(server), "--scenario", str(at / "steps"), str(at / "server"), "--", str(program), *options,
-                                 "-e", "/bin/sh", "-c", "echo $PPID > ../outside; " + script], cwd=at / "home",
+                                 "-e", "/bin/sh", "-c", before + "echo $PPID > ../outside; " + script], cwd=at / "home",
                                 env=variables(at), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-        until((at / "outside").exists)
+        until((at / "outside").exists, seconds=60 if before else 5)
         time.sleep(after)
         outside = int((at / "outside").read_text() or 0) if (at / "outside").exists() else 0
         early = resident(outside) if outside else 0
@@ -1025,10 +1026,12 @@ while True:
     # two minutes after them.
     memory("window.memory.stays", "i=0; while :; do i=$((i+1)); echo line $i of many; done", steps.replace("9000", "12000"), 256,
            "--history", "1", after=5)
-    # The usual history, filled to its cap in the first seconds, of which a busy machine may need more than two: more than 32 MiB are
-    # in use, not much more, and it stays at that. The shell counts too, so that each picture is another.
-    memory("window.memory.history", "yes & i=0; while :; do i=$((i+1)); echo $i; done", steps.replace("9000", "12000"), 1024, least=32768,
-           after=5)
+    # The usual history at its cap: more than 32 MiB are in use, not much more, and it stays at that. The program writes half as
+    # many lines again as are kept, and then asks the terminal whether all is well. hollow answers when it has taken in all that came before the
+    # question, so the history is full by then, however busy the machine is. The shell counts too, so that each picture is another.
+    memory("window.memory.history", "printf '\\033]2;full\\007'; yes & i=0; while :; do i=$((i+1)); echo $i; done",
+           "limit 60000\nwait windows 1\nwait title full\n" + steps.split("\n", 1)[1], 1024, least=32768,
+           before="yes | head -n 3000000; s=$(stty -g); stty raw -echo; printf '\\033[5n'; head -c 4 > /dev/null; stty $s; ")
     # A write to the server in nearly every turn: titles of about a thousand bytes, no two alike. What a write leaves
     # behind is too little to see among pictures, of which there are only fifty a second; here it would be 100 MiB.
     memory("window.memory.of.writes", "t=0123456789; t=$t$t$t$t$t; t=$t$t$t$t; t=$t$t$t$t; i=0; "
