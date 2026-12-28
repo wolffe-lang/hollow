@@ -42,9 +42,9 @@ ROOT = Path(__file__).resolve().parents[1]
 WOLF = (ROOT / ".wolf-bin" / "bin" / "wolf").resolve()
 WORK = ROOT / ".work" / "bench"
 ROWS, COLS = 33, 106
-# On a screen of this size the server gives a first window of 849 by 529 pixels below its strip, which is that. Figures taken
-# before there was a strip had the same.
-SCREEN = "1280x860"
+# On a screen of this size the server gives a first window of 855 by 532 pixels below its strip. That is what those cells need, with
+# what the round corners cost. Figures taken before there were a strip and corners had the same cells.
+SCREEN = "1289x864"
 WRONG = []
 
 # In the terminal that is measured: write a file, ask for the cursor, and say when the answer came.
