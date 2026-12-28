@@ -435,6 +435,13 @@ pub fn cover(mut t: Vt, row: int, text: str, said: str) {
     t.cover[behind] = Cell { text: EMPTY, ink: 0 }
 }
 
+/// Lay a line over a row of the view that only says something: no cursor, for nothing can be typed there.
+pub fn announce(mut t: Vt, row: int, said: str) {
+    cover(mut t, row, "", "")
+    if t.cols > 1 { t.cover[1] = copy t.cover[0] }
+    let _end = put_line(mut t, said, t.cols, false)
+}
+
 // Put a text into the line, before the column `to` at the right, or from the second column on.
 // Answers where it begins or, at the left, where it ends.
 fn put_line(mut t: Vt, s: str, to: int, right: bool) -> int {

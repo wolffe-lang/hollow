@@ -427,22 +427,25 @@ pub fn marked_text(mut t: Vt) -> List[byte] {
     var row = a.row
     var solid: int = 0
     while row >= 0 && row <= b.row {
-        let cells = cells_of(mut t, row)
-        let from = if row == a.row then a.cell else 0
-        let to = if row < b.row || b.cell > cells.len then cells.len else b.cell
-        for i in from..to {
-            if width(cells[i]) == 0 { continue }
-            for x in cell_text(t, cells[i]).bytes() { (mut out).push(x) }
-            if cells[i].text & CODE_ALL + CLUSTER != 32 { solid = out.len }
-        }
-        if !is_continued(t, row) {
-            var rest = true
-            for i in to..cells.len {
-                if cells[i].text & CODE_ALL + CLUSTER != 32 { rest = false }
+        // What it takes to read a row is given back with it: there may be half a million.
+        region one {
+            let cells = cells_of(mut t, row)
+            let from = if row == a.row then a.cell else 0
+            let to = if row < b.row || b.cell > cells.len then cells.len else b.cell
+            for i in from..to {
+                if width(cells[i]) == 0 { continue }
+                for x in cell_text(t, cells[i]).bytes() { (mut out).push(x) }
+                if cells[i].text & CODE_ALL + CLUSTER != 32 { solid = out.len }
             }
-            if rest { while out.len > solid { let _blank = (mut out).pop() } }
-            if row < b.row { (mut out).push(10 as byte) }
-            solid = out.len
+            if !is_continued(t, row) {
+                var rest = true
+                for i in to..cells.len {
+                    if cells[i].text & CODE_ALL + CLUSTER != 32 { rest = false }
+                }
+                if rest { while out.len > solid { let _blank = (mut out).pop() } }
+                if row < b.row { (mut out).push(10 as byte) }
+                solid = out.len
+            }
         }
         row = row_below(t, row)
     }
