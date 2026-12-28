@@ -9,8 +9,8 @@ steps = '''
 wait windows 1
 wait app hollow
 wait title hollow
-# The size this server gives a first window.
-wait size 849 529
+# The size this server gives a first window: 849 by 529, of which its strip takes 40 rows of pixels.
+wait size 849 489
 '''
 
 [[row]]
@@ -29,9 +29,9 @@ name = "window.size.is.told"
 run = ["-e", "/bin/sh", "-c", "printf '\\033]2;%s\\007' \"$(stty size)\"; read x"]
 steps = '''
 wait windows 1
-wait size 849 529
-# 849 / 8 and 529 / 16, and no other size before it.
-wait title 33 106
+wait size 849 489
+# 849 / 8 and 489 / 16, and no other size before it.
+wait title 30 106
 '''
 
 [[row]]
@@ -177,7 +177,7 @@ name = "window.refused.request.is.told"
 says = "hollow: a request to the display server could not be written: desk.make_pool"
 steps = '''
 wait windows 1
-wait size 849 529
+wait size 849 489
 resize 16000 8000
 wait exit 1
 '''
