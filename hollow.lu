@@ -150,6 +150,13 @@ struct Hollow {
     refit: bool,
     round_top: int,
     round_bottom: int,
+    // The strip at the top, which is 0 pixels high where there is none, and how much of its ends is the server's.
+    // Its picture lies over the terminal's, and is drawn when `renames` says so.
+    strip: int,
+    box_left: int,
+    box_right: int,
+    head: paint.Canvas,
+    renames: bool,
     // The rows that the next picture must look at, and the cursor of the last one.
     changed: List[bool],
     cursor: vt.Cursor,
@@ -352,6 +359,37 @@ fn retitle(mut h: Hollow) {
     (mut h.title).reset()
     for x in b { (mut h.title).push(x) }
     let _sent = horizon.window_title(mut h.k.client, h.window, now)
+    if h.strip == 0 { return }
+    h.renames = true
+    pace.touch(mut h.p)
+}
+
+// Draw the title: in the usual size, whatever the size of the text is, and in the colours that hollow has and not the
+// program's, so that no program can hide it.
+fn draw_heading(mut h: Hollow) {
+    h.renames = false
+    let (_, long) = unicode.str_clip(h.title, 0, h.title.len, h.title.len)
+    let at = pace.heading(h.fit.width, h.strip, h.box_left, h.box_right, h.usual, long)
+    let cols = if at.cols < 1 then 1 else at.cols
+    let place = paint.Place { left: at.left, top: at.top, rows: 1, cols: cols, times: at.times }
+    paint.resize(mut h.head, h.fit.width, h.strip, place) else |_| {
+        fail(mut h, "there is no memory for a picture of this size")
+        return
+    }
+    var colours = theme()
+    if !h.focused { colours.foreground = colours.sixteen[8] }
+    var line = vt.new(1, cols, colours)
+    // Without a cursor.
+    var text = "\x1b[?25l".bytes()
+    if at.cols > 0 {
+        let whole = long <= at.cols
+        let most = if whole then at.cols else at.cols - 1
+        let (n, _) = unicode.str_clip(h.title, 0, h.title.len, most)
+        for i in 0..n { (mut text).push(h.title[i]) }
+        if !whole { for x in "\u{2026}".bytes() { (mut text).push(x) } }
+    }
+    vt.feed(mut line, text, text.len)
+    let _all = paint.draw(mut h.head, line, [true], false)
 }
 
 // Read once from the program. Answers whether there was anything.
@@ -424,19 +462,29 @@ fn pool_ready(mut h: Hollow, m: horizon.Memory) {
 // How a window of this size is filled with text as large as is wanted, or as fits.
 fn fill(h: Hollow, width: int, height: int) -> pace.Fit {
     let times = h.usual + h.larger
-    pace.fit(width, height, h.round_top, h.round_bottom, 0, if times < 1 then 1 else times)
+    pace.fit(width, height, h.round_top, h.round_bottom, h.strip, if times < 1 then 1 else times)
 }
 
 // The least size is one cell and what the corners need, and is told again at a new scale.
 fn tell_least(mut h: Hollow, times: int) {
-    let least = pace.least(h.round_top, h.round_bottom, 0, times)
+    let least = pace.least(h.round_top, h.round_bottom, h.strip, times)
     let _told = horizon.window_limits(mut h.k.client, h.window, least.width, least.height, 0, 0)
 }
 
 fn configured(mut h: Hollow, m: horizon.SurfaceConfigure) {
     h.round_top = m.round_top
     h.round_bottom = m.round_bottom
-    h.usual = pace.usual(m.scale_num, m.scale_den)
+    let usual = pace.usual(m.scale_num, m.scale_den)
+    if m.strip != h.strip ||
+        m.box_left != h.box_left ||
+        m.box_right != h.box_right ||
+        usual != h.usual {
+        h.strip = m.strip
+        h.box_left = m.box_left
+        h.box_right = m.box_right
+        h.usual = usual
+        h.renames = h.strip > 0
+    }
     let f = fill(h, m.width, m.height)
     let scale = m.scale_num * 1025 + m.scale_den
     let other = f.left != h.asked.left || f.top != h.asked.top || f.times != h.asked.times
@@ -503,6 +551,7 @@ fn settle(mut h: Hollow) {
             cols: h.fit.cols,
             times: h.fit.times,
         }
+        h.renames = h.strip > 0
         paint.resize(mut h.canvas, h.fit.width, h.fit.height, at) else |_| {
             fail(mut h, "there is no memory for a picture of this size")
             return
@@ -542,7 +591,13 @@ fn draw(mut h: Hollow) {
     vt.arrange(mut h.t)
     // What was found may have gone up to where the line is.
     if h.finds && !vt.covered(h.t, line_row(h)) { show_line(mut h) }
-    let parts = paint.draw(mut h.canvas, h.t, h.changed, h.focused)
+    var parts = paint.draw(mut h.canvas, h.t, h.changed, h.focused)
+    // A picture that was begun anew has no strip yet.
+    if h.renames || h.strip > 0 && parts.len > 0 && parts[0].y < h.strip {
+        if h.renames { draw_heading(mut h) }
+        if h.over { return }
+        paint.lay(mut h.canvas, h.head, mut parts)
+    }
     for r in 0..h.changed.len { h.changed[r] = false }
     h.cursor = vt.cursor(h.t)
     if parts.len == 0 && !h.sized {
@@ -687,7 +742,7 @@ fn half_there(h: Hollow) -> int {
 
 // Whether the pointer is beyond the upper edge, or the lower one.
 fn above(h: Hollow) -> bool {
-    h.mouse_y < EDGE
+    h.mouse_y < (if h.strip > 0 then h.strip else EDGE)
 }
 
 fn below(h: Hollow) -> bool {
@@ -1105,7 +1160,8 @@ fn focus(mut h: Hollow, gained: bool) {
     h.focused = gained
     // Whatever was held is let go elsewhere.
     if !gained { (mut h.taken).reset() }
-    // The cursor looks different.
+    // The cursor looks different, and the title.
+    h.renames = h.strip > 0
     pace.touch(mut h.p)
     let on = vt.modes(h.t)
     if on.focus { send(mut h, keys.focus(gained)) }
@@ -1275,6 +1331,8 @@ fn turn(mut h: Hollow) {
     draw(mut h)
     horizon.write_ready(mut h.k)
     retitle(mut h)
+    // At once: nothing else may come that would wake hollow for it.
+    if h.renames { draw(mut h) }
     heed_unwritten(mut h)
     horizon.write_ready(mut h.k)
     copy_on(mut h)
@@ -1288,6 +1346,7 @@ fn open_window(mut h: Hollow) {
     let _title = horizon.window_title(mut h.k.client, h.window, "hollow")
     let _id = horizon.window_app_id(mut h.k.client, h.window, "hollow")
     let _behind = horizon.window_background(mut h.k.client, h.window, theme().background)
+    let _strip = horizon.window_own_strip(mut h.k.client, h.window)
     let _open = horizon.window_open(mut h.k.client, h.window)
 }
 
@@ -1341,6 +1400,11 @@ fn show(take argv: List[str], history: int, said: str) -> int {
         complain("there is no memory for a picture")
         return 1
     }
+    let head = paint.canvas(1, 1, one_cell()) else |_| {
+        paint.end(take canvas)
+        complain("there is no memory for a picture")
+        return 1
+    }
     let empty = Slot { buffer: horizon.BufferId { id: 0 }, width: 0, height: 0, held: false }
     var t = vt.new(1, 1, theme())
     vt.keep_most(mut t, history)
@@ -1369,6 +1433,11 @@ fn show(take argv: List[str], history: int, said: str) -> int {
         refit: false,
         round_top: 0,
         round_bottom: 0,
+        strip: 0,
+        box_left: 0,
+        box_right: 0,
+        head: head,
+        renames: false,
         changed: [true],
         cursor: cursor,
         itself: own_name(),
@@ -1438,6 +1507,7 @@ fn show(take argv: List[str], history: int, said: str) -> int {
         paint.close_pool(take old)
     }
     paint.end(take h.canvas)
+    paint.end(take h.head)
     horizon.close(take h.k)
     code
 }

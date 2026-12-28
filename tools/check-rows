@@ -349,8 +349,13 @@ def screens(drawer):
 
 def unlike(saved, want):
     """Why the picture `want` is not on the screen that the server saved, or nothing."""
+    return found(saved, want)[0]
+
+
+def found(saved, want):
+    """The same, and where it is."""
     if not saved.exists():
-        return "the server saved nothing"
+        return "the server saved nothing", None
     have = []
     for line in saved.read_text().splitlines()[1:]:
         runs = (x.split("*") for x in line.split(" "))
@@ -360,9 +365,9 @@ def unlike(saved, want):
         for x in (m.start() for m in re.finditer(f"(?={want[0]})", have[y])):
             wrong = [i for i, row in enumerate(want) if have[y + i][x:x + len(row)] != row]
             if x % 6 == 0 and not wrong:
-                return ""
+                return "", (x // 6, y)
             best = best or f"found at {x // 6} {y}, but its row {(wrong or [0])[0]} of pixels is another"
-    return best or "its first row of pixels is nowhere on the screen"
+    return best or "its first row of pixels is nowhere on the screen", None
 
 
 def shipped():
@@ -377,17 +382,17 @@ def shipped():
     return program
 
 
-# How much of a window the terminal leaves free for its round corners, in pixels: at each side, and at the foot. The rows speak of the
-# area of the cells.
-SIDE, FOOT = 3, 3
+# How much of a window the terminal leaves free, in pixels: for its round corners at each side and at the foot, and for its title at the
+# top. The rows speak of the area of the cells.
+SIDE, FOOT, STRIP = 3, 3, 40
 
 
 def laid(steps):
     """Steps in which sizes and places are those of the cells, as the server takes them: for the window around the cells."""
     if not isinstance(steps, str):
         steps = "\n".join(steps)
-    steps = re.sub(r"^((?:wait )?(?:re)?size) (\d+) (\d+)", lambda m: f"{m[1]} {int(m[2]) + 2 * SIDE} {int(m[3]) + FOOT}", steps, flags=re.M)
-    return re.sub(r"^point (-?\d+)", lambda m: f"point {int(m[1]) + SIDE}", steps, flags=re.M)
+    steps = re.sub(r"^((?:wait )?(?:re)?size) (\d+) (\d+)", lambda m: f"{m[1]} {int(m[2]) + 2 * SIDE} {int(m[3]) + STRIP + FOOT}", steps, flags=re.M)
+    return re.sub(r"^point (-?\d+) (-?\d+)", lambda m: f"point {int(m[1]) + SIDE} {int(m[2]) + STRIP}", steps, flags=re.M)
 
 
 def place():
@@ -442,9 +447,14 @@ def window(server, keep, editor, ready, quiet, failures):
         scene = {"name": "window", "grid": [30, 105], "size": [849, 489], "corner": [SIDE, 0], "behind": "101418", "input": "",
                  "draw": ["cell 0 0 H d0d0d0 101418", "cell 0 1 i d0d0d0 101418", "cell 0 3 r d05050 101418 bold",
                           "cell 29 104 # 101418 60a860", "cell 2 0 > d0d0d0 101418", "fill 8 32 8 16 d0d0d0"]}
-        want = drawer["picture"](scene, drawer["font"]())
-        names = {x.split()[1]: bytes.fromhex(x.split()[2])[::-1] + b"\xff" for x in want if x.startswith("colour ")}
-        want = b"".join(names[c] for x in want if x.startswith("row ") for c in x[4:])
+        # The title is in the middle of the strip, with 12 pixels over and under it. What the server draws there is not in the memory.
+        head = {"name": "strip", "size": [849, STRIP], "corner": [400, 12], "behind": "101418", "input": "",
+                "draw": [f"cell 0 {c} {x} d0d0d0 101418" for c, x in enumerate("hollow")]}
+        want = b""
+        for some in (head, scene):
+            got = drawer["picture"](some, drawer["font"]())
+            names = {x.split()[1]: bytes.fromhex(x.split()[2])[::-1] + b"\xff" for x in got if x.startswith("colour ")}
+            want += b"".join(names[c] for x in got if x.startswith("row ") for c in x[4:])
         script = r"printf 'Hi \033[1;31mr\033[m\033[30;105H\033[7;32m#\033[m\033[3;1H>'; read x"
         seen = "no pool was caught"
         for _ in range(5):
@@ -543,6 +553,64 @@ def window(server, keep, editor, ready, quiet, failures):
             names = {x.split()[1]: x.split()[2] for x in got if x.startswith("colour ")}
             why = unlike(at / f"{name}.px", ["".join(names[c] for c in x[4:]) for x in got if x.startswith("row ")])
             say(f"window.{kind[name]}.{name}", not why, f"{why}; {said}")
+        shutil.rmtree(at, ignore_errors=True)
+
+    if asked("window.strip.*"):
+        # The title that hollow draws at the top of its window. 650 by 429 pixels hold 24 rows of 80 cells: the strip takes 40 and the
+        # lower corners 3, below and at each side. The server's buttons take the first 106 pixels of the strip, and the upper corner
+        # at the right is round, so what is compared lies between those: the strip, and the first row of the terminal under it.
+        at = place()
+        long = "0123456789" * 9
+        call = r"type printf '\\033]2;%s\\007'\n"
+        shown = {
+            # What is done, the title there is then, and the ink of it.
+            "title": ([], "a name", "d0d0d0"),
+            "new.title": ([call % "another", "wait title another"], "another", "d0d0d0"),
+            "long": ([call % long, f"wait title {long}"], long[:65] + "\u2026", "d0d0d0"),
+            # The colours that a program sets are the terminal's and not the strip's.
+            "background": ([call % "named", "wait title named", "pause 400", r"type printf '\\033]11;#204060\\007'\n"], "named", "d0d0d0"),
+            "larger.text": (["key ctrl+shift+="], "named", "d0d0d0"),
+            "without.the.keyboard": (["key ctrl+shift+0", "key ctrl+shift+n", "wait windows 2", "resize 120 100 2", "wait size 120 100", "point 110 20 2",
+                                      "press left", "move 500 400", "release left", "screen 0 0"], "named", "606870"),
+            "with.it.again": (["close 2", "wait windows 1"], "named", "d0d0d0"),
+            # The pointer is held in the middle of the strip, and the view moves up to its first row.
+            "select": ([r"type i=0; while [ $i -lt 60 ]; do i=$((i+1)); echo; done; printf '\\033]2;full\\007'\n", "wait title full",
+                        "point 200 120", "press left", "point 200 20", "pause 4000", "release left", "screen 0 0"], "full", "d0d0d0"),
+            # Another press there moves the window, and is no business of the terminal's.
+            "moves": (["point 400 20", "press left", "move 30 20", "release left", "screen 0 0"], "full", "d0d0d0"),
+        }
+        steps = ["limit 20000", "wait windows 1", "resize 650 429", "wait title a name", "screen 0 0"]
+        for name, (some, *_) in shown.items():
+            steps += [*some, "pause 400", f"save {at}/{name}.px"]
+        (at / "steps").write_text("\n".join([*steps, "close", "wait exit 0", ""]))
+        script = ("until [ \"$(stty size)\" = '24 80' ]; do sleep 0.05; done; stty -echo; echo 01234567890123456789; "
+                  "printf '\\033]2;a name\\007'; while read -r x; do eval \"$x\"; done")
+        said = scene_of(server, at, at / "home", variables(at), [program, "-e", "/bin/sh", "-c", script])
+        glyphs = drawer["font"]()
+        places = {}
+        for name, (_, title, ink) in shown.items():
+            times = 2 if name == "larger.text" else 1
+            paper = "101418" if name in ("title", "new.title", "long") else "204060"
+            # In the middle, or beside the buttons.
+            left = max(106 + 8, (650 - 8 * len(title)) // 2)
+            head = {"size": [650, 40], "corner": [left, 12], "behind": "101418",
+                    "draw": [f"cell 0 {c} {x} {ink} 101418" for c, x in enumerate(title) if x != " "]}
+            first = {"size": [650, 16 * times], "corner": [3, 0], "times": times, "behind": paper,
+                     "draw": [f"cell 0 {c} {c % 10} d0d0d0 {paper}" for c in range(20)]}
+            if name in ("select", "moves"):
+                # 200 is behind the middle of column 24, and all from there on is selected.
+                first["draw"].append("fill 200 0 440 16 d0d0d0")
+            want = []
+            for some in (head, first):
+                got = drawer["picture"]({"name": name, "input": "", **some}, glyphs)
+                names = {x.split()[1]: x.split()[2] for x in got if x.startswith("colour ")}
+                want += ["".join(names[c] for c in x[4 + 106:4 + 650 - 8]) for x in got if x.startswith("row ")]
+            why, places[name] = found(at / f"{name}.px", want)
+            if name == "moves" and not why and places[name] != tuple(a + b for a, b in zip(places["select"] or (0, 0), (30, 20))):
+                why = f"it went from {places['select']} to {places[name]}"
+            if keep and (at / f"{name}.px").exists():
+                shutil.copy(at / f"{name}.px", keep / f"strip.{name}.px")
+            say(f"window.strip.{name}", not why, f"{why}; {said}")
         shutil.rmtree(at, ignore_errors=True)
 
     if asked("window.size.*"):

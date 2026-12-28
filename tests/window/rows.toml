@@ -9,8 +9,8 @@ steps = '''
 wait windows 1
 wait app hollow
 wait title hollow
-# The size this server gives a first window: 849 by 529, of which its strip takes 40 rows of pixels.
-wait size 849 489
+# The size this server gives a first window: 849 by 529, with the strip that hollow draws.
+wait size 849 529
 '''
 
 [[row]]
@@ -29,8 +29,8 @@ name = "window.size.is.told"
 run = ["-e", "/bin/sh", "-c", "printf '\\033]2;%s\\007' \"$(stty size)\"; read x"]
 steps = '''
 wait windows 1
-wait size 849 489
-# (849 - 6) / 8 and (489 - 3) / 16, since the lower corners are round, and no other size before it.
+wait size 849 529
+# (849 - 6) / 8 and (529 - 40 - 3) / 16, for the lower corners and the title, and no other size before it.
 wait title 30 105
 '''
 
@@ -39,18 +39,18 @@ name = "window.resize"
 run = ["-e", "/bin/sh", "-c", "trap 'printf \"\\033]2;%s\\007\" \"$(stty size)\"' WINCH; printf '\\033]2;ready\\007'; while :; do sleep 0.05; done"]
 steps = '''
 wait title ready
-resize 662 403
-wait size 662 403
+resize 662 443
+wait size 662 443
 wait title 25 82
 # Spare pixels do not change how many cells there are, and the picture still has the size asked for.
-resize 669 418
-wait size 669 418
-resize 1600 1000
-wait size 1600 1000
+resize 669 458
+wait size 669 458
+resize 1600 1040
+wait size 1600 1040
 wait title 62 199
-resize 100 50
-wait size 100 50
-wait title 2 11
+resize 110 90
+wait size 110 90
+wait title 2 13
 '''
 
 [[row]]
@@ -177,7 +177,7 @@ name = "window.refused.request.is.told"
 says = "hollow: a request to the display server could not be written: desk.make_pool"
 steps = '''
 wait windows 1
-wait size 849 489
+wait size 849 529
 resize 16000 8000
 wait exit 1
 '''
@@ -206,8 +206,8 @@ server = ["--scale", "2/1"]
 run = ["-e", "/bin/sh", "-c", "t() { printf '\\033]2;%s\\007' \"$(stty size)\"; }; trap t WINCH; t; while :; do sleep 0.05; done"]
 steps = '''
 wait windows 1
-# The corners take 5 pixels here, at each side and at the foot.
-resize 650 389
+# The corners take 5 pixels here, at each side and at the foot, and the strip 80.
+resize 650 469
 wait title 12 40
 key ctrl+shift+=
 wait title 8 26

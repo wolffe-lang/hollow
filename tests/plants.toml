@@ -444,7 +444,7 @@ also = [
 name = "tell the title outside the memory of a turn"
 file = "hollow.lu"
 edits = [
-    ["    retitle(mut h)\n    heed_unwritten(mut h)\n    horizon.write_ready(mut h.k)\n    copy_on(mut h)\n    if", "    if"],
+    ["    retitle(mut h)\n    // At once: nothing else may come that would wake hollow for it.\n    if h.renames { draw(mut h) }\n    heed_unwritten(mut h)\n    horizon.write_ready(mut h.k)\n    copy_on(mut h)\n    if", "    if"],
     ["region one { turn(mut h) }", "region one { turn(mut h) }\n        retitle(mut h)"],
 ]
 family = "window"
@@ -1006,6 +1006,65 @@ within = "pub fn lay("
 edits = [["    join(mut c.first, r)\n    join(mut c.second, r)\n", ""]]
 family = "paint"
 red = ["lay.is.told"]
+
+[[plant]]
+name = "keep the old title in the strip"
+file = "hollow.lu"
+within = "fn retitle("
+edits = [["    h.renames = true\n", ""]]
+family = "window"
+red = ["window.strip.new.title"]
+also = ["window.strip.long", "window.strip.larger.text", "window.strip.moves"]
+
+[[plant]]
+name = "lay no title over a picture that was begun anew"
+file = "hollow.lu"
+within = "fn draw("
+edits = [["if h.renames || h.strip > 0 && parts.len > 0 && parts[0].y < h.strip {", "if h.renames {"]]
+family = "window"
+red = ["window.strip.background"]
+
+[[plant]]
+name = "give the strip the colours of the program"
+file = "hollow.lu"
+within = "fn draw_heading("
+edits = [["    var colours = theme()\n", "    var colours = theme()\n    colours.background = vt.colour(h.t, vt.BACKGROUND)\n"]]
+family = "window"
+red = ["window.strip.larger.text"]
+also = ["window.strip.*"]
+
+[[plant]]
+name = "draw the title as large as the text"
+file = "hollow.lu"
+within = "fn draw_heading("
+edits = [["h.box_right, h.usual, long", "h.box_right, h.fit.times, long"]]
+family = "window"
+red = ["window.strip.larger.text"]
+
+[[plant]]
+name = "leave the title as it was without the keyboard"
+file = "hollow.lu"
+within = "fn focus("
+edits = [["    h.renames = h.strip > 0\n", ""]]
+family = "window"
+red = ["window.strip.without.the.keyboard"]
+
+[[plant]]
+name = "cut a long title without a sign"
+file = "hollow.lu"
+within = "fn draw_heading("
+edits = [["        if !whole { for x in", "        if false { for x in"]]
+family = "window"
+red = ["window.strip.long"]
+
+[[plant]]
+name = "scroll only at the uppermost row of pixels"
+file = "hollow.lu"
+within = "fn above("
+edits = [["(if h.strip > 0 then h.strip else EDGE)", "EDGE"]]
+family = "window"
+red = ["window.strip.select"]
+also = ["window.strip.moves"]
 
 [[plant]]
 name = "make the text larger than the window"
