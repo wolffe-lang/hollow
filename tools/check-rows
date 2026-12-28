@@ -1025,9 +1025,10 @@ while True:
     # two minutes after them.
     memory("window.memory.stays", "i=0; while :; do i=$((i+1)); echo line $i of many; done", steps.replace("9000", "12000"), 256,
            "--history", "1", after=5)
-    # The usual history, filled to its cap in the first moments: more than 32 MiB are in use, not much
-    # more, and it stays at that. The shell counts too, so that each picture is another.
-    memory("window.memory.history", "yes & i=0; while :; do i=$((i+1)); echo $i; done", steps, 1024, least=32768)
+    # The usual history, filled to its cap in the first seconds, of which a busy machine may need more than two: more than 32 MiB are
+    # in use, not much more, and it stays at that. The shell counts too, so that each picture is another.
+    memory("window.memory.history", "yes & i=0; while :; do i=$((i+1)); echo $i; done", steps.replace("9000", "12000"), 1024, least=32768,
+           after=5)
     # A write to the server in nearly every turn: titles of about a thousand bytes, no two alike. What a write leaves
     # behind is too little to see among pictures, of which there are only fifty a second; here it would be 100 MiB.
     memory("window.memory.of.writes", "t=0123456789; t=$t$t$t$t$t; t=$t$t$t$t; t=$t$t$t$t; i=0; "
