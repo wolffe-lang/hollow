@@ -217,11 +217,12 @@ key ctrl+shift+0
 wait title 12 40
 '''
 
-# Two thousand questions first, and only then the program reads the answers. They are more than its terminal takes at once, so
-# hollow sends them as there is room. Room is nothing to read: it must go on listening to the program afterwards.
+# Fifteen thousand questions first, and only then the program reads the answers, 60,000 bytes. That is more than a terminal takes at
+# once, on Linux too, and less than hollow keeps waiting before it stops reading. So hollow sends them as there is room. Room is
+# nothing to read: it must go on listening to the program afterwards.
 [[row]]
 name = "window.answers.read.late"
-run = ["-e", "/bin/sh", "-c", "stty raw -echo; yes x | head -n 2000 | sed 's/x/\u001b[5n/' | tr -d '\\n'; sleep 1; head -c 8000 > /dev/null; sleep 0.3; printf '\\033]2;done\\007'; read -r x"]
+run = ["-e", "/bin/sh", "-c", "stty raw -echo; yes x | head -n 15000 | sed 's/x/\u001b[5n/' | tr -d '\\n'; sleep 1; head -c 60000 > /dev/null; sleep 0.3; printf '\\033]2;done\\007'; read -r x"]
 steps = '''
 wait title done
 '''

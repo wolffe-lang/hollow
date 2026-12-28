@@ -1181,7 +1181,8 @@ file = "hollow.lu"
 within = "fn rest("
 edits = [["r.facts & poll.READ != 0", "h.program_for & poll.READ != 0"]]
 family = "window"
-red = ["window.answers.read.late", "window.paste.cut.short", "window.paste.long"]
+red = ["window.answers.read.late"]
+also = ["window.paste.cut.short*", "window.paste.long*"]
 
 [[plant]]
 name = "paste control characters"
