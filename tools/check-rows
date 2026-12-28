@@ -13,7 +13,7 @@ modules it uses, which is the form all three engines accept.
 The family `vt` runs once for each file in tests/cases, and must print one line for every case the file holds.
 Natively each case is cut in two at every place, on the slower engines at three. Every line of tests/cases/SET
 must be named by a case.
-The family `keys` prints one line for every line of tests/keys/table.txt, and five of its own.
+The family `keys` prints one line for every line of tests/keys/table.txt, and 13 of its own.
 The family `child` forks, and the family `pool` maps a file, so they run natively only. The family `session` plays tests/session/editor.txt against
 the editor given with --editor, in a scratch home, and compares every state with tests/session/editor.golden and
 the saved file with tests/session/saved. The bytes the editor wrote then go through the games' terminal model,
@@ -715,6 +715,92 @@ while True:
         say("window.find.keys", heard == want, f"{heard}; {said}")
         shutil.rmtree(at, ignore_errors=True)
 
+    if asked("window.copy.*", "window.paste.*"):
+        def hears(steps, script="exec cat > ../heard", modes="", relay=None):
+            """What the program in the window is sent, how the scene ended, and the scene's directory."""
+            at = place()
+            (at / "steps").write_text("\n".join(["limit 20000", "wait windows 1", "resize 640 384", "wait title ready", *steps, ""])
+                                      .replace("AT/", f"{at}/"))
+            inside = f"stty raw -echo; until [ \"$(stty size)\" = '24 80' ]; do sleep 0.05; done; printf '{modes}\\033]2;ready\\007'; {script}"
+            first = [sys.executable, "-I", ROOT / "tests" / "window" / "relay.py", relay, at / "relay"] if relay else []
+            said = scene_of(server, at, at / "home", variables(at), [*first, program, "-e", "/bin/sh", "-c", inside])
+            return (at / "heard").read_bytes() if (at / "heard").exists() else b"", said, at
+
+        copy, paste, end = "key ctrl+shift+c", "key ctrl+shift+v", ["pause 700", "close", "wait exit 0"]
+        begun, over = b"\x1b[200~", b"\x1b[201~"
+
+        def judge(name, steps, want, **how):
+            got, said, at = hears(steps, **how)
+            ok = want(got) if callable(want) else got == want
+            say(name, ok and said.startswith("exit 0 "), f"{got[:60]}...{got[-60:]}, {len(got)} bytes; {said[-400:]}")
+            shutil.rmtree(at, ignore_errors=True)
+
+        # Two rows, from the b of beta to the m of gamma. The selection stays, and the program does not hear of it: this would be Ctrl+C.
+        lines = "printf 'alpha beta\\r\\ngamma\\r\\n'; "
+        if asked("window.copy.selection"):
+            judge("window.copy.selection", ["pause 300", "point 49 8", "press left", "point 25 24", "release left", copy, "wait clipboard beta\\ngam",
+                                            "copy other", copy, "wait clipboard beta\\ngam", *end], b"", script=lines + "exec cat > ../heard")
+        if asked("window.copy.nothing"):
+            judge("window.copy.nothing", ["copy old", copy, "pause 300", "wait clipboard old", *end], b"")
+        if asked("window.copy.long"):
+            # More than two pieces, with characters of every length, and the window is closed right behind the key.
+            some = [f"{n} höllow wölf € 🐺 and so on" for n in range(1, 6001)]
+            script = "i=0; while [ $i -lt 6000 ]; do i=$((i+1)); echo \"$i höllow wölf € 🐺 and so on\"; done | sed 's/$/\\r/'; printf '\\033]2;full\\007'; read -r x"
+            judge("window.copy.long", ["wait title full", "pause 300", "key shift+home", "point 1 8", "click left", "pause 500", "key shift+end",
+                                       "point 639 360", "down shift", "click left", "up shift", copy, "close", "wait windows 0", "wait exit 0",
+                                       "wait clipboard " + "\\n".join(some)], b"", script=script)
+        if asked("window.copy.refused"):
+            # The server hears of a press that was none. hollow says so at the foot until the next key.
+            _, said, at = hears(["pause 300", "copy old", "point 1 8", "click left", "click left", "screen 0 0", copy, "pause 500", "save AT/told.px",
+                                 "key left", "pause 500", "save AT/gone.px", "wait clipboard old", *end], script=lines + "exec cat > /dev/null", relay="refuse")
+            why = []
+            for name, lit, foot in (("told", 5, " not copied: another window was used meanwhile"), ("gone", 0, "")):
+                draw = [f"fill 0 0 {8 * lit} 16 d0d0d0"] if lit else []
+                draw += [f"cell {r} {c} {x} " + ("101418 d0d0d0" if r == 0 and c < lit else "d0d0d0 101418")
+                         for r, line in enumerate(("alpha beta", "gamma")) for c, x in enumerate(line) if x != " "]
+                draw.append("fill 0 32 8 16 d0d0d0")
+                if foot:
+                    draw.append("fill 0 368 640 16 d0d0d0")
+                    draw += [f"cell 23 {c} {x} 101418 d0d0d0" for c, x in enumerate(foot) if x != " "]
+                got = drawer["picture"]({"name": name, "grid": [24, 80], "behind": "101418", "input": "", "draw": draw}, drawer["font"]())
+                names = {x.split()[1]: x.split()[2] for x in got if x.startswith("colour ")}
+                why.append(unlike(at / f"{name}.px", ["".join(names[c] for c in x[4:]) for x in got if x.startswith("row ")]))
+                if keep and (at / f"{name}.px").exists():
+                    shutil.copy(at / f"{name}.px", keep / f"copy-{name}.px")
+            say("window.copy.refused", not any(why) and said.startswith("exit 0 "), f"{why}; {said}")
+            shutil.rmtree(at, ignore_errors=True)
+
+        # A text that would end the marks, or begin a sequence by the control character of one byte, if it were sent as it is.
+        text, sent = "copy one\\ntwo\\n\\tthree \x1b[201~é\u009b!", "one\rtwo\r\tthree [201~é!".encode()
+        if asked("window.paste.typed"):
+            judge("window.paste.typed", [text, paste, "type x", *end], sent + b"x")
+        if asked("window.paste.marked"):
+            judge("window.paste.marked", [text, paste, "type x", *end], begun + sent + over + b"x", modes="\\033[?2004h")
+        if asked("window.paste.empty"):
+            judge("window.paste.empty", ["copy", paste, "type x", *end], b"x", modes="\\033[?2004h")
+        long = "0123456789 höllow €🐺 " * 12000
+        if asked("window.paste.long"):
+            # Nobody reads for a second. What is typed meanwhile, and what the program asked the terminal, comes behind the text.
+            late = "sleep 0.7; printf '\\033[5n'; sleep 0.5; exec cat > ../heard"
+            judge("window.paste.long", ["copy " + long, paste, "pause 300", "type xy", "pause 2500", "type z", *end],
+                  begun + long.encode() + over + b"xy\x1b[0nz", modes="\\033[?2004h", script=late)
+        if asked("window.paste.stopped"):
+            def stopped(got):
+                inside = got.removeprefix(begun).removesuffix(over + b"\x03z")
+                return len(got) - len(inside) == len(begun + over) + 2 and len(inside) < len(long.encode()) and long.startswith(inside.decode())
+            judge("window.paste.stopped", ["copy " + long, paste, "pause 500", "key ctrl+c", "type z", "pause 2500", *end], stopped,
+                  modes="\\033[?2004h", script="sleep 2; exec cat > ../heard")
+        if asked("window.paste.cut.short"):
+            # The server gives up after the first piece, as it does when it is short of memory. The program still gets the end mark.
+            def cut(got):
+                inside = got.removeprefix(begun).removesuffix(over + b"x")
+                return len(got) - len(inside) == len(begun + over) + 1 and 65000 < len(inside) <= 65512 and long.startswith(inside.decode())
+            judge("window.paste.cut.short", ["copy " + long, paste, "pause 700", "type x", *end], cut, modes="\\033[?2004h", relay="cut")
+        if asked("window.paste.find"):
+            # Only the first line goes into the line at the foot. What it finds is selected, and so can be copied.
+            judge("window.paste.find", ["pause 300", "copy eta\\nmore", "key ctrl+shift+f", paste, "pause 300", "copy other",
+                                        "key escape", copy, "wait clipboard eta", *end], b"", script=lines + "exec cat > ../heard")
+
     if asked("window.replay.*"):
         # The editor in the window. What the server's screen shows must be the picture of the grid that the editor's session has,
         # drawn without hollow. First the bytes that the editor wrote in that session: each part goes out when the window has its
@@ -1053,6 +1139,9 @@ def idle(server, editor, ready, quiet, failures):
                       ["key ctrl+shift+0", "wait picture"]),
         # The desktop became light, and the window was told.
         "idle.look": ("read -r x", [*first, "look light", "pause 500"], []),
+        # Something was pasted, and something copied.
+        "idle.clipboard": ("read -r x", [*first, "copy hello", "key ctrl+shift+v", "wait picture", "pause 500", "point 9 8", "click left",
+                                         "click left", "copy other", "key ctrl+shift+c", "wait clipboard hello", "pause 500"], []),
         # Another window was opened, and has ended.
         "idle.new.window": ("read -r x", [*first, "key ctrl+shift+n", "wait windows 2", "pause 500", "close", "wait windows 1", "pause 500"], []),
         # Not idle: a line a second. Without it a count that is always 0 would make every row green.
