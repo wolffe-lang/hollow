@@ -78,6 +78,7 @@ python3 -I tools/fetch-toolchain     # the pinned wolf and lupin, into .wolf-bin
 python3 -I tools/fetch-pigment       # the library that draws, at the commit in pins/pigment
 python3 -I tools/check-source        # licences, copied files, formatting, no raw memory
 python3 -I tools/check-rows          # every row, on every engine that can run it
+python3 -I tools/build               # hollow itself, into .work/release/; with --static, on Linux, one that needs no libraries
 python3 -I tools/build-server        # the display server without a screen, for the rows of the window:
 python3 -I tools/check-rows --family window --server .work/server/horizon-headless
 python3 -I tools/check-plants        # each planted fault turns its own rows red
