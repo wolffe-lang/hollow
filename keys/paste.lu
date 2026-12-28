@@ -14,21 +14,44 @@ pub fn paster(marked: bool) -> Paster {
 
 /// What goes before the text.
 pub fn before(p: Paster) -> List[byte] {
-    List[byte]()
+    bytes(if p.marked then "\x1b[200~" else "")
 }
 
-/// What is sent for the next piece of it, which holds whole characters.
+/// What is sent for the next piece of it, which holds whole characters. Lines end as with Enter, a tab stays,
+/// and no other control character does.
 pub fn piece(mut p: Paster, s: str) -> List[byte] {
-    p.returned = false
-    s.bytes()
+    let b = s.bytes()
+    var out = List[byte]()
+    (mut out).reserve(b.len)
+    var i = 0
+    while i < b.len {
+        let c = b[i] as int
+        // U+0080 to U+009F are control characters too, of two bytes.
+        if c == 0xC2 && b[i + 1] as int < 0xA0 {
+            i += 2
+            p.returned = false
+            continue
+        }
+        if c == 13 || c == 10 && !p.returned {
+            (mut out).push(13 as byte)
+        } else if c == 9 || c >= 32 && c != 127 {
+            (mut out).push(b[i])
+        }
+        p.returned = c == 13
+        i += 1
+    }
+    out
 }
 
 /// What goes behind the text, also when not all of it came.
 pub fn behind(p: Paster) -> List[byte] {
-    List[byte]()
+    bytes(if p.marked then "\x1b[201~" else "")
 }
 
-/// Where a piece of at most `most` bytes from `from` on ends, so that no character is cut.
+/// Where a piece of at most `most` bytes from `from` on ends, so that no character is cut. `most` is 4 or more.
 pub fn piece_end(b: List[byte], from: int, most: int) -> int {
-    if b.len - from > most then from + most else b.len
+    if b.len - from <= most { return b.len }
+    var end = from + most
+    while b[end] as int & 0xC0 == 0x80 { end -= 1 }
+    end
 }
