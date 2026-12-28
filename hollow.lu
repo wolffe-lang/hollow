@@ -1006,7 +1006,8 @@ fn rest(mut h: Hollow) {
     for r in came.ready {
         if r.key == h.display {
             horizon.read_ready(mut h.k)
-        } else if r.key == h.program && h.program_for & poll.READ != 0 {
+        } else if r.key == h.program && r.facts & poll.READ != 0 {
+            // Not when there is only room to write: a read of nothing cannot be told from the end.
             h.readable = true
         }
     }
