@@ -973,7 +973,7 @@ while True:
 
     # Memory is read while pictures are drawn without end; the last step is only passed if they still are. No two lines
     # are alike, since a picture that looks like the last one is not sent.
-    def memory(name, script, steps, most, *options, least=0):
+    def memory(name, script, steps, most, *options, least=0, after=2):
         """Six seconds in the life of a window whose program runs `script`. The steps end well only if it still draws."""
         if not asked(name):
             return
@@ -983,7 +983,7 @@ while True:
                                  "-e", "/bin/sh", "-c", "echo $PPID > ../outside; " + script], cwd=at / "home",
                                 env=variables(at), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         until((at / "outside").exists)
-        time.sleep(2)
+        time.sleep(after)
         outside = int((at / "outside").read_text() or 0) if (at / "outside").exists() else 0
         early = resident(outside) if outside else 0
         time.sleep(6)
@@ -1018,8 +1018,11 @@ while True:
             and (more[0] < 16384 or sys.platform == "darwin"),
             f"{sizes}: {more[0]} KiB more asked for, {more[1]} KiB more in use")
 
-    # Each of these is not run when it is not wanted. The first with a small history, which is full before the first reading.
-    memory("window.memory.stays", "i=0; while :; do i=$((i+1)); echo line $i of many; done", steps, 256, "--history", "1")
+    # Each of these is not run when it is not wanted. The first with a small history, which is full before the first reading. That
+    # is taken after five seconds: on macOS 15 up to 256 KiB come once in the first three, by whatever version, and at most 64 in the
+    # two minutes after them.
+    memory("window.memory.stays", "i=0; while :; do i=$((i+1)); echo line $i of many; done", steps.replace("9000", "12000"), 256,
+           "--history", "1", after=5)
     # The usual history, filled to its cap in the first moments: more than 32 MiB are in use, not much
     # more, and it stays at that. The shell counts too, so that each picture is another.
     memory("window.memory.history", "yes & i=0; while :; do i=$((i+1)); echo $i; done", steps, 1024, least=32768)
