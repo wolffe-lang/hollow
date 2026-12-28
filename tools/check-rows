@@ -1236,9 +1236,22 @@ def lives(pid):
 
 
 def resident(pid):
-    """A process's memory in KiB, or 0 when it has ended."""
-    got = subprocess.run(["ps", "-o", "rss=", "-p", str(pid)], capture_output=True, text=True)
-    return int(got.stdout.strip() or 0)
+    """The memory a process holds in KiB, or 0 when it has ended. What the system has compressed or swapped out counts: when memory
+    is short, pages that nobody looks at are the first to go, and what a program forgot to give back is just that. `ps` alone would
+    show less and less of it."""
+    if sys.platform == "darwin":
+        # The figure that the system itself judges a process by. The structure is the first version of rusage_info in
+        # sys/resource.h: 16 bytes, then numbers of 8, of which the eighth is ri_phys_footprint.
+        usage = (ctypes.c_uint64 * 12)()
+        if ctypes.CDLL(None, use_errno=True).proc_pid_rusage(int(pid), 0, ctypes.byref(usage)) != 0:
+            return 0
+        return usage[9] // 1024
+    try:
+        told = dict(x.split(":", 1) for x in Path(f"/proc/{pid}/status").read_text().splitlines())
+        return sum(int(told[x].split()[0]) for x in ("VmRSS", "VmSwap") if x in told)
+    except OSError:
+        got = subprocess.run(["ps", "-o", "rss=", "-p", str(pid)], capture_output=True, text=True)
+        return int(got.stdout.strip() or 0)
 
 
 def whole_size(pid):
