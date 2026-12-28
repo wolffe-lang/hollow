@@ -1070,10 +1070,18 @@ fn show(take argv: List[str], history: int, said: str) -> int {
             closed => "the display server closed the connection",
             turned_away => "the display server takes no more windows",
             broken => "hollow and the display server do not understand each other",
-            inherited => "hollow cannot take over a connection that it was started with",
+            inherited => "HORIZON_FD does not name a connection that hollow was started with",
             unsupported => "this system has no display server",
         }
         complain(why)
+        return 1
+    }
+    // The server answers with nothing where the protocol's builds differ, and every request would be lost in silence.
+    if horizon.root_desk(k.client).id == 0 {
+        complain(
+            "the display server was built from another version of the protocol; the two must be updated together",
+        )
+        horizon.close(take k)
         return 1
     }
     var w = poll.open() else |_| {
@@ -1082,7 +1090,7 @@ fn show(take argv: List[str], history: int, said: str) -> int {
     }
     var waits = true
     signal.listen(signal.child()) else |_| { waits = false }
-    let display = poll.add_socket(mut w, k.line, poll.READ) else |_| {
+    let display = horizon.watch(mut w, k, poll.READ) else |_| {
         waits = false
         NOBODY
     }
