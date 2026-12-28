@@ -811,6 +811,13 @@ while True:
         code, out, err = alone(env={"HORIZON_SOCKET": "/nowhere/display-1"})
         say("window.no.server", code == 1 and err.startswith("hollow: ") and err.count("\n") == 1, f"{code} {out} {err}")
 
+    if asked("window.no.connection"):
+        at = place()
+        # 0 is open, but no program is started with its connection there.
+        code, out, err = alone(env={**variables(at), "HORIZON_FD": "0"})
+        want = "hollow: HORIZON_FD does not name a connection that hollow was started with\n"
+        say("window.no.connection", (code, out, err) == (1, "", want), f"{code} {out} {err}")
+        shutil.rmtree(at, ignore_errors=True)
     if asked("window.other.protocol"):
         # A display server that was built from another version of the protocol. While that has the version 0, any difference is one, and
         # the server gives a program nothing: here it says so by hand, as gen/doc/link.md of horizon has it. hollow must say it and
