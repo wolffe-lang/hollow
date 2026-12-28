@@ -1169,3 +1169,11 @@ within = "fn configured("
 edits = [["pace.usual(m.scale_num, m.scale_den)", "pace.usual(1, 1)"]]
 family = "window"
 red = ["window.size.of.the.display"]
+
+[[plant]]
+name = "take room to write for something to read"
+file = "hollow.lu"
+within = "fn rest("
+edits = [["r.facts & poll.READ != 0", "h.program_for & poll.READ != 0"]]
+family = "window"
+red = ["window.answers.read.late"]
