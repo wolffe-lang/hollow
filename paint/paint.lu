@@ -285,6 +285,18 @@ pub fn draw(mut c: Canvas, t: vt.Vt, changed: List[bool], focused: bool) -> List
     out
 }
 
+/// Lay another picture over the top of this one, whose pieces are in `parts`, and add its own.
+pub fn lay(mut c: Canvas, over: Canvas, mut parts: List[pigment.Rect]) {
+    let r = pigment.meet(whole(over), whole(c))
+    pigment.blit(mut c.b, pigment.area(c.b), 0, 0, over.b, r)
+    join(mut parts, r)
+    shorten(mut parts)
+    join(mut c.first, r)
+    join(mut c.second, r)
+    shorten(mut c.first)
+    shorten(mut c.second)
+}
+
 // Add a piece, as part of the last one if it lies right under it and is as wide.
 fn join(mut parts: List[pigment.Rect], r: pigment.Rect) {
     if pigment.is_empty(r) { return }

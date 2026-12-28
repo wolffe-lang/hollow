@@ -1000,6 +1000,14 @@ red = ["strip.title.beside.the.box", "strip.title.too.long"]
 also = ["strip.title.no.room"]
 
 [[plant]]
+name = "tell no buffer of a new title"
+file = "paint/paint.lu"
+within = "pub fn lay("
+edits = [["    join(mut c.first, r)\n    join(mut c.second, r)\n", ""]]
+family = "paint"
+red = ["lay.is.told"]
+
+[[plant]]
 name = "make the text larger than the window"
 file = "pace/pace.lu"
 within = "pub fn fit("

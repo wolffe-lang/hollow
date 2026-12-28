@@ -1370,6 +1370,7 @@ def main():
         named = printed("paint")
         parts = {("scene", x["name"]): ["paint." + x["name"]] for x in scenes}
         parts["damage",] = [x for x in named if x.startswith("damage.")]
+        parts["lay",] = [x for x in named if x.startswith("lay.")]
         parts["sizes",] = [x for x in named if x.startswith("sizes.")]
         parts["changes", "3"] = [x for x in named if x.startswith("paint.")]
         checked += pieces("paint", engines, parts, {("changes", "300"): parts["changes", "3"]}, a.quiet, failures)
