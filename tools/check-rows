@@ -1166,7 +1166,7 @@ def idle(server, editor, ready, quiet, failures):
         script, before, after = rows[name]
         at = place()
         # A program that hangs is quiet too, so the window must still answer afterwards.
-        steps = ["limit 20000", *before, "say idle", "pause 66000", "say over", *after, "resize 656 400", "wait size 656 400",
+        steps = ["limit 20000", *before, "say idle", "pause 66000", "say over", f"save {at}/over.px", *after, "resize 656 400", "wait size 656 400",
                  "close", "wait exit 0", ""]
         (at / "steps").write_text("\n".join(steps))
         host = subprocess.Popen([str(server), "--scenario", str(at / "steps"), str(at / "server"), "--", str(program), "-e",
@@ -1179,15 +1179,20 @@ def idle(server, editor, ready, quiet, failures):
         if said == "idle\n":
             # The last answers of the server may still come; after that nothing may.
             time.sleep(2)
-            pid = int((at / "outside").read_text())
-            began, start = switches(pid), time.monotonic()
-            time.sleep(60)
-            ended, span = switches(pid), time.monotonic() - start
-            count = ended - began if 0 < began <= ended else -1
+            if (at / "outside").exists():
+                pid = int((at / "outside").read_text())
+                began, start = switches(pid), time.monotonic()
+                time.sleep(60)
+                ended, span = switches(pid), time.monotonic() - start
+                count = ended - began if 0 < began <= ended else -1
+            else:
+                # Seen once, and hollow says in the window why it cannot start a program: the picture is kept.
+                said += f"the program in the window never ran; {at}/over.px is what it showed\n"
         said += host.stdout.read()
         host.wait()
         clock.cancel()
-        shutil.rmtree(at, ignore_errors=True)
+        if (at / "outside").exists():
+            shutil.rmtree(at, ignore_errors=True)
         return count, f"{count} switches in {span:.1f} s; exit {host.returncode} {said}", host.returncode == 0 and 60 <= span < 63
 
     # Side by side, each with a server of its own.
