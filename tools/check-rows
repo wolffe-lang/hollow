@@ -42,6 +42,7 @@ import re
 import runpy
 import shutil
 import signal
+import socket
 import struct
 import subprocess
 import sys
@@ -810,6 +811,37 @@ while True:
         code, out, err = alone(env={"HORIZON_SOCKET": "/nowhere/display-1"})
         say("window.no.server", code == 1 and err.startswith("hollow: ") and err.count("\n") == 1, f"{code} {out} {err}")
 
+    if asked("window.other.protocol"):
+        # A display server that was built from another version of the protocol. While that has the version 0, any difference is one, and
+        # the server gives a program nothing: here it says so by hand, as gen/doc/link.md of horizon has it. hollow must say it and
+        # end, without a window and before it starts the program.
+        def message(kind, number, body):
+            return struct.pack("<4I", 16 + len(body), 1, kind, number) + body
+        at = place()
+        listener = socket.socket(socket.AF_UNIX)
+        listener.bind(str(at / "server" / "display-1"))
+        listener.listen(1)
+
+        def refuse():
+            line, _ = listener.accept()
+            line.recv(65536)
+            # group_refused with the group's name and "a different build", then ready with an allowance.
+            line.sendall(message(2, 1, struct.pack("<I8sI", 5, b"core", 2))
+                         + message(3, 2, struct.pack("<IIQII", 64, 4, 1 << 26, 16, 1 << 20)))
+            while line.recv(65536):
+                pass
+        threading.Thread(target=refuse, daemon=True).start()
+        try:
+            code, out, err = alone("-e", "/bin/sh", "-c", f"echo > {at}/started",
+                                   env={**variables(at), "HORIZON_SOCKET": str(at / "server" / "display-1")})
+        except subprocess.TimeoutExpired as late:
+            code, out, err = "no end", "", str(late.stderr)
+        want = "hollow: the display server was built from another version of the protocol; the two must be updated together\n"
+        say("window.other.protocol", (code, out, err) == (1, "", want) and not (at / "started").exists(),
+            f"{code} {out} {err}; started: {(at / 'started').exists()}")
+        listener.close()
+        shutil.rmtree(at, ignore_errors=True)
+
     # Memory is read while pictures are drawn without end; the last step is only passed if they still are. No two lines
     # are alike, since a picture that looks like the last one is not sent.
     def memory(name, script, steps, most, *options, least=0):
@@ -903,11 +935,11 @@ while True:
         at = place()
         host = subprocess.Popen([str(server), str(at / "server")], env=variables(at), stdout=subprocess.DEVNULL,
                                 stderr=subprocess.DEVNULL)
-        socket = at / "server" / "display-1"
-        until(socket.exists)
+        display = at / "server" / "display-1"
+        until(display.exists)
         script = "echo $$ > ../inside; i=0; while :; do i=$((i+1)); echo line $i of many; done"
         guest = subprocess.Popen([str(program), "-e", "/bin/sh", "-c", script], cwd=at / "home", stderr=subprocess.PIPE, text=True,
-                                 env={**variables(at), "HORIZON_SOCKET": str(socket)})
+                                 env={**variables(at), "HORIZON_SOCKET": str(display)})
         try:
             until((at / "inside").exists)
             time.sleep(1)
