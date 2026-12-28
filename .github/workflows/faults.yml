@@ -25,8 +25,10 @@ jobs:
       fail-fast: false
       matrix:
         # macOS each night only; before a merge it is tested on a machine of our own.
+        # In two parts, since together they would take longer than one job may.
+        part: [1, 2]
         os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-24.04"]' || '["ubuntu-24.04", "macos-15"]') }}
-    name: every fault, whole (${{ matrix.os }})
+    name: every fault, whole (${{ matrix.os }}, part ${{ matrix.part }} of 2)
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     steps:
@@ -38,4 +40,4 @@ jobs:
       - name: the display server without a screen
         run: python3 -I tools/build-server
       - name: plants, whole
-        run: python3 -I tools/check-plants --whole --server .work/server/horizon-headless
+        run: python3 -I tools/check-plants --whole --part ${{ matrix.part }}/2 --server .work/server/horizon-headless
