@@ -181,3 +181,38 @@ wait size 849 529
 resize 16000 8000
 wait exit 1
 '''
+
+# The desktop says when it becomes light or dark, and a configure may follow. hollow does not change its colours yet, and goes on.
+[[row]]
+name = "window.look"
+run = ["-e", "/bin/sh", "-c", "printf '\\033]2;ready\\007'; while read -r x; do printf '\\033]2;%s\\007' \"$x\"; done"]
+steps = '''
+wait title ready
+look light
+type day\n
+wait title day
+look dark
+look light
+type again\n
+wait title again
+resize 656 400
+wait size 656 400
+'''
+
+# On a display of scale 2 a dot of the text is two pixels in the usual size, and the size keys count from there.
+[[row]]
+name = "window.size.of.the.display"
+server = ["--scale", "2/1"]
+run = ["-e", "/bin/sh", "-c", "t() { printf '\\033]2;%s\\007' \"$(stty size)\"; }; trap t WINCH; t; while :; do sleep 0.05; done"]
+steps = '''
+wait windows 1
+resize 640 384
+wait title 12 40
+key ctrl+shift+=
+wait title 8 26
+key ctrl+shift+-
+key ctrl+shift+-
+wait title 24 80
+key ctrl+shift+0
+wait title 12 40
+'''

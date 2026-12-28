@@ -391,9 +391,9 @@ def variables(at):
     return {"PATH": "/usr/bin:/bin", "HOME": f"{at}/home", "SHELL": "/bin/sh", "LANG": "C.UTF-8", "PS1": "$ "}
 
 
-def window(server, keep, editor, quiet, failures):
+def window(server, keep, editor, ready, quiet, failures):
     """hollow itself, against the display server without a screen; answers how many rows there were."""
-    program = shipped()
+    program = ready or shipped()
     if keep:
         keep.mkdir(parents=True, exist_ok=True)
     rows = tomllib.loads((ROOT / "tests/window/rows.toml").read_text())["row"]
@@ -412,7 +412,7 @@ def window(server, keep, editor, quiet, failures):
             continue
         at = place()
         (at / "steps").write_text(row["steps"])
-        args = [server, "--scenario", at / "steps", at / "server", "--", program, *row.get("run", [])]
+        args = [server, *row.get("server", []), "--scenario", at / "steps", at / "server", "--", program, *row.get("run", [])]
         try:
             got = subprocess.run([str(a) for a in args], cwd=at / "home", env=variables(at),
                                  capture_output=True, text=True, errors="replace", timeout=60)
@@ -842,6 +842,34 @@ while True:
         listener.close()
         shutil.rmtree(at, ignore_errors=True)
 
+    if asked("window.handed.connection"):
+        # A program may be started with a connection to the server, which HORIZON_FD numbers. hollow takes it, and its own program
+        # sees neither the number nor the connection.
+        at = place()
+        (at / "steps").write_text("limit 10000\nwait windows 1\nwait title none\ntype x\\n\nwait windows 0\n")
+        host = subprocess.Popen([str(server), "--scenario", str(at / "steps"), str(at / "server")], env=variables(at),
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        display = at / "server" / "display-1"
+        until(display.exists)
+        line = socket.socket(socket.AF_UNIX)
+        line.connect(str(display))
+        script = ("s=none; for n in 3 4 5 6 7 8 9; do if ( : <&$n ) 2>/dev/null; then s=\"$s $n\"; fi; done; "
+                  "printf '\\033]2;%s\\007' \"$s$HORIZON_FD\"; read -r x")
+        # Neither a socket to dial nor another number would do.
+        guest = subprocess.Popen([str(program), "-e", "/bin/sh", "-c", script], cwd=at / "home", stderr=subprocess.PIPE, text=True,
+                                 pass_fds=[line.fileno()],
+                                 env={**variables(at), "HORIZON_SOCKET": "/nowhere", "HORIZON_FD": str(line.fileno())})
+        line.close()
+        told, _ = host.communicate(timeout=30)
+        try:
+            _, err = guest.communicate(timeout=5)
+        except subprocess.TimeoutExpired:
+            guest.kill()
+            err = "hollow goes on"
+        say("window.handed.connection", (host.returncode, guest.returncode, err) == (0, 0, ""),
+            f"{host.returncode} {told}; {guest.returncode} {err}")
+        shutil.rmtree(at, ignore_errors=True)
+
     # Memory is read while pictures are drawn without end; the last step is only passed if they still are. No two lines
     # are alike, since a picture that looks like the last one is not sent.
     def memory(name, script, steps, most, *options, least=0):
@@ -987,9 +1015,9 @@ def switches(pid):
         return -1
 
 
-def idle(server, editor, quiet, failures):
+def idle(server, editor, ready, quiet, failures):
     """hollow with nothing to do: for 60 s no thread of it may run. Answers how many rows there were."""
-    program = shipped()
+    program = ready or shipped()
     held = r"printf '\033[?2026hheld'; read x"
     first = ["wait windows 1", "wait picture"]
     hidden = ["wait windows 1", "wait picture", "hide 1", "wait windows 0", "pause 3000"]
@@ -1016,6 +1044,8 @@ def idle(server, editor, quiet, failures):
         # Larger text, and the most of it.
         "idle.size": ("exec /bin/sh", [*first, "key ctrl+shift+=", "wait picture", *["key ctrl+shift+="] * 40, "pause 500"],
                       ["key ctrl+shift+0", "wait picture"]),
+        # The desktop became light, and the window was told.
+        "idle.look": ("read -r x", [*first, "look light", "pause 500"], []),
         # Another window was opened, and has ended.
         "idle.new.window": ("read -r x", [*first, "key ctrl+shift+n", "wait windows 2", "pause 500", "close", "wait windows 1", "pause 500"], []),
         # Not idle: a line a second. Without it a count that is always 0 would make every row green.
@@ -1147,6 +1177,7 @@ def main():
     p.add_argument("--editor-source", type=Path)
     p.add_argument("--take", type=Path)
     p.add_argument("--server", type=Path)
+    p.add_argument("--program", type=lambda x: Path(x).resolve(strict=True), help="a hollow built already, for the window and idle")
     p.add_argument("--quiet", action="store_true")
     p.add_argument("--rows", help="only these, parted by commas; their family must be given")
     a = p.parse_args()
@@ -1215,12 +1246,12 @@ def main():
             print("NOTE session was not run: it needs the native engine and --editor PATH")
     if a.family in (None, "window"):
         if a.server and "native" in engines:
-            checked += window(a.server.resolve(), a.take, a.editor, a.quiet, failures)
+            checked += window(a.server.resolve(), a.take, a.editor, a.program, a.quiet, failures)
         else:
             print("NOTE window was not run: it needs the native engine and --server PATH")
     if a.family in (None, "idle"):
         if a.server and "native" in engines:
-            checked += idle(a.server.resolve(), a.editor, a.quiet, failures)
+            checked += idle(a.server.resolve(), a.editor, a.program, a.quiet, failures)
         else:
             print("NOTE idle was not run: it needs the native engine and --server PATH")
     if a.family in (None, "decoder"):
