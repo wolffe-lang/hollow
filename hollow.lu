@@ -83,8 +83,20 @@ const EDGE: int = 1
 /// While the pointer is held beyond an edge, the view moves a row each time so many nanoseconds have gone by.
 const STEP: int = 50000000
 
-/// The longest piece of a search, in nanoseconds. Between two of them the window does everything else.
-const PIECE_OF_SEARCH: int = 4000000
+/// The most text that one message of the clipboard holds, in bytes.
+const PIECE_OF_TEXT: int = 65512
+
+/// The longest piece of a search or of a copy, in nanoseconds. Between two of them the window does everything else.
+const PIECE_OF_WORK: int = 4000000
+
+/// Unicode's c and v, small and large, as keys name them.
+const SMALL_C: int = 99
+
+const LARGE_C: int = 67
+
+const SMALL_V: int = 118
+
+const LARGE_V: int = 86
 
 // What the line says at the right.
 const QUIET: int = 0
@@ -94,6 +106,10 @@ const STILL_LOOKING: int = 1
 const NOT_FOUND: int = 2
 
 const NO_MORE: int = 3
+
+const NOT_COPIED: int = 4
+
+const NOT_PASTED: int = 5
 
 /// A place for one picture in the pool. `width` is 0 before it has a buffer.
 struct Slot {
@@ -167,6 +183,26 @@ struct Hollow {
     taken: List[int],
     // Whether the search left out what was found last.
     next: bool,
+    // Copying: the text and how much of it is with the server, whether there is more to send, and what it is called there,
+    // until the server has said whether it was kept.
+    copied: List[byte],
+    given: int,
+    copies: bool,
+    offer: horizon.OfferId,
+    // Pasting: what it is called at the server, or 0; whether it goes into the line; how long the text is and how much came;
+    // whether another piece is to be asked for; whether the program was sent the first, and where in `out` the text begins.
+    paste: horizon.PasteId,
+    into_line: bool,
+    whole: int,
+    came: int,
+    wants: bool,
+    begun: bool,
+    from: int,
+    paster: keys.Paster,
+    // What else is for the program meanwhile. It goes behind the text.
+    later: List[byte],
+    // Whether hollow says something at the foot, until the next key.
+    tells: bool,
     // What a touchpad scrolled and was less than a row, in 256ths of a pixel.
     crumbs: int,
     out: List[byte],
@@ -242,7 +278,12 @@ fn tell(mut h: Hollow, text: str) {
 
 fn send(mut h: Hollow, b: List[byte]) {
     if !h.started { return }
-    for x in b { (mut h.out).push(x) }
+    // Nothing gets into the middle of a paste.
+    if h.paste.id != 0 && !h.into_line {
+        for x in b { (mut h.later).push(x) }
+    } else {
+        for x in b { (mut h.out).push(x) }
+    }
 }
 
 // Give the program what it takes now.
@@ -256,6 +297,7 @@ fn type_out(mut h: Hollow) {
     }
     (mut h.out).reset()
     h.sent = 0
+    h.from = 0
 }
 
 fn begin(mut h: Hollow) {
@@ -680,6 +722,7 @@ fn step_on(mut h: Hollow) {
 }
 
 fn button(mut h: Hollow, m: horizon.PointerButton) {
+    if m.down { say_no_more(mut h) }
     if m.button != horizon.BUTTON_LEFT { return }
     if !m.down {
         h.selects = false
@@ -704,6 +747,170 @@ fn button(mut h: Hollow, m: horizon.PointerButton) {
         vt.press(mut h.t, row, half, h.clicks)
     }
     note(mut h)
+}
+
+// ---- copying and pasting
+
+// Say something at the foot, until the next key or click.
+fn say(mut h: Hollow, text: str, short: int) {
+    if h.finds {
+        h.said = short
+        show_line(mut h)
+        return
+    }
+    h.tells = true
+    vt.arrange(mut h.t)
+    vt.announce(mut h.t, h.fit.rows - 1, text)
+    note(mut h)
+}
+
+fn say_no_more(mut h: Hollow) {
+    if !h.tells { return }
+    h.tells = false
+    vt.uncover(mut h.t)
+    note(mut h)
+}
+
+// Offer what is selected to the clipboard. The press with this serial asked for it.
+fn copy_marked(mut h: Hollow, serial: u64) {
+    let text = vt.marked_text(mut h.t)
+    if text.len == 0 { return }
+    let clipboard = horizon.root_clipboard(h.k.client)
+    if clipboard.id == 0 {
+        say(mut h, "the display server has no clipboard", NOT_COPIED)
+        return
+    }
+    if h.offer.id != 0 { let _back = horizon.offer_end(mut h.k.client, h.offer) }
+    (mut h.copied).reset()
+    (mut h.copied).reserve(text.len)
+    for x in text { (mut h.copied).push(x) }
+    h.offer = horizon.clipboard_offer(mut h.k.client, clipboard, serial, text.len)
+    h.given = 0
+    h.copies = true
+}
+
+// Send of a copy what the server takes now.
+fn copy_on(mut h: Hollow) {
+    let start = time.monotonic_ns()
+    while h.copies && !horizon.wants_write(h.k) {
+        if h.given == h.copied.len {
+            let _whole = horizon.offer_done(mut h.k.client, h.offer)
+            h.copies = false
+        } else {
+            region piece {
+                let end = keys.piece_end(h.copied, h.given, PIECE_OF_TEXT)
+                let some = str_from_utf8(copy h.copied[h.given..end]) else ""
+                let _added = horizon.offer_add(mut h.k.client, h.offer, some)
+                h.given = end
+            }
+        }
+        horizon.write_ready(mut h.k)
+        if time.monotonic_ns() - start > PIECE_OF_WORK { return }
+    }
+}
+
+// The server has the text, or will not have it.
+fn offered(mut h: Hollow, e: horizon.Event) {
+    if e.object != h.offer.id { return }
+    let _end = horizon.offer_end(mut h.k.client, h.offer)
+    h.offer = horizon.OfferId { id: 0 }
+    h.copies = false
+    if e.kind == horizon.OFFER_KEPT { return }
+    let m = horizon.as_offer_refused(e) else return
+    let why = if m.why == horizon.REFUSED_WHY_TOO_LARGE {
+        "it is more than the display server takes"
+    } else if m.why == horizon.REFUSED_WHY_NO_MEMORY {
+        "the machine is short of memory"
+    } else {
+        "another window was used meanwhile"
+    }
+    say(mut h, "not copied: {why}", NOT_COPIED)
+}
+
+// The window is closed, but what the user copied is still on its way. Whoever closes a window behind a copy wants the text.
+fn finish_copy(mut h: Hollow) {
+    while h.offer.id != 0 && horizon.is_open(h.k) {
+        region one {
+            copy_on(mut h)
+            horizon.write_ready(mut h.k)
+            let e = horizon.next(mut h.k.client)
+            if e.kind == horizon.OFFER_KEPT || e.kind == horizon.OFFER_REFUSED {
+                h.offer = horizon.OfferId { id: 0 }
+            } else if e.kind == horizon.LINK_FAULT || e.kind == horizon.BROKEN {
+                return
+            } else if e.kind == horizon.NOTHING {
+                var over = [horizon.socket(h.k)]
+                if horizon.wants_write(h.k) { (mut over).push(horizon.socket_to_write(h.k)) }
+                let most = if h.copies && !horizon.wants_write(h.k) then 0 else -1
+                let _ready = os_wait_ready(over, 0, most) else return
+                horizon.read_ready(mut h.k)
+            }
+        }
+    }
+}
+
+// Ask for the clipboard's text, for the program or for the line.
+fn ask_paste(mut h: Hollow, serial: u64) {
+    if h.paste.id != 0 || !h.finds && !h.started { return }
+    let clipboard = horizon.root_clipboard(h.k.client)
+    if clipboard.id == 0 {
+        say(mut h, "the display server has no clipboard", NOT_PASTED)
+        return
+    }
+    h.paste = horizon.clipboard_paste(mut h.k.client, clipboard, serial)
+    h.into_line = h.finds
+    h.whole = 0
+    h.came = 0
+    h.wants = false
+    h.begun = false
+}
+
+fn pasted(mut h: Hollow, m: horizon.PastePart) {
+    if m.object != h.paste.id { return }
+    h.came += m.text.len
+    if h.into_line {
+        // A line holds one line.
+        let end = m.text.find("\n") else -1
+        if h.finds { typed(mut h, if end < 0 then m.text else m.text[0..end]) }
+        if end >= 0 || !h.finds { h.came = h.whole }
+    } else {
+        if !h.begun {
+            sent(mut h)
+            h.begun = true
+            h.paster = keys.paster(vt.modes(h.t).paste)
+            for x in keys.before(h.paster) { (mut h.out).push(x) }
+            h.from = h.out.len
+        }
+        for x in keys.piece(mut h.paster, m.text) { (mut h.out).push(x) }
+    }
+    if h.came >= h.whole { end_paste(mut h) } else { h.wants = true }
+}
+
+// Whatever came of it: the program gets the end mark if it got the first, and then what had to wait.
+fn end_paste(mut h: Hollow) {
+    let _end = horizon.paste_end(mut h.k.client, h.paste)
+    h.paste = horizon.PasteId { id: 0 }
+    h.wants = false
+    if h.begun { for x in keys.behind(h.paster) { (mut h.out).push(x) } }
+    for x in h.later { (mut h.out).push(x) }
+    (mut h.later).reset()
+}
+
+// The user has had enough of it. What the program has not taken is dropped, but no character is cut.
+fn stop_paste(mut h: Hollow) {
+    if h.begun {
+        var keep = if h.sent > h.from then h.sent else h.from
+        while keep < h.out.len && h.out[keep] as int & 0xC0 == 0x80 { keep += 1 }
+        while h.out.len > keep { let _last = (mut h.out).pop() }
+    }
+    end_paste(mut h)
+}
+
+// The next piece, once the program has read most of what there is. So a paste of any length takes the same memory.
+fn paste_on(mut h: Hollow) {
+    if !h.wants || h.out.len - h.sent >= BACKLOG { return }
+    h.wants = false
+    let _more = horizon.paste_more(mut h.k.client, h.paste)
 }
 
 // What the user sends to the program is seen at the bottom, and what was selected is not any more.
@@ -746,6 +953,10 @@ fn show_line(mut h: Hollow) {
         "not found"
     } else if h.said == NO_MORE {
         if h.older then "no more above" else "no more below"
+    } else if h.said == NOT_COPIED {
+        "not copied"
+    } else if h.said == NOT_PASTED {
+        "not pasted"
     } else {
         ""
     }
@@ -773,7 +984,7 @@ fn search_on(mut h: Hollow) {
     if !h.searches { return }
     let start = time.monotonic_ns()
     var came = vt.SEARCHING
-    while came == vt.SEARCHING && time.monotonic_ns() - start < PIECE_OF_SEARCH {
+    while came == vt.SEARCHING && time.monotonic_ns() - start < PIECE_OF_WORK {
         came = vt.search(mut h.t, SOME)
     }
     let was = h.said
@@ -835,6 +1046,7 @@ fn takes(mut h: Hollow, m: horizon.KeyboardKey) -> bool {
         }
         return false
     }
+    say_no_more(mut h)
     let held = m.modifiers & keys.SHIFT + keys.CTRL + keys.ALT + keys.SUPER
     let both = held == keys.SHIFT + keys.CTRL
     let mine = if both && (m.symbol == 102 || m.symbol == 70) {
@@ -845,6 +1057,12 @@ fn takes(mut h: Hollow, m: horizon.KeyboardKey) -> bool {
     } else if both && (m.symbol == 110 || m.symbol == 78) {
         // Holding it opens one, not many.
         if m.press == keys.PRESSED { open_another(h) }
+        true
+    } else if both && (m.symbol == SMALL_C || m.symbol == LARGE_C) {
+        if m.press == keys.PRESSED { copy_marked(mut h, m.serial) }
+        true
+    } else if both && (m.symbol == SMALL_V || m.symbol == LARGE_V) {
+        if m.press == keys.PRESSED { ask_paste(mut h, m.serial) }
         true
     } else if moves_view(mut h, m) {
         true
@@ -865,6 +1083,10 @@ fn takes(mut h: Hollow, m: horizon.KeyboardKey) -> bool {
 
 fn pressed(mut h: Hollow, m: horizon.KeyboardKey) {
     if takes(mut h, m) { return }
+    let held = m.modifiers & keys.SHIFT + keys.CTRL + keys.ALT + keys.SUPER
+    if h.paste.id != 0 && m.press == keys.PRESSED && held == keys.CTRL && m.symbol == SMALL_C {
+        stop_paste(mut h)
+    }
     let on = vt.modes(h.t)
     let key = keys.Key {
         number: m.key,
@@ -927,6 +1149,22 @@ fn heed(mut h: Hollow, e: horizon.Event) {
     } else if e.kind == horizon.POINTER_BUTTON {
         let m = horizon.as_pointer_button(e) else return
         button(mut h, m)
+    } else if e.kind == horizon.OFFER_KEPT || e.kind == horizon.OFFER_REFUSED {
+        offered(mut h, e)
+    } else if e.kind == horizon.PASTE_STARTS {
+        let m = horizon.as_paste_starts(e) else return
+        if m.object == h.paste.id { h.whole = m.bytes }
+    } else if e.kind == horizon.PASTE_PART {
+        let m = horizon.as_paste_part(e) else return
+        pasted(mut h, m)
+    } else if e.kind == horizon.PASTE_ENDED {
+        let m = horizon.as_paste_ended(e) else return
+        if m.object != h.paste.id { return }
+        end_paste(mut h)
+        // An empty clipboard needs no word, and neither does a user who is elsewhere by now.
+        if m.why == horizon.ENDED_WHY_NO_MEMORY {
+            say(mut h, "not all of it was pasted: the machine is short of memory", NOT_PASTED)
+        }
     } else if e.kind == horizon.KEYBOARD_ENTER {
         focus(mut h, true)
     } else if e.kind == horizon.KEYBOARD_LEAVE {
@@ -994,7 +1232,9 @@ fn rest(mut h: Hollow) {
     listen_for(mut h)
     if h.over { return }
     let now = time.monotonic_ns()
-    var most = if h.searches then 0 else pace.wait(mut h.p, now)
+    // A copy that is not at its end and need not wait for the server has only given way to the rest.
+    let busy = h.searches || h.copies && !horizon.wants_write(h.k)
+    var most = if busy then 0 else pace.wait(mut h.p, now)
     if h.step >= 0 {
         let until = if h.step <= now then 0 else (h.step - now + 999999) / 1000000
         if most < 0 || until < most { most = until }
@@ -1031,11 +1271,13 @@ fn turn(mut h: Hollow) {
     }
     step_on(mut h)
     search_on(mut h)
+    paste_on(mut h)
     draw(mut h)
     horizon.write_ready(mut h.k)
     retitle(mut h)
     heed_unwritten(mut h)
     horizon.write_ready(mut h.k)
+    copy_on(mut h)
     if !h.over { rest(mut h) }
 }
 
@@ -1064,7 +1306,7 @@ fn one_cell() -> paint.Place {
 }
 
 fn show(take argv: List[str], history: int, said: str) -> int {
-    let k = horizon.connect("hollow", ["core"]) else |e| {
+    let k = horizon.connect("hollow", ["core", "clipboard"]) else |e| {
         let why = match e {
             no_server => "there is no display server",
             denied => "the display server is another user's",
@@ -1151,6 +1393,20 @@ fn show(take argv: List[str], history: int, said: str) -> int {
         said: QUIET,
         next: false,
         taken: List[int](),
+        copied: List[byte](),
+        given: 0,
+        copies: false,
+        offer: horizon.OfferId { id: 0 },
+        paste: horizon.PasteId { id: 0 },
+        into_line: false,
+        whole: 0,
+        came: 0,
+        wants: false,
+        begun: false,
+        from: 0,
+        paster: keys.paster(false),
+        later: List[byte](),
+        tells: false,
         crumbs: 0,
         out: List[byte](),
         sent: 0,
@@ -1171,6 +1427,7 @@ fn show(take argv: List[str], history: int, said: str) -> int {
     // Memory taken in a turn goes with it, so a window that runs for weeks does not grow.
     while !h.over { region one { turn(mut h) } }
     close_window(mut h)
+    if h.wrong.len == 0 { finish_copy(mut h) }
     let wrong = str_from_utf8(copy h.wrong) else "?"
     if wrong != "" { complain(wrong) }
     let code = if wrong == "" then 0 else 1

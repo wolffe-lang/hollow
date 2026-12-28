@@ -746,9 +746,16 @@ while True:
             # More than two pieces, with characters of every length, and the window is closed right behind the key.
             some = [f"{n} höllow wölf € 🐺 and so on" for n in range(1, 6001)]
             script = "i=0; while [ $i -lt 6000 ]; do i=$((i+1)); echo \"$i höllow wölf € 🐺 and so on\"; done | sed 's/$/\\r/'; printf '\\033]2;full\\007'; read -r x"
-            judge("window.copy.long", ["wait title full", "pause 300", "key shift+home", "point 1 8", "click left", "pause 500", "key shift+end",
+            judge("window.copy.long", ["wait title full", "pause 300", "key shift+home", "point 1 8", "click left", "click left", "pause 500", "key shift+end",
                                        "point 639 360", "down shift", "click left", "up shift", copy, "close", "wait windows 0", "wait exit 0",
                                        "wait clipboard " + "\\n".join(some)], b"", script=script)
+        if asked("window.copy.memory"):
+            # 1.6 million bytes. Reading the rows takes about a hundred times that, which must not all be there at once.
+            script = ("yes 'the quick brown fox jumps over the lazy dog, again' | head -n 30000 | sed 's/$/\\r/'; printf '\\033]2;full\\007'; "
+                      "dd bs=1 count=1 > /dev/null 2>&1; ps -o rss= -p $PPID > ../heard; read -r x")
+            judge("window.copy.memory", ["wait title full", "pause 300", "key shift+home", "point 1 8", "click left", "click left", "pause 500",
+                                         "key shift+end", "point 639 360", "down shift", "click left", "up shift", copy, "pause 1000", "type x", *end],
+                  lambda got: 2000 < int(got or 0) < 60000, script=script)
         if asked("window.copy.refused"):
             # The server hears of a press that was none. hollow says so at the foot until the next key.
             _, said, at = hears(["pause 300", "copy old", "point 1 8", "click left", "click left", "screen 0 0", copy, "pause 500", "save AT/told.px",
@@ -785,9 +792,10 @@ while True:
             judge("window.paste.long", ["copy " + long, paste, "pause 300", "type xy", "pause 2500", "type z", *end],
                   begun + long.encode() + over + b"xy\x1b[0nz", modes="\\033[?2004h", script=late)
         if asked("window.paste.stopped"):
+            # The program reads nothing before that, so it gets what the system had taken and none of what waited here.
             def stopped(got):
                 inside = got.removeprefix(begun).removesuffix(over + b"\x03z")
-                return len(got) - len(inside) == len(begun + over) + 2 and len(inside) < len(long.encode()) and long.startswith(inside.decode())
+                return len(got) - len(inside) == len(begun + over) + 2 and len(inside) < 60000 and long.startswith(inside.decode())
             judge("window.paste.stopped", ["copy " + long, paste, "pause 500", "key ctrl+c", "type z", "pause 2500", *end], stopped,
                   modes="\\033[?2004h", script="sleep 2; exec cat > ../heard")
         if asked("window.paste.cut.short"):
