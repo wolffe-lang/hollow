@@ -719,7 +719,7 @@ while True:
         def hears(steps, script="exec cat > ../heard", modes="", relay=None):
             """What the program in the window is sent, how the scene ended, and the scene's directory."""
             at = place()
-            (at / "steps").write_text("\n".join(["limit 20000", "wait windows 1", "resize 640 384", "wait title ready", *steps, ""])
+            (at / "steps").write_text("\n".join(["limit 5000", "wait windows 1", "resize 640 384", "wait title ready", "limit 20000", *steps, ""])
                                       .replace("AT/", f"{at}/"))
             inside = f"stty raw -echo; until [ \"$(stty size)\" = '24 80' ]; do sleep 0.05; done; printf '{modes}\\033]2;ready\\007'; {script}"
             first = [sys.executable, "-I", ROOT / "tests" / "window" / "relay.py", relay, at / "relay"] if relay else []
