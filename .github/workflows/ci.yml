@@ -39,6 +39,26 @@ jobs:
       - name: the benchmark still runs, and its figures here mean nothing
         run: python3 -I tools/bench --quick --server .work/server/horizon-headless
 
+  # PAX runs only static programs, so the window is tried with one as well.
+  static:
+    name: a static program (ubuntu-24.04)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: toolchain
+        run: python3 -I tools/fetch-toolchain
+      - name: the drawing library, by commit and digest
+        run: python3 -I tools/fetch-pigment
+      - name: a static hollow
+        run: python3 -I tools/build --static
+      - name: the display server without a screen
+        run: python3 -I tools/build-server
+      - name: rows of the window, with the static program
+        run: python3 -I tools/check-rows --engine native --family window --server .work/server/horizon-headless --program .work/static/hollow
+      - name: the static program with nothing to do
+        run: python3 -I tools/check-rows --engine native --family idle --server .work/server/horizon-headless --program .work/static/hollow
+
   # wolf compiles nothing for this host yet, so the rows run on the interpreter and the checked machine alone.
   interpreted:
     name: rows, no compiled tier (ubuntu-24.04-arm)
