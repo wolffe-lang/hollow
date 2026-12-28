@@ -743,16 +743,18 @@ while True:
         if asked("window.copy.nothing"):
             judge("window.copy.nothing", ["copy old", copy, "pause 300", "wait clipboard old", *end], b"")
         if asked("window.copy.long"):
-            # More than two pieces, with characters of every length, and the window is closed right behind the key.
-            some = [f"{n} höllow wölf € 🐺 and so on" for n in range(1, 6001)]
-            script = "i=0; while [ $i -lt 6000 ]; do i=$((i+1)); echo \"$i höllow wölf € 🐺 and so on\"; done | sed 's/$/\\r/'; printf '\\033]2;full\\007'; read -r x"
+            # A million bytes, with characters of every length, and the window is closed right behind the key. The server is slow to
+            # take them: how much a socket holds differs from system to system, and what it holds arrives without hollow.
+            some = [f"{n} höllow wölf € 🐺 and so on" for n in range(1, 24001)]
+            script = "i=0; while [ $i -lt 24000 ]; do i=$((i+1)); echo \"$i höllow wölf € 🐺 and so on\"; done | sed 's/$/\\r/'; printf '\\033]2;full\\007'; read -r x"
             judge("window.copy.long", ["wait title full", "pause 300", "key shift+home", "point 1 8", "click left", "click left", "pause 500", "key shift+end",
                                        "point 639 360", "down shift", "click left", "up shift", copy, "close", "wait windows 0", "wait exit 0",
-                                       "wait clipboard " + "\\n".join(some)], b"", script=script)
+                                       "wait clipboard " + "\\n".join(some)], b"", script=script, relay="slow")
         if asked("window.copy.memory"):
-            # 1.6 million bytes. Reading the rows takes about a hundred times that, which must not all be there at once.
+            # 1.6 million bytes. Reading the rows takes about a hundred times that, which must not all be there at once. Linux says what
+            # the most was that hollow ever had; macOS does not, but there it is not given back.
             script = ("yes 'the quick brown fox jumps over the lazy dog, again' | head -n 30000 | sed 's/$/\\r/'; printf '\\033]2;full\\007'; "
-                      "dd bs=1 count=1 > /dev/null 2>&1; ps -o rss= -p $PPID > ../heard; read -r x")
+                      "dd bs=1 count=1 > /dev/null 2>&1; { sed -n 's/^VmHWM:[^0-9]*\\([0-9]*\\).*/\\1/p' /proc/$PPID/status 2> /dev/null || ps -o rss= -p $PPID; } > ../heard; read -r x")
             judge("window.copy.memory", ["wait title full", "pause 300", "key shift+home", "point 1 8", "click left", "click left", "pause 500",
                                          "key shift+end", "point 639 360", "down shift", "click left", "up shift", copy, "pause 1000", "type x", *end],
                   lambda got: 2000 < int(got or 0) < 60000, script=script)

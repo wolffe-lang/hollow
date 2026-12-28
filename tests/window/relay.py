@@ -1,9 +1,10 @@
-"""Stand between hollow and the display server, and change one message.
+"""Stand between hollow and the display server, and change one message or be slow.
 
-    python3 -I relay.py refuse|cut SOCKET PROGRAM ARGUMENT...
+    python3 -I relay.py refuse|cut|slow SOCKET PROGRAM ARGUMENT...
 
 refuse    the copy names a press that never was, so the server refuses it
 cut       the second piece of a paste becomes the server's word that there is nothing more, for want of memory
+slow      what hollow says is taken at five million bytes a second, as by a server that has much to do
 
 The bytes are those of gen/doc/link.md and gen/doc/clipboard.md of horizon: a message has its size, the object, the kind and
 a number, four bytes each, and then its values.
@@ -14,6 +15,7 @@ import struct
 import subprocess
 import sys
 import threading
+import time
 
 what, path, *program = sys.argv[1:]
 listener = socket.socket(socket.AF_UNIX)
@@ -51,6 +53,8 @@ def carry(a, b, change):
     try:
         while some := a.recv(65536):
             have += some
+            if what == "slow" and a is near:
+                time.sleep(len(some) / 5e6)
             while len(have) >= 16 and len(have) >= (size := struct.unpack_from("<I", have)[0]):
                 m, have = have[:size], have[size:]
                 b.sendall(change(m, *struct.unpack_from("<II", m, 4)))
