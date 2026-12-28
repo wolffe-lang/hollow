@@ -566,7 +566,7 @@ within = "pub fn wait("
 edits = [["{ return -1 }", "{ return 1000 }"]]
 family = "idle"
 red = ["idle.start", "idle.typed", "idle.flood", "idle.hidden", "idle.forgotten.update", "idle.hidden.update"]
-also = ["idle.finding", "idle.history", "idle.new.window", "idle.selecting", "idle.size", "idle.look"]
+also = ["idle.finding", "idle.history", "idle.new.window", "idle.selecting", "idle.size", "idle.look", "idle.clipboard"]
 
 [[plant]]
 name = "look again and again after a forgotten update"
@@ -593,7 +593,7 @@ also = [
     "idle.new.window",
     "idle.selecting",
     "idle.size",
-    "idle.typed", "idle.look",
+    "idle.typed", "idle.look", "idle.clipboard",
 ]
 
 [[plant]]
