@@ -7,8 +7,7 @@ draws the cells.
 **Status: early.** A shell runs in a window: hollow draws its cells in an 8x16 bitmap font, each dot one pixel or more, tells it its size, and sends it
 the keys. The [yew](https://github.com/wolffe-lang/yew) editor runs correctly against the same terminal without a window, and
 what it wrote there is shown in a window pixel for pixel. The wheel and Shift with PageUp, PageDown, Home
-and End show what left the screen, and the mouse selects text. What is selected cannot be copied yet: that waits for the
-display server's clipboard. Programs do not get the mouse, and nothing has run on PAX.
+and End show what left the screen, and the mouse selects text, which can be copied to other windows, and theirs pasted here. Programs do not get the mouse, and nothing has run on PAX.
 
 ## What it promises
 
@@ -18,8 +17,8 @@ display server's clipboard. Programs do not get the mouse, and nothing has run o
   and no answer hollow sends contains text a program chose.
 - **Idle means zero.** With nothing changing, hollow does not wake: the tests leave it alone for a minute, and none of its
   threads may run in that time.
-- **Your program gets the keys.** hollow keeps Ctrl+Shift with F (find), N (new window), `+`, `-` and 0 (text size) for itself, and
-  will keep only these besides, once each does something: Ctrl+Shift with C (copy) and V (paste). Every other Ctrl+Shift key goes to the program.
+- **Your program gets the keys.** hollow keeps Ctrl+Shift with C (copy), V (paste), F (find), N (new window), `+`, `-` and 0 (text
+  size) for itself. Every other Ctrl+Shift key goes to the program.
   Shift with PageUp, PageDown, Home and End moves the view, but not while a program has the whole window: then it gets them.
 - **Tests first.** A row is committed failing before the code that turns it green, and planted faults show that the rows can
   fail.
@@ -41,6 +40,11 @@ end. Held beyond the upper or lower edge, the view moves along. What is selected
 ends when that text changes, with the next click, or with a key that sends something.
 
 ## Finding
+
+Ctrl+Shift+C copies what is selected; the display server keeps the text, so it is still there when the window is gone. With
+nothing selected the key does nothing. Ctrl+Shift+V pastes. The program gets the text as if you had typed it, except that no
+control character but tab reaches it, and between marks if it asked for them (mode 2004). It gets it as fast as it reads, and
+Ctrl+C stops a paste that takes too long.
 
 Ctrl+Shift+F opens a line at the foot of the window, and what you type into it is looked for upwards, in everything that is
 kept. Enter goes on to older matches, Shift and Enter back to newer ones, Escape closes the line. Small and capital letters
