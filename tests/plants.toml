@@ -231,6 +231,9 @@ also = [
     "fit.size.usual.window",
     "fit.tiny",
     "fit.usual.size.with.corners",
+    "strip.corners.beyond",
+    "strip.least",
+    "strip.lower.corners",
 ]
 
 [[plant]]
@@ -969,6 +972,32 @@ within = "fn search_on("
 edits = [["        h.searches = false\n", ""]]
 family = "idle"
 red = ["idle.finding"]
+
+[[plant]]
+name = "put cells into the strip of the title"
+file = "pace/pace.lu"
+within = "pub fn fit("
+edits = [["if strip > upper then strip else upper", "upper"]]
+family = "pace"
+red = ["strip.fit", "strip.least", "strip.usual.size"]
+also = ["strip.*"]
+
+[[plant]]
+name = "keep a margin for corners that end in the strip"
+file = "pace/pace.lu"
+within = "pub fn fit("
+edits = [["if strip >= round_top then 0 else margin(round_top)", "margin(round_top)"]]
+family = "pace"
+red = ["strip.corners.within"]
+
+[[plant]]
+name = "put a title under the buttons"
+file = "pace/pace.lu"
+within = "pub fn heading("
+edits = [["if left < from then from else left", "left"]]
+family = "pace"
+red = ["strip.title.beside.the.box", "strip.title.too.long"]
+also = ["strip.title.no.room"]
 
 [[plant]]
 name = "make the text larger than the window"

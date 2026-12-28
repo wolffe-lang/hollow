@@ -424,12 +424,12 @@ fn pool_ready(mut h: Hollow, m: horizon.Memory) {
 // How a window of this size is filled with text as large as is wanted, or as fits.
 fn fill(h: Hollow, width: int, height: int) -> pace.Fit {
     let times = h.usual + h.larger
-    pace.fit(width, height, h.round_top, h.round_bottom, if times < 1 then 1 else times)
+    pace.fit(width, height, h.round_top, h.round_bottom, 0, if times < 1 then 1 else times)
 }
 
 // The least size is one cell and what the corners need, and is told again at a new scale.
 fn tell_least(mut h: Hollow, times: int) {
-    let least = pace.least(h.round_top, h.round_bottom, times)
+    let least = pace.least(h.round_top, h.round_bottom, 0, times)
     let _told = horizon.window_limits(mut h.k.client, h.window, least.width, least.height, 0, 0)
 }
 

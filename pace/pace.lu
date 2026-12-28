@@ -34,13 +34,23 @@ pub fn usual(scale_num: int, scale_den: int) -> int {
     if near < 1 then 1 else near
 }
 
-/// How a window of this size is filled, when the server cuts its corners to these radii. A side
-/// of 0 is hollow's to choose. No cell lies where a corner is cut. The text is `times` its dots, or
-/// the most at which a whole cell fits.
-pub fn fit(width: int, height: int, round_top: int, round_bottom: int, times: int) -> Fit {
-    let top = margin(round_top)
+/// How a window of this size is filled, when the server cuts its corners to these radii and the
+/// first `strip` rows of pixels are for a title. A side of 0 is hollow's to choose. No cell lies in
+/// the strip or where a corner is cut. The text is `times` its dots, or the most at which a whole
+/// cell fits.
+pub fn fit(
+    width: int,
+    height: int,
+    round_top: int,
+    round_bottom: int,
+    strip: int,
+    times: int,
+) -> Fit {
+    // Corners that end within the strip are not beside any cell.
+    let upper = if strip >= round_top then 0 else margin(round_top)
+    let top = if strip > upper then strip else upper
     let bottom = margin(round_bottom)
-    let side = if top > bottom then top else bottom
+    let side = if upper > bottom then upper else bottom
     var k = times
     if width > 0 && k > (width - 2 * side) / CELL_WIDE { k = (width - 2 * side) / CELL_WIDE }
     if height > 0 && k > (height - top - bottom) / CELL_HIGH {
@@ -63,10 +73,48 @@ pub fn fit(width: int, height: int, round_top: int, round_bottom: int, times: in
 }
 
 /// The smallest window with a whole cell of this size in it.
-pub fn least(round_top: int, round_bottom: int, times: int) -> Fit {
-    let f = fit(0, 0, round_top, round_bottom, times)
+pub fn least(round_top: int, round_bottom: int, strip: int, times: int) -> Fit {
+    let f = fit(0, 0, round_top, round_bottom, strip, times)
     let w = f.width - 79 * CELL_WIDE * times
-    fit(w, f.height - 23 * CELL_HIGH * times, round_top, round_bottom, times)
+    fit(w, f.height - 23 * CELL_HIGH * times, round_top, round_bottom, strip, times)
+}
+
+/// Where the title lies in the strip, in pixels, and how many cells of it there is room for.
+pub struct Heading {
+    pub left: int,
+    pub top: int,
+    pub cols: int,
+    pub times: int,
+}
+
+// Between a title and what stands beside it, in dots.
+const GAP: int = 8
+
+/// Where a title of `long` cells lies in a strip of which so much at each end is the server's: in
+/// the middle of the window, or as near to that as there is room.
+pub fn heading(
+    width: int,
+    strip: int,
+    box_left: int,
+    box_right: int,
+    times: int,
+    long: int,
+) -> Heading {
+    let k = if CELL_HIGH * times > strip then 1 else times
+    let from = box_left + GAP * k
+    let to = width - box_right - GAP * k
+    let room = if CELL_HIGH > strip || to < from then 0 else (to - from) / (CELL_WIDE * k)
+    let cols = if long > room then room else long
+    let across = cols * CELL_WIDE * k
+    let middle = (width - across) / 2
+    let last = to - across
+    let left = if middle > last then last else middle
+    Heading {
+        left: if left < from then from else left,
+        top: (strip - CELL_HIGH * k) / 2,
+        cols: cols,
+        times: k,
+    }
 }
 
 /// What is known about the pictures of one window.

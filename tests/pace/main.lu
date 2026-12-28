@@ -11,14 +11,14 @@ fn check(name: str, ok: bool, got: str) {
 const MS: int = 1000000
 
 fn fits(name: str, asked: List[int], want: str) {
-    let f = pace.fit(asked[0], asked[1], asked[2], asked[3], 1)
+    let f = pace.fit(asked[0], asked[1], asked[2], asked[3], 0, 1)
     let got = "{f.width}x{f.height} at {f.left},{f.top} holds {f.rows}x{f.cols}"
     check(name, got == want && f.times == 1, got)
 }
 
 // The same with characters so many times as large as asked for in the end.
 fn sized(name: str, asked: List[int], want: str) {
-    let f = pace.fit(asked[0], asked[1], asked[2], asked[3], asked[4])
+    let f = pace.fit(asked[0], asked[1], asked[2], asked[3], 0, asked[4])
     let got = "{f.width}x{f.height} at {f.left},{f.top} holds {f.rows}x{f.cols} at size {f.times}"
     check(name, got == want, got)
 }
@@ -78,10 +78,44 @@ fn fitting() {
     fits("fit.under.a.title.bar", [656, 400, 0, 16], "656x400 at 5,0 holds 24x80")
     fits("fit.large.corners", [656, 400, 40, 16], "656x400 at 12,12 holds 23x79")
     fits("fit.tiny", [3, 2, 16, 16], "3x2 at 5,5 holds 1x1")
-    let least = pace.least(0, 16, 1)
+    let least = pace.least(0, 16, 0, 1)
     let small = "{least.width}x{least.height} holds {least.rows}x{least.cols}"
     check("fit.least", small == "18x21 holds 1x1", small)
     fits("fit.one.side.given", [656, 0, 0, 0], "656x384 at 0,0 holds 24x82")
+}
+
+// Under a strip of so many pixels for a title.
+fn under(name: str, asked: List[int], want: str) {
+    let f = pace.fit(asked[0], asked[1], asked[2], asked[3], asked[4], asked[5])
+    let got = "{f.width}x{f.height} at {f.left},{f.top} holds {f.rows}x{f.cols} at size {f.times}"
+    check(name, got == want, got)
+}
+
+fn heads(name: str, asked: List[int], want: str) {
+    let a = pace.heading(asked[0], asked[1], asked[2], asked[3], asked[4], asked[5])
+    let got = "{a.cols} at {a.left},{a.top} at size {a.times}"
+    check(name, got == want, got)
+}
+
+fn titling() {
+    under("strip.usual.size", [0, 0, 0, 0, 40, 1], "640x424 at 0,40 holds 24x80 at size 1")
+    under("strip.fit", [849, 529, 0, 0, 40, 1], "849x529 at 0,40 holds 30x106 at size 1")
+    under("strip.corners.within", [656, 400, 16, 0, 40, 1], "656x400 at 0,40 holds 22x82 at size 1")
+    under("strip.lower.corners", [656, 400, 16, 16, 40, 1], "656x400 at 5,40 holds 22x80 at size 1")
+    under(
+        "strip.corners.beyond",
+        [656, 400, 40, 0, 10, 1],
+        "656x400 at 12,12 holds 24x79 at size 1",
+    )
+    let least = pace.least(16, 16, 40, 1)
+    check("strip.least", least.width == 18 && least.height == 61, "{least.width}x{least.height}")
+    heads("strip.title.middle", [849, 40, 106, 0, 1, 6], "6 at 400,12 at size 1")
+    heads("strip.title.beside.the.box", [300, 40, 106, 0, 1, 20], "20 at 114,12 at size 1")
+    heads("strip.title.too.long", [300, 40, 106, 0, 1, 99], "22 at 114,12 at size 1")
+    heads("strip.title.box.at.the.right", [300, 40, 0, 106, 1, 20], "20 at 26,12 at size 1")
+    heads("strip.title.no.room", [120, 40, 106, 0, 1, 6], "0 at 114,12 at size 1")
+    heads("strip.title.size.2", [1698, 80, 212, 0, 2, 6], "6 at 801,24 at size 2")
+    heads("strip.title.low.strip", [849, 24, 90, 0, 2, 6], "6 at 400,4 at size 1")
 }
 
 fn sizing() {
@@ -93,7 +127,7 @@ fn sizing() {
     sized("fit.size.larger.than.that", [656, 400, 0, 0, 26], "656x400 at 0,0 holds 1x3 at size 25")
     sized("fit.size.narrow", [50, 400, 0, 0, 9], "50x400 at 0,0 holds 4x1 at size 6")
     sized("fit.size.tiny", [3, 2, 16, 16, 2], "3x2 at 5,5 holds 1x1 at size 1")
-    let least = pace.least(0, 16, 3)
+    let least = pace.least(0, 16, 0, 3)
     let small = "{least.width}x{least.height} holds {least.rows}x{least.cols} at size {least.times}"
     check("fit.size.least", small == "34x53 holds 1x1 at size 3", small)
     var got = ""
@@ -198,6 +232,7 @@ fn rows() {
 fn main() {
     fitting()
     sizing()
+    titling()
     drawing()
     holding()
     reading()
