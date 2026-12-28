@@ -6,6 +6,7 @@ use std.os.users
 use std.process
 use std.signal
 use std.term
+use std.time
 
 /// Why a program did not start.
 pub error StartErrors = {
@@ -76,7 +77,7 @@ pub fn start(
     cell_wide: int,
     cell_high: int,
 ) -> Child ! StartErrors {
-    let pty = term.open_pty() else |_| { return io }
+    let pty = open_terminal()?
     let name = term.pty_name(pty.master) else |_| { return io }
     let size = term.Size { rows: rows, columns: cols }
     term.set_size(pty.master, size, cols * cell_wide, rows * cell_high) else |_| { return io }
@@ -102,6 +103,20 @@ pub fn start(
     }
     fs.set_nonblock(mut master, true) else |_| { return io }
     Child { master: master, program: f.child }
+}
+
+// A new terminal. macOS refuses one now and then when several programs ask at the same moment (ENXIO from posix_openpt), and
+// has it a moment later. Whoever opens ten windows at once must not find one without a shell. A system that has none left
+// is asked for a twentieth of a second.
+fn open_terminal() -> term.Pty ! {io} {
+    for _again in 0..10 {
+        let pty = term.open_pty() else |_| {
+            time.sleep(time.millis(5))
+            continue
+        }
+        return pty
+    }
+    io
 }
 
 // In the forked child: take the terminal, put the signals back, and exec.
