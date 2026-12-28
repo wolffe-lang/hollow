@@ -1137,3 +1137,35 @@ within = "fn this_host("
 edits = [['os_hostname() else |_| ""', '""']]
 family = "window"
 red = ["window.where.this.host"]
+
+[[plant]]
+name = "go on with a server of another version"
+file = "hollow.lu"
+within = "fn show("
+edits = [["if horizon.root_desk(k.client).id == 0 {", "if horizon.root_desk(k.client).id < 0 {"]]
+family = "window"
+red = ["window.other.protocol"]
+
+[[plant]]
+name = "wait for a connection of our own when one was handed over"
+file = "hollow.lu"
+within = "fn show("
+edits = [["horizon.watch(mut w, k, poll.READ)", "poll.add_socket(mut w, k.line, poll.READ)"]]
+family = "window"
+red = ["window.handed.connection"]
+
+[[plant]]
+name = "end when the desktop's look changes"
+file = "hollow.lu"
+within = "fn heed("
+edits = [["} else if e.kind == horizon.BROKEN {", "} else if e.kind == horizon.BROKEN || e.kind == horizon.DESK_LOOK && h.started {"]]
+family = "window"
+red = ["window.look"]
+
+[[plant]]
+name = "take every display for one of scale 1"
+file = "hollow.lu"
+within = "fn configured("
+edits = [["pace.usual(m.scale_num, m.scale_den)", "pace.usual(1, 1)"]]
+family = "window"
+red = ["window.size.of.the.display"]
