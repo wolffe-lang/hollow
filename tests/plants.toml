@@ -308,7 +308,7 @@ within = "fn rest("
 edits = [["{ h.ended = true }", "{}"]]
 family = "window"
 red = ["window.closes.with.its.program"]
-also = ["window.hidden.still.reads", "window.typed.text.runs"]
+also = ["window.hidden.still.reads", "window.typed.text.runs", "window.handed.connection"]
 
 [[plant]]
 name = "keep the memory of every turn"
@@ -562,7 +562,7 @@ within = "pub fn wait("
 edits = [["{ return -1 }", "{ return 1000 }"]]
 family = "idle"
 red = ["idle.start", "idle.typed", "idle.flood", "idle.hidden", "idle.forgotten.update", "idle.hidden.update"]
-also = ["idle.finding", "idle.history", "idle.new.window", "idle.selecting", "idle.size"]
+also = ["idle.finding", "idle.history", "idle.new.window", "idle.selecting", "idle.size", "idle.look"]
 
 [[plant]]
 name = "look again and again after a forgotten update"
@@ -589,7 +589,7 @@ also = [
     "idle.new.window",
     "idle.selecting",
     "idle.size",
-    "idle.typed",
+    "idle.typed", "idle.look",
 ]
 
 [[plant]]
