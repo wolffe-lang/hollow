@@ -30,8 +30,8 @@ run = ["-e", "/bin/sh", "-c", "printf '\\033]2;%s\\007' \"$(stty size)\"; read x
 steps = '''
 wait windows 1
 wait size 849 489
-# 849 / 8 and 489 / 16, and no other size before it.
-wait title 30 106
+# (849 - 6) / 8 and (489 - 3) / 16, since the lower corners are round, and no other size before it.
+wait title 30 105
 '''
 
 [[row]]
@@ -39,18 +39,18 @@ name = "window.resize"
 run = ["-e", "/bin/sh", "-c", "trap 'printf \"\\033]2;%s\\007\" \"$(stty size)\"' WINCH; printf '\\033]2;ready\\007'; while :; do sleep 0.05; done"]
 steps = '''
 wait title ready
-resize 656 400
-wait size 656 400
+resize 662 403
+wait size 662 403
 wait title 25 82
 # Spare pixels do not change how many cells there are, and the picture still has the size asked for.
-resize 663 415
-wait size 663 415
+resize 669 418
+wait size 669 418
 resize 1600 1000
 wait size 1600 1000
-wait title 62 200
+wait title 62 199
 resize 100 50
 wait size 100 50
-wait title 3 12
+wait title 2 11
 '''
 
 [[row]]
@@ -206,7 +206,8 @@ server = ["--scale", "2/1"]
 run = ["-e", "/bin/sh", "-c", "t() { printf '\\033]2;%s\\007' \"$(stty size)\"; }; trap t WINCH; t; while :; do sleep 0.05; done"]
 steps = '''
 wait windows 1
-resize 640 384
+# The corners take 5 pixels here, at each side and at the foot.
+resize 650 389
 wait title 12 40
 key ctrl+shift+=
 wait title 8 26

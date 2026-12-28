@@ -377,6 +377,19 @@ def shipped():
     return program
 
 
+# How much of a window the terminal leaves free for its round corners, in pixels: at each side, and at the foot. The rows speak of the
+# area of the cells.
+SIDE, FOOT = 3, 3
+
+
+def laid(steps):
+    """Steps in which sizes and places are those of the cells, as the server takes them: for the window around the cells."""
+    if not isinstance(steps, str):
+        steps = "\n".join(steps)
+    steps = re.sub(r"^((?:wait )?(?:re)?size) (\d+) (\d+)", lambda m: f"{m[1]} {int(m[2]) + 2 * SIDE} {int(m[3]) + FOOT}", steps, flags=re.M)
+    return re.sub(r"^point (-?\d+)", lambda m: f"point {int(m[1]) + SIDE}", steps, flags=re.M)
+
+
 def place():
     """A new directory for one server and one hollow."""
     # The server refuses a directory that is a link or that others may write to, and the path of a pool in it
@@ -426,13 +439,13 @@ def window(server, keep, editor, ready, quiet, failures):
     # draws of the same screen.
     drawer = runpy.run_path(str(ROOT / "tools/draw-goldens"))
     if asked("window.pixels.arrive"):
-        scene = {"name": "window", "grid": [30, 106], "size": [849, 489], "behind": "101418", "input": "",
+        scene = {"name": "window", "grid": [30, 105], "size": [849, 489], "corner": [SIDE, 0], "behind": "101418", "input": "",
                  "draw": ["cell 0 0 H d0d0d0 101418", "cell 0 1 i d0d0d0 101418", "cell 0 3 r d05050 101418 bold",
-                          "cell 29 105 # 101418 60a860", "cell 2 0 > d0d0d0 101418", "fill 8 32 8 16 d0d0d0"]}
+                          "cell 29 104 # 101418 60a860", "cell 2 0 > d0d0d0 101418", "fill 8 32 8 16 d0d0d0"]}
         want = drawer["picture"](scene, drawer["font"]())
         names = {x.split()[1]: bytes.fromhex(x.split()[2])[::-1] + b"\xff" for x in want if x.startswith("colour ")}
         want = b"".join(names[c] for x in want if x.startswith("row ") for c in x[4:])
-        script = r"printf 'Hi \033[1;31mr\033[m\033[30;106H\033[7;32m#\033[m\033[3;1H>'; read x"
+        script = r"printf 'Hi \033[1;31mr\033[m\033[30;105H\033[7;32m#\033[m\033[3;1H>'; read x"
         seen = "no pool was caught"
         for _ in range(5):
             at = place()
@@ -505,7 +518,7 @@ def window(server, keep, editor, ready, quiet, failures):
         steps = ["limit 60000", "wait windows 1", "resize 640 384", "wait title written", "screen 0 0"]
         for name, some in stops.items():
             steps += [*some, "pause 400", f"save {at}/{name}.px"]
-        (at / "steps").write_text("\n".join([*steps, "close", "wait exit 0", ""]))
+        (at / "steps").write_text(laid([*steps, "close", "wait exit 0", ""]))
         script = ("until [ \"$(stty size)\" = '24 80' ]; do sleep 0.05; done; i=0; "
                   "while [ $i -lt 100 ]; do i=$((i+1)); [ $((i % 5)) = 0 ] && echo line $i and more || echo line $i; done; printf '\\033]2;written\\007'; read -r x")
         said = scene_of(server, at, at / "home", variables(at), [program, "-e", "/bin/sh", "-c", script])
@@ -550,7 +563,7 @@ def window(server, keep, editor, ready, quiet, failures):
         steps = ["limit 20000", "wait windows 1", "resize 640 384", "wait title 24 80", "screen 0 0"]
         for name, (_, size, some, *_) in shown.items():
             steps += [*some, f"wait title {size}", "pause 400", f"save {at}/{name}.px"]
-        (at / "steps").write_text("\n".join([*steps, "close", "wait exit 0", ""]))
+        (at / "steps").write_text(laid([*steps, "close", "wait exit 0", ""]))
         script = ("until [ \"$(stty size)\" = '24 80' ]; do sleep 0.05; done; i=0; "
                   "while [ $i -lt 30 ]; do i=$((i+1)); echo line $i; done; "
                   "t() { printf '\\033]2;%s\\007' \"$(stty size)\"; }; trap t WINCH; t; while :; do sleep 0.05; done")
@@ -587,7 +600,7 @@ def window(server, keep, editor, ready, quiet, failures):
         # at the smallest `-` does nothing, and however often `+` is pressed, a whole cell stays in the window, 192 by 384 here. The
         # least size of the window is told anew, so it cannot be made smaller than that cell.
         at = place()
-        (at / "steps").write_text("\n".join([
+        (at / "steps").write_text(laid([
             "limit 20000", "wait windows 1", "resize 640 384", "wait title 24 80 640 384 16;8", "key ctrl+shift+-", "key ctrl+shift+=",
             "wait title 12 40 640 384 32;16", *["key ctrl+shift+="] * 24, "wait title 1 3 576 384 384;192", "pause 300", "resize 100 100",
             "wait size 192 384", "wait title 1 1 192 384 384;192", "resize 640 384", "key ctrl+shift+-", "wait title 1 3 552 368 368;184",
@@ -626,7 +639,7 @@ while True:
                  "up ctrl", "wait windows 2", "wait title shells 2", "pause 300", "wait windows 2", "say held", "pause 1500", "close",
                  "wait windows 1", "pause 700", "say ended", "pause 1500", "key ctrl+shift+n", "wait windows 2", "wait title shells 3", "close 1", "wait exit 0", "pause 700",
                  "wait windows 1", "say alone", "pause 1500", "close", "wait windows 0", ""]
-        (at / "steps").write_text("\n".join(steps))
+        (at / "steps").write_text(laid(steps))
         host = subprocess.Popen([str(server), "--scenario", str(at / "steps"), str(at / "server"), "--", "hollow", "--history", "3", "-e",
                                  "/bin/sh", str(shell)], cwd=at / "home", stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                 env={**variables(at), "PATH": f"{at}/bin:/usr/bin:/bin", "SHELL": str(shell)})
@@ -678,7 +691,7 @@ while True:
         for name, url in said.items():
             script += f"printf '%s' '{url}' | (printf '\\033]7;'; cat; printf '\\007\\033]2;{name}\\007'); read -r x; "
             steps += [f"wait title {name}", "key ctrl+shift+n", "wait windows 2", "wait title written", "close", "wait windows 1", "type x\\n"]
-        (at / "steps").write_text("\n".join([*steps, "wait exit 0", ""]))
+        (at / "steps").write_text(laid([*steps, "wait exit 0", ""]))
         got = scene_of(server, at, at / "home", {**variables(at), "SHELL": str(shell)}, ["./hollow", "-e", "/bin/sh", "-c", script])
         where = (at / "where").read_text().splitlines() if (at / "where").exists() else []
         for i, (name, want) in enumerate(zip(said, [at / "home" / "a b"] * 2 + [at / "home"] * 2)):
@@ -705,7 +718,7 @@ while True:
         # their release is the program's; of F, of `=`, of what is typed into the line and of Escape it hears nothing. Num Lock is on,
         # which counts 128.
         at = place()
-        (at / "steps").write_text("\n".join([
+        (at / "steps").write_text(laid([
             "limit 20000", "wait windows 1", "wait title ready", "down ctrl", "down shift", "key f", "key =", "up shift", "up ctrl", "type ab",
             "down escape", "pause 200", "up escape", "type z", "pause 500", "close", "wait exit 0", ""]))
         script = "stty raw -echo; printf '\\033[>11u\\033]2;ready\\007'; exec cat > ../heard"
@@ -719,7 +732,7 @@ while True:
         def hears(steps, script="exec cat > ../heard", modes="", relay=None):
             """What the program in the window is sent, how the scene ended, and the scene's directory."""
             at = place()
-            (at / "steps").write_text("\n".join(["limit 5000", "wait windows 1", "resize 640 384", "wait title ready", "limit 20000", *steps, ""])
+            (at / "steps").write_text(laid(["limit 5000", "wait windows 1", "resize 640 384", "wait title ready", "limit 20000", *steps, ""])
                                       .replace("AT/", f"{at}/"))
             inside = f"stty raw -echo; until [ \"$(stty size)\" = '24 80' ]; do sleep 0.05; done; printf '{modes}\\033]2;ready\\007'; {script}"
             first = [sys.executable, "-I", ROOT / "tests" / "window" / "relay.py", relay, at / "relay"] if relay else []
@@ -837,7 +850,7 @@ while True:
             begun = int(w[0])
             script += f"cat ../{w[1]}.part; printf '\\033]2;{w[1]}\\007'; until [ -e ../{w[1]}.px ]; do sleep 0.05; done; "
             steps += [f"wait title {w[1]}", "pause 400", f"save {at}/{w[1]}.px"]
-        (at / "steps").write_text("\n".join(["limit 20000", "wait windows 1", "screen 0 0", *steps, "wait exit 0", ""]))
+        (at / "steps").write_text(laid(["limit 20000", "wait windows 1", "screen 0 0", *steps, "wait exit 0", ""]))
         said = scene_of(server, at, at / "home", variables(at), [program, "-e", "/bin/sh", "-c", script])
         for name, (_, _, picture) in want.items():
             why = unlike(at / f"{name}.px", picture)
@@ -870,7 +883,7 @@ while True:
                 steps.append(f"save {at}/{rest}.px")
             elif what == "ended":
                 steps.append("wait exit 0")
-        (at / "steps").write_text("\n".join(["limit 20000", "wait windows 1", "screen 0 0", *steps, ""]))
+        (at / "steps").write_text(laid(["limit 20000", "wait windows 1", "screen 0 0", *steps, ""]))
         script = f"until [ \"$(stty size)\" = '{size[0]} {size[1]}' ]; do sleep 0.05; done; exec \"$0\" notes.txt"
         for x in ("tmp", "c", "s", "k"):
             (at / "home" / x).mkdir()
@@ -981,7 +994,7 @@ while True:
         if not asked(name):
             return
         at = place()
-        (at / "steps").write_text(steps)
+        (at / "steps").write_text(laid(steps))
         host = subprocess.Popen([str(server), "--scenario", str(at / "steps"), str(at / "server"), "--", str(program), *options,
                                  "-e", "/bin/sh", "-c", before + "echo $PPID > ../outside; " + script], cwd=at / "home",
                                 env=variables(at), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
@@ -1177,7 +1190,7 @@ def idle(server, editor, ready, quiet, failures):
         # A program that hangs is quiet too, so the window must still answer afterwards.
         steps = ["limit 20000", *before, "say idle", "pause 66000", "say over", f"save {at}/over.px", *after, "resize 656 400", "wait size 656 400",
                  "close", "wait exit 0", ""]
-        (at / "steps").write_text("\n".join(steps))
+        (at / "steps").write_text(laid(steps))
         host = subprocess.Popen([str(server), "--scenario", str(at / "steps"), str(at / "server"), "--", str(program), "-e",
                                  "/bin/sh", "-c", "echo $PPID > ../outside; " + script], cwd=at / "home", env=variables(at),
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
