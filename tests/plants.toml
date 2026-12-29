@@ -182,6 +182,7 @@ edits = [["change.child.slot == c.program.slot", "false"]]
 family = "child"
 red = ["child.left.behind"]
 also = [
+    "child.another.name",
     "child.environment.removed",
     "child.environment.set",
     "child.interrupt",
@@ -194,7 +195,7 @@ also = [
 [[plant]]
 name = "tell the program its size after it has started"
 file = "child/child.lu"
-within = "pub fn start("
+within = "pub fn start_as("
 edits = [["term.set_size(pty.master, size, cols * cell_wide, rows * cell_high)", "term.set_size(pty.master, term.Size { rows: 0, columns: 0 }, 0, 0)"]]
 family = "child"
 red = ["child.size"]
@@ -1506,3 +1507,91 @@ within = "pub fn marked_text("
 edits = [["region one {", "if row >= 0 {"]]
 family = "window"
 red = ["window.copy.memory"]
+
+[[plant]]
+name = "look for a shell that has no full path"
+file = "child/child.lu"
+within = "fn first_path("
+edits = [["if asked.starts_with(\"/\")", "if asked != \"\""]]
+family = "child"
+red = ["child.login.no.full.path"]
+
+[[plant]]
+name = "take no home from the account"
+file = "child/child.lu"
+within = "pub fn login("
+edits = [["user.home", "\"\""]]
+family = "child"
+red = ["child.login.of.user", "child.login.no.full.path"]
+
+[[plant]]
+name = "start the name and not the program"
+file = "child/child.lu"
+within = "fn become("
+edits = [["os_exec(program, c.argv", "os_exec(c.argv[0], c.argv"]]
+family = "child"
+red = ["child.another.name"]
+
+# Without the profile the rows of the server's end never see a shell.
+[[plant]]
+name = "start a login shell by its plain name"
+file = "child/child.lu"
+within = "pub fn login("
+edits = [["\"-\" + parts", "\"\" + parts"]]
+family = "window"
+red = ["window.login.name", "window.login.profile.once"]
+also = [
+    "window.login.no.home",
+    "window.server.ends.killed",
+    "window.server.ends.crashed",
+    "window.server.ends.by.itself",
+    "window.server.ends.under.a.reader",
+]
+
+[[plant]]
+name = "begin where hollow was started"
+file = "hollow.lu"
+within = "fn begin("
+edits = [["if h.home != \"\"", "if h.home == \"none\""]]
+family = "window"
+red = ["window.login.at.home", "window.login.no.home", "window.login.no.home.is.told"]
+
+[[plant]]
+name = "keep the name of the directory hollow was started in"
+file = "hollow.lu"
+within = "fn go_home("
+edits = [["env.unset(\"OLDPWD\")", "env.unset(\"OLD\")"]]
+family = "window"
+red = ["window.login.at.home"]
+
+[[plant]]
+name = "keep a home that cannot be entered"
+file = "hollow.lu"
+within = "fn go_home("
+edits = [["env.set(\"HOME\", home)", "env.set(\"HOME\", h.home)"]]
+family = "window"
+red = ["window.login.no.home"]
+
+[[plant]]
+name = "say nothing of a home that cannot be entered"
+file = "hollow.lu"
+within = "fn go_home("
+edits = [["vt.feed(mut h.t, b, b.len)", "vt.feed(mut h.t, b, 0)"]]
+family = "window"
+red = ["window.login.no.home.is.told"]
+
+[[plant]]
+name = "take no notice of what follows --login"
+file = "hollow.lu"
+within = "fn main("
+edits = [["args.len == 1 && args[0] == \"--login\"", "args.len > 0 && args[0] == \"--login\""]]
+family = "window"
+red = ["window.login.usage"]
+
+[[plant]]
+name = "stay when the display server is gone"
+file = "hollow.lu"
+within = "fn events("
+edits = [["if !h.over && !horizon.is_open(h.k)", "if h.over && !horizon.is_open(h.k)"]]
+family = "window"
+red = ["window.server.ends.killed", "window.server.ends.crashed", "window.server.ends.by.itself", "window.server.ends.under.a.reader", "window.server.killed"]
