@@ -499,8 +499,9 @@ edits = [["    heed_unwritten(mut h)\n", ""]]
 family = "window"
 red = ["window.refused.request.is.told"]
 
-# The strip is the last part. It is left out where the program's text and its new title come in one picture, which they mostly do. Where only
-# the title changes it is the one part, and with the keyboard the server draws all of the window again by itself.
+# The strip is the last part. It is left out where the program's text and its new title come in one picture, which they mostly do, and where
+# the keyboard goes elsewhere, which changes the cursor and then the title. Where only the title changes it is the one part. When the
+# keyboard comes back, the bright title is still on the screen, since nobody said that it was grey meanwhile.
 [[plant]]
 name = "tell the server of one changed part of a picture only"
 file = "hollow.lu"
@@ -544,6 +545,8 @@ also = [
     "window.strip.moves*",
     "window.strip.select*",
     "window.strip.title*",
+    "window.strip.without.the.keyboard",
+    "window.first.without.the.keyboard",
 ]
 
 # The rows of the strip compare the first row of cells too, in a window that was given another size.
