@@ -1214,7 +1214,7 @@ while True:
             (at / "ask").write_text(
                 "s=none; for n in 3 4 5 6 7 8 9; do if ( : <&$n ) 2>/dev/null; then s=\"$s $n\"; fi; done\n"
                 "{ echo \"name=$0\"; echo \"home=$HOME\"; echo \"pwd=$PWD\"; echo \"stands=$(pwd -P)\"; echo \"size=$(stty size)\"; echo \"open=$s\"\n"
-                f"echo \"read=$(cat {at}/read 2> /dev/null | grep -c read)\"; echo \"old=[$OLDPWD]\"; echo \"fd=[$HORIZON_FD]\"\n"
+                f"echo \"read=$(cat {at}/read 2> /dev/null | grep -c read)\"; echo \"fd=[$HORIZON_FD]\"\n"
                 f"echo \"term=$TERM $COLORTERM $TERM_PROGRAM\"; }} > {at}/told\nprintf '\\033]2;told\\007'\n")
             (at / "steps").write_text(laid(["limit 20000", "wait windows 1", "resize 640 384", "wait size 640 384", *(x.replace("AT/", f"{at}/") for x in steps),
                                             f"type . {at}/ask\\n", "wait title told", "close", "wait exit 0", ""]))
@@ -1226,9 +1226,20 @@ while True:
         at, facts, said = told("--login")
         say("window.login.name", facts.get("name") == "-sh", said)
         say("window.login.profile.once", facts.get("read") == "1", said)
-        say("window.login.at.home", [facts.get(x) for x in ("home", "pwd", "stands")] == [f"{at}/home"] * 3 and facts.get("old") == "[]", said)
+        say("window.login.at.home", [facts.get(x) for x in ("home", "pwd", "stands")] == [f"{at}/home"] * 3, said)
         say("window.login.terminal", (facts.get("size"), facts.get("term"), facts.get("open"), facts.get("fd"))
             == ("24 80", "xterm-256color truecolor hollow", "none", "[]"), said)
+        shutil.rmtree(at, ignore_errors=True)
+        # What the shell is handed. A shell throws some of it away before anyone can ask, so here another program stands in for it.
+        at = place()
+        (at / "probe").write_text(f"#!{sys.executable} -I\nimport json, os\nopen('{at}/handed', 'w').write(json.dumps(dict(os.environ)))\n")
+        (at / "probe").chmod(0o755)
+        (at / "steps").write_text("limit 20000\nwait exit 0\n")
+        env = {**variables(at), "SHELL": f"{at}/probe", "PWD": f"{at}", "OLDPWD": "/usr", "TMUX": "x"}
+        said = scene_of(server, at, at, env, [program, "--login"])
+        handed = json.loads((at / "handed").read_text()) if (at / "handed").exists() else {}
+        say("window.login.environment", handed.get("HOME") == f"{at}/home" and handed.get("TERM") == "xterm-256color"
+            and not {"PWD", "OLDPWD", "HORIZON_FD", "TMUX"} & set(handed), f"{handed}; {said}")
         shutil.rmtree(at, ignore_errors=True)
         # Without the word all is as before: the shell has its usual name, reads no profile and stands where hollow does.
         at, facts, said = told()
