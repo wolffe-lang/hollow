@@ -1173,10 +1173,11 @@ while True:
 
     if asked("window.titles.wait.for.the.server"):
         # The server stops reading while a program sets twenty million bytes of titles. Only the newest is worth keeping for it,
-        # and that one must arrive once it reads again.
+        # and that one must arrive once it reads again. A window begins with one picture and has room for two, which some systems count
+        # when it is first used. So a few characters come first, each a picture of its own, and both are in use at the first reading.
         at = place()
         (at / "steps").write_text("limit 60000\nwait windows 1\nwait title the last\nclose\nwait exit 0\n")
-        script = ("t=0123456789; t=$t$t$t$t$t; t=$t$t$t$t; t=$t$t$t$t; echo $PPID > ../outside; "
+        script = ("t=0123456789; t=$t$t$t$t$t; t=$t$t$t$t; t=$t$t$t$t; for x in a b c; do printf $x; sleep 0.1; done; echo $PPID > ../outside; "
                   "until [ -e ../stopped ]; do sleep 0.1; done; i=0; "
                   "while [ $i -lt 20000 ]; do i=$((i+1)); printf '\\033]2;%s %s\\007' $i $t; done; "
                   "printf '\\033]2;the last\\007\\033[c'; stty -icanon -echo; dd bs=1 count=1 > /dev/null 2>&1; "
