@@ -1168,6 +1168,15 @@ family = "window"
 red = ["window.look"]
 
 [[plant]]
+name = "take no notice of the lower corners"
+file = "hollow.lu"
+within = "fn configured("
+edits = [["    h.round_bottom = m.round_bottom\n", ""]]
+family = "window"
+red = ["window.size.is.told", "window.pixels.arrive", "window.size.of.the.display"]
+also = ["window.*"]
+
+[[plant]]
 name = "take every display for one of scale 1"
 file = "hollow.lu"
 within = "fn configured("
