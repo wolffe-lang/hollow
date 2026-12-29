@@ -1024,6 +1024,9 @@ edits = [["    join(mut c.first, r)\n    join(mut c.second, r)\n", ""]]
 family = "paint"
 red = ["lay.is.told"]
 
+# Without this line the strip is drawn again only for another size, scale or focus. So each picture shows the title of the last of
+# those: "hollow" in `title`, `new.title`, `long` and `background`, whose new colour has all of the window painted but the old strip laid
+# over it, and "named" in `select` and `moves`. `larger.text` comes with another size, which draws the title that there is.
 [[plant]]
 name = "keep the old title in the strip"
 file = "hollow.lu"
@@ -1031,7 +1034,13 @@ within = "fn retitle("
 edits = [["    h.renames = true\n", ""]]
 family = "window"
 red = ["window.strip.new.title"]
-also = ["window.strip.long", "window.strip.larger.text", "window.strip.moves"]
+also = [
+    "window.strip.background",
+    "window.strip.long",
+    "window.strip.moves",
+    "window.strip.select",
+    "window.strip.title",
+]
 
 [[plant]]
 name = "lay no title over a picture that was begun anew"
