@@ -1203,6 +1203,85 @@ while True:
             f"{early} KiB, after the titles {late} KiB; all heard: {heard}; exit {host.returncode} {said}")
         shutil.rmtree(at, ignore_errors=True)
 
+    if asked("window.login.*"):
+        # A login shell, as a session on the desktop begins with one: its name begins with a dash, so it reads the profile; it stands in the
+        # home directory; and its HOME is one that can be entered. The home is an empty one of the row's own, and the shell is /bin/sh. A
+        # script that is typed into the window writes down what the shell knows of itself.
+        def told(*options, home="home", steps=()):
+            at = place()
+            (at / "elsewhere").mkdir()
+            (at / "home" / ".profile").write_text(f"echo read >> {at}/read\n")
+            (at / "ask").write_text(
+                "s=none; for n in 3 4 5 6 7 8 9; do if ( : <&$n ) 2>/dev/null; then s=\"$s $n\"; fi; done\n"
+                "{ echo \"name=$0\"; echo \"home=$HOME\"; echo \"pwd=$PWD\"; echo \"stands=$(pwd -P)\"; echo \"size=$(stty size)\"; echo \"open=$s\"\n"
+                f"echo \"read=$(cat {at}/read 2> /dev/null | grep -c read)\"; echo \"old=[$OLDPWD]\"; echo \"fd=[$HORIZON_FD]\"\n"
+                f"echo \"term=$TERM $COLORTERM $TERM_PROGRAM\"; }} > {at}/told\nprintf '\\033]2;told\\007'\n")
+            (at / "steps").write_text(laid(["limit 20000", "wait windows 1", "resize 640 384", *(x.replace("AT/", f"{at}/") for x in steps),
+                                            f"type . {at}/ask\\n", "wait title told", "close", "wait exit 0", ""]))
+            env = {**variables(at), "HOME": f"{at}/{home}", "PWD": f"{at}/elsewhere", "OLDPWD": "/nowhere"}
+            said = scene_of(server, at, at / "elsewhere", env, [program, *options])
+            facts = dict(x.split("=", 1) for x in (at / "told").read_text().splitlines()) if (at / "told").exists() else {}
+            return at, facts, f"{facts}; {said}"
+
+        at, facts, said = told("--login")
+        say("window.login.name", facts.get("name") == "-sh", said)
+        say("window.login.profile.once", facts.get("read") == "1", said)
+        say("window.login.at.home", [facts.get(x) for x in ("home", "pwd", "stands")] == [f"{at}/home"] * 3 and facts.get("old") == "[]", said)
+        say("window.login.terminal", (facts.get("size"), facts.get("term"), facts.get("open"), facts.get("fd"))
+            == ("24 80", "xterm-256color truecolor hollow", "none", "[]"), said)
+        shutil.rmtree(at, ignore_errors=True)
+        # Without the word all is as before: the shell has its usual name, reads no profile and stands where hollow does.
+        at, facts, said = told()
+        say("window.login.only.when.asked", (facts.get("name"), facts.get("read"), facts.get("stands")) == ("/bin/sh", "0", f"{at}/elsewhere"), said)
+        shutil.rmtree(at, ignore_errors=True)
+        # A home that is not there, with a history of another size. The window says it first, in login's own words.
+        at, facts, said = told("--history", "1", "--login", home="nobody", steps=["pause 700", "screen 0 0", "save AT/first.px"])
+        say("window.login.no.home", (facts.get("name"), facts.get("home"), facts.get("stands"), facts.get("read")) == ("-sh", "/", "/", "0"), said)
+        line = "No directory, logging in with HOME=/"
+        got = drawer["picture"]({"name": "home", "size": [8 * len(line), 16], "behind": "101418", "input": "",
+                                 "draw": [f"cell 0 {c} {x} d0d0d0 101418" for c, x in enumerate(line) if x != " "]}, drawer["font"]())
+        names = {x.split()[1]: x.split()[2] for x in got if x.startswith("colour ")}
+        why = unlike(at / "first.px", ["".join(names[c] for c in x[4:]) for x in got if x.startswith("row ")])
+        say("window.login.no.home.is.told", not why, f"{why}; {said}")
+        shutil.rmtree(at, ignore_errors=True)
+        # It stands alone: no program goes with it, and nothing after it.
+        wrong = [alone(*x) for x in (("--login", "-e", "/bin/sh"), ("--login", "more"), ("-e",), ("--login", "--history", "1"))]
+        say("window.login.usage", all(code == 2 and "usage: hollow" in err and "--login" in err for code, _, err in wrong), f"{wrong}")
+
+    if asked("window.server.ends.*"):
+        # The server goes away while a login shell waits for a line and has nothing to do: killed, crashed, and at its own end. hollow leaves,
+        # and so does the shell, whose terminal is gone. With `reader` another program has the terminal, and leaves as well.
+        for name, ends, busy in (("killed", signal.SIGKILL, ""), ("crashed", signal.SIGSEGV, ""), ("by.itself", signal.SIGTERM, ""),
+                                 ("under.a.reader", signal.SIGKILL, "cat")):
+            if not asked(f"window.server.ends.{name}"):
+                continue
+            at = place()
+            (at / "home" / ".profile").write_text(f"echo $$ > {at}/inside\n" + (f"/bin/sh -c 'echo $$ > {at}/reader; exec {busy}'\n" if busy else ""))
+            host = subprocess.Popen([str(server), str(at / "server")], env=variables(at), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            display = at / "server" / "display-1"
+            until(display.exists)
+            guest = subprocess.Popen([str(program), "--login"], cwd=at, stderr=subprocess.PIPE, text=True,
+                                     env={**variables(at), "HORIZON_SOCKET": str(display)})
+            files = [at / "inside", *([at / "reader"] if busy else [])]
+            started = until(lambda: all(x.exists() and x.read_text().endswith("\n") for x in files))
+            time.sleep(1)
+            pids = [int(x.read_text()) for x in files] if started else []
+            there = [lives(x) for x in pids]
+            host.send_signal(ends)
+            host.wait()
+            try:
+                _, err = guest.communicate(timeout=5)
+            except subprocess.TimeoutExpired:
+                guest.kill()
+                _, err = guest.communicate()
+                err = "hollow goes on; " + err
+            left = [x for x in pids if not until(lambda: not lives(x))]
+            say(f"window.server.ends.{name}", started and all(there) and guest.returncode == 1 and err.startswith("hollow: ") and not left,
+                f"{guest.returncode} {err}; started {started} {pids} {there}; left {left}")
+            for x in left:
+                os.kill(x, signal.SIGKILL)
+            shutil.rmtree(at, ignore_errors=True)
+
     if asked("window.server.killed"):
         # The server is killed under a running program.
         at = place()
