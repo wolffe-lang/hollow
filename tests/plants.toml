@@ -253,6 +253,7 @@ family = "window"
 red = ["window.size.is.told"]
 also = ["window.view.page.up", "window.view.wheel"]
 
+# The rows of the strip begin when the program has seen 24 rows of 80 cells, which it never does.
 [[plant]]
 name = "keep a new size from the program"
 file = "hollow.lu"
@@ -295,6 +296,15 @@ also = [
     "window.view.typed",
     "window.view.wheel",
     "window.copy.*", "window.paste.*",
+    "window.strip.background",
+    "window.strip.larger.text",
+    "window.strip.long",
+    "window.strip.moves",
+    "window.strip.new.title",
+    "window.strip.select",
+    "window.strip.title",
+    "window.strip.with.it.again",
+    "window.strip.without.the.keyboard",
 ]
 
 [[plant]]
@@ -388,6 +398,7 @@ family = "paint"
 red = ["paint.missing"]
 also = ["paint.colours.in.turn", "paint.cursor.without.the.keyboard", "paint.size.2", "paint.size.3.frame"]
 
+# A picture whose size stays keeps its bitmap, so what stood around its cells before is still there.
 [[plant]]
 name = "leave the pixels around the cells alone"
 file = "paint/paint.lu"
@@ -396,6 +407,8 @@ edits = [["        pigment.fill(mut c.b, pigment.area(c.b), all, colour(edge))\n
 family = "paint"
 red = ["paint.another.background", "paint.reversed.screen"]
 
+# Whatever is compared pixel by pixel is 16 pixels beside its place.
+also = ["sizes.as.if.new", "titles.as.if.new"]
 [[plant]]
 name = "store a picture beside its place"
 file = "hollow.lu"
@@ -438,6 +451,17 @@ also = [
     "window.view.typed",
     "window.view.wheel",
     "window.copy.refused",
+    "window.first.with.the.keyboard",
+    "window.first.without.the.keyboard",
+    "window.strip.background",
+    "window.strip.larger.text",
+    "window.strip.long",
+    "window.strip.moves",
+    "window.strip.new.title",
+    "window.strip.select",
+    "window.strip.title",
+    "window.strip.with.it.again",
+    "window.strip.without.the.keyboard",
 ]
 
 [[plant]]
@@ -475,6 +499,8 @@ edits = [["    heed_unwritten(mut h)\n", ""]]
 family = "window"
 red = ["window.refused.request.is.told"]
 
+# The strip is the last part. It is left out where the program's text and its new title come in one picture, which they mostly do. Where only
+# the title changes it is the one part, and with the keyboard the server draws all of the window again by itself.
 [[plant]]
 name = "tell the server of one changed part of a picture only"
 file = "hollow.lu"
@@ -515,8 +541,12 @@ also = [
     "window.view.typed",
     "window.view.wheel",
     "window.copy.refused*",
+    "window.strip.moves*",
+    "window.strip.select*",
+    "window.strip.title*",
 ]
 
+# The rows of the strip compare the first row of cells too, in a window that was given another size.
 [[plant]]
 name = "draw a picture of a new size in the old place of its rows"
 file = "hollow.lu"
@@ -560,6 +590,15 @@ also = [
     "window.view.typed",
     "window.view.wheel",
     "window.copy.*", "window.paste.*",
+    "window.strip.background",
+    "window.strip.larger.text",
+    "window.strip.long",
+    "window.strip.moves",
+    "window.strip.new.title",
+    "window.strip.select",
+    "window.strip.title",
+    "window.strip.with.it.again",
+    "window.strip.without.the.keyboard",
 ]
 
 [[plant]]
@@ -881,6 +920,7 @@ family = "window"
 red = ["window.select.ended"]
 also = ["window.copy.refused"]
 
+# Held in the strip, the pointer moves the view no more than below the window, and the next row begins with the view where it is.
 [[plant]]
 name = "never move the view beyond the edge"
 file = "hollow.lu"
@@ -888,6 +928,7 @@ within = "fn step_on("
 edits = [["    vt.scroll_view(mut h.t, if above(h) then 1 else -1)\n", ""]]
 family = "window"
 red = ["window.select.beyond"]
+also = ["window.strip.moves", "window.strip.select"]
 
 [[plant]]
 name = "find the last match of a row instead of the next"
@@ -1241,6 +1282,7 @@ edits = [["process.start_session(c, 0)", "process.start(c)"]]
 family = "window"
 red = ["window.new.opens"]
 
+# The rows of the strip open another window to take the keyboard, and close it. No window is left for those that come after.
 [[plant]]
 name = "end when another window ends"
 file = "child/child.lu"
@@ -1248,7 +1290,13 @@ within = "pub fn ended("
 edits = [["change.child.slot == c.program.slot && ", ""]]
 family = "window"
 red = ["window.new.ends"]
-also = ["window.new.*", "window.where.*"]
+also = [
+    "window.new.*",
+    "window.where.*",
+    "window.strip.moves",
+    "window.strip.select",
+    "window.strip.with.it.again",
+]
 
 [[plant]]
 name = "begin in a directory of another host"
