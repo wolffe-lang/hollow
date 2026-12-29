@@ -1,10 +1,14 @@
 """Stand between hollow and the display server, and change one message or be slow.
 
-    python3 -I relay.py refuse|cut|slow SOCKET PROGRAM ARGUMENT...
+    python3 -I relay.py refuse|cut|slow|still|unheard SOCKET PROGRAM ARGUMENT...
 
 refuse    the copy names a press that never was, so the server refuses it
 cut       the second piece of a paste becomes the server's word that there is nothing more, for want of memory
 slow      what hollow says is taken at five million bytes a second, as by a server that has much to do
+still     hollow is never told to draw again, so its first picture stays
+unheard   hollow is not told that it has the keyboard, as when something else has it
+
+With the last two, SOCKET.heard says in which order the server gave the keyboard and asked for the next picture.
 
 The bytes are those of gen/doc/link.md and gen/doc/clipboard.md of horizon: a message has its size, the object, the kind and
 a number, four bytes each, and then its values.
@@ -25,11 +29,13 @@ child = subprocess.Popen(program, env={**os.environ, "HORIZON_SOCKET": path})
 near, _ = listener.accept()
 far = socket.socket(socket.AF_UNIX)
 far.connect(os.environ["HORIZON_SOCKET"])
-clipboard = paste = pieces = 0
+clipboard = paste = pieces = core = surface = seat = keyboard = given = 0
 
 
 def from_hollow(m, thing, kind):
-    global paste
+    global paste, surface
+    if thing == core != 0 and kind == 1:
+        surface = struct.unpack_from("<I", m, 16)[0]
     if thing == clipboard != 0 and kind == 2:
         paste = struct.unpack_from("<I", m, 16)[0]
     if thing == clipboard != 0 and kind == 1 and what == "refuse":
@@ -38,7 +44,23 @@ def from_hollow(m, thing, kind):
 
 
 def from_server(m, thing, kind):
-    global clipboard, pieces
+    global clipboard, pieces, core, seat, keyboard, given
+    if thing == 1 and kind == 1 and m[20:24] == b"core":
+        core = struct.unpack_from("<I", m, 28)[0]
+    if thing == core != 0 and kind == 2:
+        seat = struct.unpack_from("<I", m, 16)[0]
+    if thing == seat != 0 and kind == 2:
+        keyboard = struct.unpack_from("<I", m, 16)[0]
+    if what in ("still", "unheard"):
+        now = "frame" if thing == surface != 0 and kind == 2 else "keyboard" if thing == keyboard != 0 and kind == 1 else ""
+        if now:
+            with open(path + ".heard", "a") as f:
+                f.write(now + "\n")
+        if now == {"still": "frame", "unheard": "keyboard"}[what]:
+            return b""
+        # What was left out leaves no gap in the numbers.
+        given += 1
+        m = m[:12] + struct.pack("<I", given) + m[16:]
     if thing == 1 and kind == 1 and m[20:29] == b"clipboard":
         clipboard = struct.unpack_from("<I", m, 36)[0]
     if thing == paste != 0 and kind == 2:

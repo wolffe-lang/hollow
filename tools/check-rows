@@ -613,6 +613,38 @@ def window(server, keep, editor, ready, quiet, failures):
             say(f"window.strip.{name}", not why, f"{why}; {said}")
         shutil.rmtree(at, ignore_errors=True)
 
+    if asked("window.first.with.*", "window.first.keyboard.*"):
+        # The first picture of a window. The server gives the keyboard to a window that has shown one, and then says when to draw
+        # again, so hollow draws the first without knowing. It takes the keyboard for its own then: a bright title and a full cursor.
+        # Where it is told to draw again and has heard of no keyboard, something else has it, and the next picture says so.
+        glyphs = drawer["font"]()
+        for name, what, ink in (("with", "still", "d0d0d0"), ("without", "unheard", "606870")):
+            at = place()
+            (at / "steps").write_text(f"wait windows 1\npause 500\nscreen 0 0\nsave {at}/first.px\nclose\nwait exit 0\n")
+            said = scene_of(server, at, at / "home", variables(at), [sys.executable, "-I", ROOT / "tests/window/relay.py", what, at / "relay",
+                                                                     program, "-e", "/bin/sh", "-c", "read x"])
+            # The strip, right of the buttons and left of the round corner, and the first row of cells.
+            head = {"size": [849, STRIP], "corner": [400, 12], "behind": "101418",
+                    "draw": [f"cell 0 {c} {x} {ink} 101418" for c, x in enumerate("hollow")]}
+            cells = {"size": [849, 16], "corner": [SIDE, 0], "behind": "101418",
+                     "draw": ["fill 0 0 8 16 d0d0d0", *(["fill 1 1 6 14 101418"] if name == "without" else [])]}
+            why, spots = "", []
+            for some, cut in ((head, 106), (cells, 0)):
+                got = drawer["picture"]({"name": name, "input": "", **some}, glyphs)
+                names = {x.split()[1]: x.split()[2] for x in got if x.startswith("colour ")}
+                wrong, spot = found(at / "first.px", ["".join(names[c] for c in x[4 + cut:4 + 849 - 8]) for x in got if x.startswith("row ")])
+                why = why or wrong
+                spots.append(spot and (spot[0] - cut, spot[1]))
+            if not why and spots[1] != (spots[0][0], spots[0][1] + STRIP):
+                why = f"the title is at {spots[0]} and the cells at {spots[1]}"
+            say(f"window.first.{name}.the.keyboard", not why, f"{why}; {said}")
+            if name == "without":
+                # All of this rests on the server's order. A server that gives the keyboard later makes every new window go grey for a
+                # moment, and is to be answered in hollow.
+                heard = (at / "relay.heard").read_text().split() if (at / "relay.heard").exists() else []
+                say("window.first.keyboard.before.the.frame", heard[:2] == ["keyboard", "frame"], f"{heard[:6]}; {said}")
+            shutil.rmtree(at, ignore_errors=True)
+
     if asked("window.size.*"):
         # Larger text. A window of 640 by 384 pixels holds 24 rows of 80 cells, at size 2 there are 12 of 40, and at size 3 8 of 26 with
         # 16 pixels to spare at the right. Thirty lines were written, and the cursor stands on the last row. Growing again

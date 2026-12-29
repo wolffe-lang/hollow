@@ -1070,10 +1070,27 @@ red = ["window.strip.larger.text"]
 [[plant]]
 name = "leave the title as it was without the keyboard"
 file = "hollow.lu"
-within = "fn focus("
+within = "fn look_focused("
 edits = [["    h.renames = h.strip > 0\n", ""]]
 family = "window"
 red = ["window.strip.without.the.keyboard"]
+also = ["window.first.without.the.keyboard"]
+
+[[plant]]
+name = "never see that something else has the keyboard"
+file = "hollow.lu"
+within = "fn heed("
+edits = [["        if !h.told { look_focused(mut h, false) }\n", ""]]
+family = "window"
+red = ["window.first.without.the.keyboard"]
+
+[[plant]]
+name = "draw the first picture as without the keyboard"
+file = "hollow.lu"
+within = "fn show("
+edits = [["        focused: true,\n", "        focused: false,\n"]]
+family = "window"
+red = ["window.first.with.the.keyboard"]
 
 [[plant]]
 name = "cut a long title without a sign"

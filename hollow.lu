@@ -140,7 +140,10 @@ struct Hollow {
     // The pool, while there is one.
     memory: List[paint.Memory],
     p: pace.Pace,
+    // Whether it has the keyboard, and whether that is known. The server says it after a window's first picture and before it
+    // asks for the next. Until then hollow takes it to be so, since a new window gets it unless something else holds it.
     focused: bool,
+    told: bool,
     // The scale that the least size was told for.
     scale: int,
     // The usual size of the text there, how much larger the user wants it, and whether that has changed since
@@ -1156,13 +1159,19 @@ fn pressed(mut h: Hollow, m: horizon.KeyboardKey) {
     send(mut h, b)
 }
 
-fn focus(mut h: Hollow, gained: bool) {
-    h.focused = gained
-    // Whatever was held is let go elsewhere.
-    if !gained { (mut h.taken).reset() }
-    // The cursor looks different, and the title.
+// The cursor looks different with the keyboard and without it, and so does the title.
+fn look_focused(mut h: Hollow, focused: bool) {
+    h.told = true
+    if focused == h.focused { return }
+    h.focused = focused
     h.renames = h.strip > 0
     pace.touch(mut h.p)
+}
+
+fn focus(mut h: Hollow, gained: bool) {
+    look_focused(mut h, gained)
+    // Whatever was held is let go elsewhere.
+    if !gained { (mut h.taken).reset() }
     let on = vt.modes(h.t)
     if on.focus { send(mut h, keys.focus(gained)) }
 }
@@ -1173,6 +1182,8 @@ fn heed(mut h: Hollow, e: horizon.Event) {
         configured(mut h, m)
     } else if e.kind == horizon.SURFACE_FRAME {
         pace.frame(mut h.p)
+        // It would have been said by now.
+        if !h.told { look_focused(mut h, false) }
     } else if e.kind == horizon.BUFFER_RELEASE {
         for i in 0..2 { if h.slots[i].buffer.id == e.object { h.slots[i].held = false } }
     } else if e.kind == horizon.POOL_READY {
@@ -1426,7 +1437,8 @@ fn show(take argv: List[str], history: int, said: str) -> int {
         canvas: canvas,
         memory: List[paint.Memory](),
         p: pace.new(),
-        focused: false,
+        focused: true,
+        told: false,
         scale: 0,
         usual: 1,
         larger: 0,
