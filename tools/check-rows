@@ -69,9 +69,19 @@ WANTED = set()
 JUDGED = set()
 
 
+# What the parts of the window's family were asked for by.
+CALLED = set()
+
+
+def called(name, by):
+    """Whether one of these names, which may end in a star, is this row's."""
+    return any(name.startswith(n[:-1]) if n.endswith("*") else name == n for n in by)
+
+
 def asked(*names):
     """Whether any of these rows is wanted. A name may end in a star."""
-    return not WANTED or any(w.startswith(n[:-1]) if n.endswith("*") else w == n for n in names for w in WANTED)
+    CALLED.update(names)
+    return not WANTED or any(called(w, names) for w in WANTED)
 
 
 def tool(name):
@@ -1508,6 +1518,9 @@ def main():
             print("NOTE decoder was not run: it needs the native engine and --editor-source DIR")
     if checked == 0:
         failures.append("nothing was checked")
+    if not WANTED:
+        # A planted fault asks for its rows by name. One that only runs along with all the others would let every fault pass it by.
+        failures += [f"{x} does not run when it is asked for alone" for x in sorted(JUDGED) if x.startswith("window.") and not called(x, CALLED)]
     failures += [f"{x} is no row of {a.family}, or was not run" for x in sorted(WANTED - JUDGED)]
     for line in failures:
         print("FAIL", line)
