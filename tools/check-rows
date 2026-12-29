@@ -623,6 +623,17 @@ def window(server, keep, editor, ready, quiet, failures):
             say(f"window.strip.{name}", not why, f"{why}; {said}")
         shutil.rmtree(at, ignore_errors=True)
 
+    if asked("window.first.is.one.picture"):
+        # A new window is told its size, and once it has shown a picture, that it is the active one. That changes nothing that is drawn,
+        # so it is answered, but not with a second picture of the same.
+        at = place()
+        (at / "steps").write_text("wait windows 1\npause 700\nclose\nwait exit 0\n")
+        said = scene_of(server, at, at / "home", variables(at), [sys.executable, "-I", ROOT / "tests/window/relay.py", "watch", at / "relay",
+                                                                 program, "-e", "/bin/sh", "-c", "read x"])
+        heard = (at / "relay.heard").read_text().split() if (at / "relay.heard").exists() else []
+        say("window.first.is.one.picture", (heard.count("picture"), heard.count("answer")) == (1, 2), f"{heard}; {said}")
+        shutil.rmtree(at, ignore_errors=True)
+
     if asked("window.first.with*", "window.first.keyboard.*"):
         # The first picture of a window. The server gives the keyboard to a window that has shown one, and then says when to draw
         # again, so hollow draws the first without knowing. It takes the keyboard for its own then: a bright title and a full cursor.

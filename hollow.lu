@@ -129,6 +129,8 @@ struct Hollow {
     asked: pace.Fit,
     serial: u64,
     sized: bool,
+    // Whether the window has shown a picture.
+    shown: bool,
     // The pictures: two in a pool, each with `room` bytes. While a pool is awaited, `pooled` is false.
     pool: horizon.PoolId,
     pooled: bool,
@@ -474,7 +476,19 @@ fn tell_least(mut h: Hollow, times: int) {
     let _told = horizon.window_limits(mut h.k.client, h.window, least.width, least.height, 0, 0)
 }
 
+fn same_fit(a: pace.Fit, b: pace.Fit) -> bool {
+    a.width == b.width &&
+        a.height == b.height &&
+        a.left == b.left &&
+        a.top == b.top &&
+        a.rows == b.rows &&
+        a.cols == b.cols &&
+        a.times == b.times
+}
+
 fn configured(mut h: Hollow, m: horizon.SurfaceConfigure) {
+    let before = h.scale
+    var alike = h.shown
     h.round_top = m.round_top
     h.round_bottom = m.round_bottom
     let usual = pace.usual(m.scale_num, m.scale_den)
@@ -487,6 +501,7 @@ fn configured(mut h: Hollow, m: horizon.SurfaceConfigure) {
         h.box_right = m.box_right
         h.usual = usual
         h.renames = h.strip > 0
+        alike = false
     }
     let f = fill(h, m.width, m.height)
     let scale = m.scale_num * 1025 + m.scale_den
@@ -497,6 +512,14 @@ fn configured(mut h: Hollow, m: horizon.SurfaceConfigure) {
     }
     h.asked = copy f
     h.serial = m.serial
+    if alike && scale == before && same_fit(h.asked, h.fit) {
+        // Neither the size nor the scale nor anything drawn is another, only whether the window is the active one, say. That
+        // is answered without a picture. The first one always gets one.
+        h.sized = false
+        let _accepted = horizon.surface_accept(mut h.k.client, h.surface, h.serial)
+        let _answered = horizon.surface_commit(mut h.k.client, h.surface)
+        return
+    }
     h.sized = true
     if !h.started && h.waits && h.fit.width == 0 {
         // The program starts now, so that its first look at the size is right.
@@ -645,6 +668,7 @@ fn draw(mut h: Hollow) {
     let _wanted = horizon.surface_want_frame(mut h.k.client, h.surface)
     let _shown = horizon.surface_commit(mut h.k.client, h.surface)
     h.slots[which].held = true
+    h.shown = true
     pace.drawn(mut h.p)
 }
 
@@ -1428,6 +1452,7 @@ fn show(take argv: List[str], history: int, said: str) -> int {
         asked: no_size(),
         serial: 0,
         sized: false,
+        shown: false,
         pool: horizon.PoolId { id: 0 },
         pooled: false,
         waits_for_pool: false,

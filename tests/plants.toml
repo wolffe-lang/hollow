@@ -1131,7 +1131,9 @@ file = "hollow.lu"
 within = "fn show("
 edits = [["        focused: true,\n", "        focused: false,\n"]]
 family = "window"
+# The keyboard then changes the title, and that takes a second picture.
 red = ["window.first.with.the.keyboard"]
+also = ["window.first.is.one.picture"]
 
 [[plant]]
 name = "cut a long title without a sign"
@@ -1361,6 +1363,23 @@ within = "fn configured("
 edits = [["    h.round_bottom = m.round_bottom\n", ""]]
 family = "window"
 red = ["window.size.is.told", "window.pixels.arrive", "window.size.of.the.display"]
+also = ["window.*"]
+
+[[plant]]
+name = "send a picture for whatever the server says of a window"
+file = "hollow.lu"
+within = "fn configured("
+edits = [["if alike && scale == before", "if false && scale == before"]]
+family = "window"
+red = ["window.first.is.one.picture"]
+
+[[plant]]
+name = "answer a new size without a picture"
+file = "hollow.lu"
+within = "fn configured("
+edits = [["same_fit(h.asked, h.fit)", "true"]]
+family = "window"
+red = ["window.resize"]
 also = ["window.*"]
 
 [[plant]]

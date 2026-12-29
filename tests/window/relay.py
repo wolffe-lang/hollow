@@ -1,6 +1,6 @@
 """Stand between hollow and the display server, and change one message or be slow.
 
-    python3 -I relay.py refuse|cut|slow|still|unheard SOCKET PROGRAM ARGUMENT...
+    python3 -I relay.py refuse|cut|slow|still|unheard|watch SOCKET PROGRAM ARGUMENT...
 
 refuse    the copy names a press that never was, so the server refuses it
 cut       the second piece of a paste becomes the server's word that there is nothing more, for want of memory
@@ -8,7 +8,10 @@ slow      what hollow says is taken at five million bytes a second, as by a serv
 still     hollow is never told to draw again, so its first picture stays
 unheard   hollow is not told that it has the keyboard, as when something else has it
 
-With the last two, SOCKET.heard says in which order the server gave the keyboard and asked for the next picture.
+watch     nothing is changed
+
+With `watch`, SOCKET.heard has a line for each picture that hollow sends, and one for each answer to a new size or state. With `still`
+and `unheard` it says in which order the server gave the keyboard and asked for the next picture.
 
 The bytes are those of gen/doc/link.md and gen/doc/clipboard.md of horizon: a message has its size, the object, the kind and
 a number, four bytes each, and then its values.
@@ -36,6 +39,9 @@ def from_hollow(m, thing, kind):
     global paste, surface
     if thing == core != 0 and kind == 1:
         surface = struct.unpack_from("<I", m, 16)[0]
+    if what == "watch" and thing == surface != 0 and kind in (1, 5):
+        with open(path + ".heard", "a") as f:
+            f.write("picture\n" if kind == 1 else "answer\n")
     if thing == clipboard != 0 and kind == 2:
         paste = struct.unpack_from("<I", m, 16)[0]
     if thing == clipboard != 0 and kind == 1 and what == "refuse":
