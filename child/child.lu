@@ -67,9 +67,35 @@ pub fn shell(vars: List[str], passwd: str, uid: int) -> str {
     if user.shell == "" then "/bin/sh" else user.shell
 }
 
+/// What a session begins with: the shell, the name it is told, and its home.
+pub struct Login {
+    program: str,
+    name: str,
+    home: str,
+}
+
+/// The login shell and the home of this user.
+pub fn login(vars: List[str], passwd: str, uid: int) -> Login {
+    let program = shell(vars, passwd, uid)
+    Login { program: program, name: program, home: "" }
+}
+
 /// Start `argv` on a new terminal of that size. A program that cannot be started
 /// is a row here, not a program that ends at once.
 pub fn start(
+    argv: List[str],
+    env: List[str],
+    rows: int,
+    cols: int,
+    cell_wide: int,
+    cell_high: int,
+) -> Child ! StartErrors {
+    start_as(argv[0], argv, env, rows, cols, cell_wide, cell_high)
+}
+
+/// The same with `program`, which is told the name `argv[0]`.
+pub fn start_as(
+    program: str,
     argv: List[str],
     env: List[str],
     rows: int,
@@ -85,7 +111,7 @@ pub fn start(
     var why = process.pipe() else |_| { return io }
     let f = process.fork() else |_| { return io }
     if process.is_child(f) {
-        become(name, argv, env, mut why.write)
+        become(name, program, argv, env, mut why.write)
         process.exit(127)
     }
     fs.close(take why.write) else |_| {}
@@ -138,7 +164,7 @@ pub fn apart(argv: List[str]) -> () ! StartErrors {
     fs.close(take nothing) else |_| {}
 }
 
-fn become(name: str, argv: List[str], env: List[str], mut why: fs.File) {
+fn become(name: str, program: str, argv: List[str], env: List[str], mut why: fs.File) {
     process.lead_session() else |_| {
         fs.write(mut why, "io") else |_| {}
         return
