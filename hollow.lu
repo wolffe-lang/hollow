@@ -169,7 +169,10 @@ struct Hollow {
     itself: str,
     history: str,
     // The program.
+    program_path: str,
     argv: List[str],
+    // The home that a login shell begins in; nothing without `--login`.
+    home: str,
     c: child.Child,
     started: bool,
     t: vt.Vt,
@@ -312,14 +315,31 @@ fn type_out(mut h: Hollow) {
     h.from = 0
 }
 
+// Go where a login shell begins, and have the variables say so. Without a home it is the root, and the window says that in the
+// words of login. Another window opened from here begins there too.
+fn go_home(mut h: Hollow) {
+    var home = copy h.home
+    env.set_cwd(home) else |_| {
+        home = "/"
+        let b = "No directory, logging in with HOME=/\r\n".bytes()
+        vt.feed(mut h.t, b, b.len)
+        note(mut h)
+        env.set_cwd(home) else |_| {}
+    }
+    env.set("HOME", home) else |_| {}
+    env.unset("PWD") else |_| {}
+    env.unset("OLDPWD") else |_| {}
+}
+
 fn begin(mut h: Hollow) {
+    if h.home != "" { go_home(mut h) }
     let size = copy h.fit
     let vars = child.environment(env.vars(), vt.VERSION)
     let wide = vt.CELL_WIDE * size.times
     let high = vt.CELL_HIGH * size.times
-    h.c = child.start(h.argv, vars, size.rows, size.cols, wide, high) else |e| {
+    h.c = child.start_as(h.program_path, h.argv, vars, size.rows, size.cols, wide, high) else |e| {
         let reason = why("{e}")
-        tell(mut h, "cannot start {h.argv[0]}: {reason}")
+        tell(mut h, "cannot start {h.program_path}: {reason}")
         return
     }
     h.started = true
@@ -1399,7 +1419,7 @@ fn one_cell() -> paint.Place {
     paint.Place { left: 0, top: 0, rows: 1, cols: 1, times: 1 }
 }
 
-fn show(take argv: List[str], history: int, said: str) -> int {
+fn show(program: str, take argv: List[str], home: str, history: int, said: str) -> int {
     let k = horizon.connect("hollow", ["core", "clipboard"]) else |e| {
         let why = match e {
             no_server => "there is no display server",
@@ -1479,7 +1499,9 @@ fn show(take argv: List[str], history: int, said: str) -> int {
         cursor: cursor,
         itself: own_name(),
         history: said,
+        program_path: copy program,
         argv: argv,
+        home: copy home,
         c: child.nobody(),
         started: false,
         t: t,
@@ -1581,15 +1603,22 @@ fn main() -> int {
     if args.len > 1 && args[0] == "-e" && history != -2 {
         var asked = List[str]()
         for i in 1..args.len { (mut asked).push(copy args[i]) }
-        return show(take asked, history, said)
+        return show(args[1], take asked, "", history, said)
     }
-    if args.len > 0 || history == -2 {
-        complain("usage: hollow [--history none|MiB|all] [-e PROGRAM ARGUMENT...]")
+    let login = args.len == 1 && args[0] == "--login"
+    if args.len > 0 && !login || history == -2 {
+        complain("usage: hollow [--history none|MiB|all] [--login | -e PROGRAM ARGUMENT...]")
         return 2
     }
     let accounts = fs.read_text("/etc/passwd") else |_| ""
     let uid = os_uid() else 0
-    var shell = List[str]()
-    (mut shell).push(child.shell(env.vars(), accounts, uid))
-    show(take shell, history, said)
+    var name = List[str]()
+    if login {
+        let l = child.login(env.vars(), accounts, uid)
+        (mut name).push(copy l.name)
+        return show(l.program, take name, l.home, history, said)
+    }
+    let shell = child.shell(env.vars(), accounts, uid)
+    (mut name).push(copy shell)
+    show(shell, take name, "", history, said)
 }
