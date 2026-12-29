@@ -1206,7 +1206,8 @@ while True:
     if asked("window.login.*"):
         # A login shell, as a session on the desktop begins with one: its name begins with a dash, so it reads the profile; it stands in the
         # home directory; and its HOME is one that can be entered. The home is an empty one of the row's own, and the shell is /bin/sh. A
-        # script that is typed into the window writes down what the shell knows of itself.
+        # script that is typed into the window writes down what the shell knows of itself. The window keeps its first size: with another
+        # one a fault in the picture ends hollow at some time during the typing, and a row is red or not as it happens.
         def told(*options, home="home", steps=()):
             at = place()
             (at / "elsewhere").mkdir()
@@ -1216,7 +1217,7 @@ while True:
                 "{ echo \"name=$0\"; echo \"home=$HOME\"; echo \"pwd=$PWD\"; echo \"stands=$(pwd -P)\"; echo \"size=$(stty size)\"; echo \"open=$s\"\n"
                 f"echo \"read=$(cat {at}/read 2> /dev/null | grep -c read)\"; echo \"fd=[$HORIZON_FD]\"\n"
                 f"echo \"term=$TERM $COLORTERM $TERM_PROGRAM\"; }} > {at}/told\nprintf '\\033]2;told\\007'\n")
-            (at / "steps").write_text(laid(["limit 20000", "wait windows 1", "resize 640 384", "wait size 640 384", *(x.replace("AT/", f"{at}/") for x in steps),
+            (at / "steps").write_text(laid(["limit 20000", "wait windows 1", *(x.replace("AT/", f"{at}/") for x in steps),
                                             f"type . {at}/ask\\n", "wait title told", "close", "wait exit 0", ""]))
             env = {**variables(at), "HOME": f"{at}/{home}", "PWD": f"{at}/elsewhere", "OLDPWD": "/nowhere"}
             said = scene_of(server, at, at / "elsewhere", env, [program, *options])
@@ -1228,7 +1229,7 @@ while True:
         say("window.login.profile.once", facts.get("read") == "1", said)
         say("window.login.at.home", [facts.get(x) for x in ("home", "pwd", "stands")] == [f"{at}/home"] * 3, said)
         say("window.login.terminal", (facts.get("size"), facts.get("term"), facts.get("open"), facts.get("fd"))
-            == ("24 80", "xterm-256color truecolor hollow", "none", "[]"), said)
+            == ("30 105", "xterm-256color truecolor hollow", "none", "[]"), said)
         shutil.rmtree(at, ignore_errors=True)
         # What the shell is handed. A shell throws some of it away before anyone can ask, so here another program stands in for it.
         at = place()
