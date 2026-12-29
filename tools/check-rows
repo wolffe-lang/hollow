@@ -613,7 +613,7 @@ def window(server, keep, editor, ready, quiet, failures):
             say(f"window.strip.{name}", not why, f"{why}; {said}")
         shutil.rmtree(at, ignore_errors=True)
 
-    if asked("window.first.with.*", "window.first.keyboard.*"):
+    if asked("window.first.with*", "window.first.keyboard.*"):
         # The first picture of a window. The server gives the keyboard to a window that has shown one, and then says when to draw
         # again, so hollow draws the first without knowing. It takes the keyboard for its own then: a bright title and a full cursor.
         # Where it is told to draw again and has heard of no keyboard, something else has it, and the next picture says so.
