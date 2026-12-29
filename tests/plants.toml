@@ -252,7 +252,7 @@ within = "fn begin("
 edits = [["size.rows, size.cols", "24, 80"]]
 family = "window"
 red = ["window.size.is.told"]
-also = ["window.view.page.up", "window.view.wheel"]
+also = ["window.login.terminal", "window.view.page.up", "window.view.wheel"]
 
 # The rows of the strip begin when the program has seen 24 rows of 80 cells, which it never does.
 [[plant]]
