@@ -59,6 +59,11 @@ same. The window keeps its size and holds fewer rows and columns, which your pro
 character, so a step is a whole pixel for each dot: the first doubles the text. The usual size follows the scale of the
 display. The size is the window's own and is not remembered.
 
+`hollow --login` starts your shell as a login shell, which reads your profile, in your home directory. A session on the desktop
+begins with it. The shell and the home are `$SHELL` and `$HOME` where those are full paths, and otherwise those of your account. If the
+home cannot be entered, the shell begins in `/` with `HOME=/`, and the window says so. Nothing may follow `--login`; `--history`
+may stand before it.
+
 Ctrl+Shift+N opens another window with your shell, in the directory your shell is in if it says so (`OSC 7`,
 which many do) and otherwise where this hollow was started. It is a process of its own:
 neither window ends with the other. There are no tabs and no splits, and there will be none: the desktop arranges windows. The cursor does not blink.
