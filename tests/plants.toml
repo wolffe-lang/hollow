@@ -1594,4 +1594,12 @@ file = "hollow.lu"
 within = "fn events("
 edits = [["if !h.over && !horizon.is_open(h.k)", "if h.over && !horizon.is_open(h.k)"]]
 family = "window"
-red = ["window.server.ends.killed", "window.server.ends.crashed", "window.server.ends.by.itself", "window.server.ends.under.a.reader", "window.server.killed"]
+red = ["window.server.ends.killed", "window.server.ends.crashed", "window.server.ends.under.a.reader", "window.server.killed"]
+
+[[plant]]
+name = "take no notice of a goodbye"
+file = "hollow.lu"
+within = "fn heed("
+edits = [[" || e.kind == horizon.LINK_GOODBYE", ""]]
+family = "window"
+red = ["window.server.ends.by.itself"]
