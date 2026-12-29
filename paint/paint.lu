@@ -22,6 +22,8 @@ pub struct Place {
 /// The newest picture of a terminal.
 pub struct Canvas {
     b: pigment.Bitmap,
+    // How many bitmaps that has been.
+    taken: int,
     f: pigment.Font,
     at: Place,
     shown: look.Shown,
@@ -58,6 +60,7 @@ pub fn canvas(width: int, height: int, at: Place) -> Canvas ! {no_memory} {
     }
     Canvas {
         b: b,
+        taken: 1,
         f: f,
         at: copy at,
         shown: look.unshown(at.rows, at.cols),
@@ -82,6 +85,11 @@ pub fn end(take c: Canvas) {
 /// A pixel, as `0xRRGGBB`.
 pub fn pixel(c: Canvas, x: int, y: int) -> int {
     pigment.pixel(c.b, x, y) & 0xffffff
+}
+
+/// How many bitmaps it has had, each of which the system had to find memory for.
+pub fn taken(c: Canvas) -> int {
+    c.taken
 }
 
 fn colour(v: int) -> pigment.Color {
@@ -378,9 +386,14 @@ pub fn renew(mut c: Canvas, which: int) {
 
 /// Take another size; everything is drawn anew.
 pub fn resize(mut c: Canvas, width: int, height: int, at: Place) -> () ! {no_memory} {
-    let b = pigment.bitmap(width, height, pigment.BGRX) else |_| { return no_memory }
-    pigment.end_bitmap(take c.b)
-    c.b = b
+    // Of the same size it stays. A new one for each title would take other memory each time, and the system
+    // does not have all of it back.
+    if width != pigment.width(c.b) || height != pigment.height(c.b) {
+        let b = pigment.bitmap(width, height, pigment.BGRX) else |_| { return no_memory }
+        pigment.end_bitmap(take c.b)
+        c.b = b
+        c.taken += 1
+    }
     c.at.left = at.left
     c.at.top = at.top
     c.at.rows = at.rows

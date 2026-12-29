@@ -1000,6 +1000,23 @@ red = ["strip.title.beside.the.box", "strip.title.too.long"]
 also = ["strip.title.no.room"]
 
 [[plant]]
+name = "take a new picture for each title"
+file = "paint/paint.lu"
+within = "pub fn resize("
+edits = [["if width != pigment.width(c.b) || height != pigment.height(c.b) {", "if true {"]]
+family = "paint"
+red = ["titles.take.one.bitmap"]
+
+[[plant]]
+name = "leave the last title under a new one"
+file = "paint/paint.lu"
+within = "pub fn resize("
+edits = [["    c.behind = -1\n", ""]]
+family = "paint"
+red = ["titles.as.if.new"]
+also = ["sizes.as.if.new"]
+
+[[plant]]
 name = "tell no buffer of a new title"
 file = "paint/paint.lu"
 within = "pub fn lay("

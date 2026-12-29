@@ -1440,8 +1440,10 @@ def main():
         parts["damage",] = [x for x in named if x.startswith("damage.")]
         parts["lay",] = [x for x in named if x.startswith("lay.")]
         parts["sizes",] = [x for x in named if x.startswith("sizes.")]
+        parts["titles", "3"] = [x for x in named if x.startswith("titles.")]
         parts["changes", "3"] = [x for x in named if x.startswith("paint.")]
-        checked += pieces("paint", engines, parts, {("changes", "300"): parts["changes", "3"]}, a.quiet, failures)
+        longer = {("changes", "300"): parts["changes", "3"], ("titles", "100"): parts["titles", "3"]}
+        checked += pieces("paint", engines, parts, longer, a.quiet, failures)
     if a.family in (None, "child"):
         if "native" in engines:
             checked += whole("child", ["native"], printed("child"), a.quiet, failures)
