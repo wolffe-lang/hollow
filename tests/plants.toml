@@ -1554,15 +1554,15 @@ file = "hollow.lu"
 within = "fn begin("
 edits = [["if h.home != \"\"", "if h.home == \"none\""]]
 family = "window"
-red = ["window.login.at.home", "window.login.no.home", "window.login.no.home.is.told"]
+red = ["window.login.at.home", "window.login.environment", "window.login.no.home", "window.login.no.home.is.told"]
 
 [[plant]]
-name = "keep the name of the directory hollow was started in"
+name = "keep the names of the directories hollow was started from"
 file = "hollow.lu"
 within = "fn go_home("
-edits = [["env.unset(\"OLDPWD\")", "env.unset(\"OLD\")"]]
+edits = [["env.unset(\"PWD\")", "env.unset(\"OLD\")"], ["env.unset(\"OLDPWD\")", "env.unset(\"OLD\")"]]
 family = "window"
-red = ["window.login.at.home"]
+red = ["window.login.environment"]
 
 [[plant]]
 name = "keep a home that cannot be entered"
