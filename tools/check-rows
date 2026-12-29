@@ -1216,7 +1216,7 @@ while True:
                 "{ echo \"name=$0\"; echo \"home=$HOME\"; echo \"pwd=$PWD\"; echo \"stands=$(pwd -P)\"; echo \"size=$(stty size)\"; echo \"open=$s\"\n"
                 f"echo \"read=$(cat {at}/read 2> /dev/null | grep -c read)\"; echo \"old=[$OLDPWD]\"; echo \"fd=[$HORIZON_FD]\"\n"
                 f"echo \"term=$TERM $COLORTERM $TERM_PROGRAM\"; }} > {at}/told\nprintf '\\033]2;told\\007'\n")
-            (at / "steps").write_text(laid(["limit 20000", "wait windows 1", "resize 640 384", *(x.replace("AT/", f"{at}/") for x in steps),
+            (at / "steps").write_text(laid(["limit 20000", "wait windows 1", "resize 640 384", "wait size 640 384", *(x.replace("AT/", f"{at}/") for x in steps),
                                             f"type . {at}/ask\\n", "wait title told", "close", "wait exit 0", ""]))
             env = {**variables(at), "HOME": f"{at}/{home}", "PWD": f"{at}/elsewhere", "OLDPWD": "/nowhere"}
             said = scene_of(server, at, at / "elsewhere", env, [program, *options])
@@ -1250,7 +1250,8 @@ while True:
 
     if asked("window.server.ends.*"):
         # The server goes away while a login shell waits for a line and has nothing to do: killed, crashed, and at its own end. hollow leaves,
-        # and so does the shell, whose terminal is gone. With `reader` another program has the terminal, and leaves as well.
+        # and so does the shell, whose terminal is gone. With `reader` another program has the terminal, and leaves as well. A server that is
+        # told to end says goodbye first, and that is no failure: hollow ends with 0 and has nothing to say.
         for name, ends, busy in (("killed", signal.SIGKILL, ""), ("crashed", signal.SIGSEGV, ""), ("by.itself", signal.SIGTERM, ""),
                                  ("under.a.reader", signal.SIGKILL, "cat")):
             if not asked(f"window.server.ends.{name}"):
@@ -1276,7 +1277,8 @@ while True:
                 _, err = guest.communicate()
                 err = "hollow goes on; " + err
             left = [x for x in pids if not until(lambda: not lives(x))]
-            say(f"window.server.ends.{name}", started and all(there) and guest.returncode == 1 and err.startswith("hollow: ") and not left,
+            right = (guest.returncode, err) == (0, "") if name == "by.itself" else guest.returncode == 1 and err.startswith("hollow: ")
+            say(f"window.server.ends.{name}", started and all(there) and right and not left,
                 f"{guest.returncode} {err}; started {started} {pids} {there}; left {left}")
             for x in left:
                 os.kill(x, signal.SIGKILL)
