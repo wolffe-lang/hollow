@@ -174,7 +174,10 @@ fn main() -> !int {
     let short = child.login(["HOME=h", "SHELL=x"], users, 1001)
     check("child.login.no.full.path", told(short) == "/bin/pelt -pelt /home/bo", told(short))
     // The program is one thing and the name it is told is another.
-    var other = child.start_as("/bin/sh", ["another", "-c", "echo $0"], ["PATH=/bin"], 5, 5, 8, 16)?
+    let words: List[str] = ["another", "-c", "echo $0"]
+    var other = child.start_as("/bin/sh", words, ["PATH=/bin"], 5, 5, 8, 16) else |_| {
+        begin("echo not started")?
+    }
     let named = hear(mut other, "")
     check("child.another.name", named.ended && named.text == "another\r\n", named.text)
     child.end(take other)

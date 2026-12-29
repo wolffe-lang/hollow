@@ -74,10 +74,29 @@ pub struct Login {
     home: str,
 }
 
-/// The login shell and the home of this user.
+/// The login shell and the home of this user: `$SHELL` and `$HOME`, else what `passwd` says, else `/bin/sh` and `/`. Only a full
+/// path counts. The dash before the shell's name is what makes it a login shell.
 pub fn login(vars: List[str], passwd: str, uid: int) -> Login {
-    let program = shell(vars, passwd, uid)
-    Login { program: program, name: program, home: "" }
+    let none = users.User { name: "", uid: uid, gid: 0, comment: "", home: "", shell: "" }
+    let user = users.user_by_id(passwd, uid) else copy none
+    let program = first_path(value(vars, "SHELL"), user.shell, "/bin/sh")
+    let parts = program.split("/")
+    Login {
+        name: "-" + parts[parts.len - 1],
+        home: first_path(value(vars, "HOME"), user.home, "/"),
+        program: program,
+    }
+}
+
+fn value(vars: List[str], name: str) -> str {
+    for v in vars { if v.starts_with(name + "=") { return v[name.len + 1..] } }
+    ""
+}
+
+fn first_path(asked: str, account: str, usual: str) -> str {
+    if asked.starts_with("/") { return copy asked }
+    if account.starts_with("/") { return copy account }
+    copy usual
 }
 
 /// Start `argv` on a new terminal of that size. A program that cannot be started
@@ -179,7 +198,8 @@ fn become(name: str, program: str, argv: List[str], env: List[str], mut why: fs.
     process.set_stdin(mut c, tty)
     process.set_stdout(mut c, tty)
     process.set_stderr(mut c, tty)
-    process.exec(c, env) else |e| {
+    // `process.exec` tells a program no other name than its own.
+    os_exec(program, c.argv, env, c.fds) else |e| {
         let row = match e {
             not_found => "not_found",
             denied => "denied",
