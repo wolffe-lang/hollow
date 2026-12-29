@@ -62,6 +62,10 @@ fn send(mut c: child.Child, s: str) {
     let _n = fs.write_some(mut c.master, b) else |_| 0
 }
 
+fn told(l: child.Login) -> str {
+    "{l.program} {l.name} {l.home}"
+}
+
 fn check(name: str, ok: bool, got: str) {
     if ok { print("PASS {name}") } else { print("FAIL {name} (got {got})") }
 }
@@ -159,6 +163,21 @@ fn main() -> !int {
     check("child.shell.of.user", child.shell(["SHELL="], users, 1001) == "/bin/pelt", "")
     check("child.shell.unnamed", child.shell(["A=1"], users, 1000) == "/bin/sh", "")
     check("child.shell.unknown.user", child.shell(["A=1"], users, 5) == "/bin/sh", "")
+    // A login shell: what the session says, else what the account says, else what is always there.
+    let all = child.login(["HOME=/h", "SHELL=/bin/x"], users, 1001)
+    check("child.login.asked", told(all) == "/bin/x -x /h", told(all))
+    let account = child.login(["HOME=", "SHELL="], users, 1001)
+    check("child.login.of.user", told(account) == "/bin/pelt -pelt /home/bo", told(account))
+    let nobody = child.login(["A=1"], users, 5)
+    check("child.login.unknown.user", told(nobody) == "/bin/sh -sh /", told(nobody))
+    // A shell without a full path would be looked for, and might be another program.
+    let short = child.login(["HOME=h", "SHELL=x"], users, 1001)
+    check("child.login.no.full.path", told(short) == "/bin/pelt -pelt /home/bo", told(short))
+    // The program is one thing and the name it is told is another.
+    var other = child.start_as("/bin/sh", ["another", "-c", "echo $0"], ["PATH=/bin"], 5, 5, 8, 16)?
+    let named = hear(mut other, "")
+    check("child.another.name", named.ended && named.text == "another\r\n", named.text)
+    child.end(take other)
     print("DONE child")
     0
 }
