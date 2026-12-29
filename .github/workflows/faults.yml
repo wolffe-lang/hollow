@@ -19,16 +19,32 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  faults:
+  # Into how many parts, and that no fault is left out of them: tools/check-plants says it, and nothing here does.
+  parts:
     if: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'every-fault') }}
+    name: the parts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      parts: ${{ steps.cut.outputs.parts }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: cut
+        id: cut
+        run: |
+          python3 -I tools/check-plants --parts > parts.txt
+          cat parts.txt
+          grep '^parts=' parts.txt >> "$GITHUB_OUTPUT"
+
+  faults:
+    needs: parts
     strategy:
       fail-fast: false
       matrix:
         # macOS each night only; before a merge it is tested on a machine of our own.
-        # In two parts, since together they would take longer than one job may.
-        part: [1, 2]
+        part: ${{ fromJSON(needs.parts.outputs.parts) }}
         os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-24.04"]' || '["ubuntu-24.04", "macos-15"]') }}
-    name: every fault, whole (${{ matrix.os }}, part ${{ matrix.part }} of 2)
+    name: every fault, whole (${{ matrix.os }}, part ${{ matrix.part }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     steps:
@@ -40,4 +56,4 @@ jobs:
       - name: the display server without a screen
         run: python3 -I tools/build-server
       - name: plants, whole
-        run: python3 -I tools/check-plants --whole --part ${{ matrix.part }}/2 --server .work/server/horizon-headless
+        run: python3 -I tools/check-plants --whole --part ${{ matrix.part }} --server .work/server/horizon-headless

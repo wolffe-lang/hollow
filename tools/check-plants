@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Each planted fault in tests/plants.toml must turn its own rows red.
 
-    python3 -I tools/check-plants [--whole] [--only WORDS] [--part K/N] [--server PATH]
+    python3 -I tools/check-plants [--whole] [--only WORDS] [--part K[/N]] [--server PATH]
+    python3 -I tools/check-plants --parts
 
 The fault goes into a copy of the tree. A plant passes when every name in its `red` list is among the
 failures. The run starts with the unchanged copy, which must be green, so that a tree that is red for
@@ -11,18 +12,25 @@ the rows that it names.
 With --whole the family runs whole for each plant, which takes several times as long, and the rows that turn red must be
 those that the plant names in `red` and `also`, no others and no fewer. So a fault that begins to break something else,
 or no longer breaks what it did, is seen there. A name in `also` that ends in a star stands for all that begin so, which
-may be red and need not. --part 2/4 takes the second of four parts.
+may be red and need not.
+
+The whole takes hours, so it is done in parts: --part 2 takes the second of as many as PARTS says, --part 2/4 the second of
+four. They are cut so that each takes about as long as the others, by the seconds that a fault took when it was measured.
+--parts says how long each will take, and ends with the list of them for the workflow. A list of faults that has grown too
+long for the parts is refused in every run, so PARTS is raised before a job runs out of time.
 
 Those of the families `window` and `idle` need the display server without a screen (tools/build-server); without --server the run
 says that they were left out.
 """
 import argparse
 import concurrent.futures
+import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import tomllib
 from pathlib import Path
@@ -32,6 +40,64 @@ COPY = ROOT / ".work" / "plants" / "tree"
 
 # These families need the display server.
 SERVED = ("window", "idle")
+
+# How many parts --whole is done in. The workflow asks for this number and has none of its own.
+PARTS = 6
+
+# No part may take longer than this, in minutes, by the seconds below.
+LONGEST = 45
+
+# What a fault takes with --whole, in seconds, on a hosted Linux machine: those of a family are alike, but for a few that keep
+# a row waiting until its time is up. Every fault says at its end what it took; correct these when it has become another number.
+SECONDS = {"window": 150, "idle": 60, "hostile": 14, "paint": 6, "vt": 5, "child": 3, "look": 3, "pace": 3, "keys": 1}
+SLOWER = {
+    "answer a new size without a picture": 305,
+    "draw a picture of a new size in the old place of its rows": 295,
+    "keep a new size from the program": 295,
+    "tell the title outside the memory of a turn": 285,
+    "wait for everything the program left behind": 240,
+    "take no notice of the lower corners": 220,
+    "forget a title that could not be sent at once": 200,
+    "end when another window ends": 195,
+    "wait for the terminal to close, not for the program to end": 95,
+}
+# And what comes before the first of them: the tools, the server, and each family once without a fault.
+BEFORE = 210
+
+
+def expected(plant):
+    return SLOWER.get(plant["name"], SECONDS[plant["family"]])
+
+
+def divided(plants, parts):
+    """The plants in so many parts that take about as long as each other: the longest first, each to the part that has the least."""
+    # Those of idle are done side by side, so they stay together.
+    lots = [[x] for x in plants if x["family"] != "idle"]
+    lots += [together] if (together := [x for x in plants if x["family"] == "idle"]) else []
+    filled = [[] for _ in range(parts)]
+    for lot in sorted(lots, key=lambda lot: -sum(map(expected, lot))):
+        min(filled, key=lambda part: sum(map(expected, part))).extend(lot)
+    # Whatever the way they were dealt out: every plant is in one part, and in one only.
+    if sorted(x["name"] for part in filled for x in part) != sorted(x["name"] for x in plants):
+        raise SystemExit("FAIL the parts together are not the whole list")
+    return [sorted(part, key=plants.index) for part in filled]
+
+
+def minutes(part):
+    return (BEFORE + sum(map(expected, part))) / 60
+
+
+def fits(plants):
+    """Refuses a list that the parts are too few for, and names that nobody has any more."""
+    names = [x["name"] for x in plants]
+    if len(set(names)) != len(names):
+        raise SystemExit(f"FAIL two plants have the same name: {sorted(x for x in set(names) if names.count(x) > 1)}")
+    if gone := sorted(set(SLOWER) - set(names)):
+        raise SystemExit(f"FAIL SLOWER names plants that are not there: {gone}")
+    parts = divided(plants, PARTS)
+    if (most := max(map(minutes, parts))) > LONGEST:
+        raise SystemExit(f"FAIL the longest of {PARTS} parts would take {most:.0f} minutes, and {LONGEST} are allowed: raise PARTS")
+    return parts
 
 
 def fresh(tree):
@@ -99,6 +165,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--whole", action="store_true")
     p.add_argument("--part", default="1/1")
+    p.add_argument("--parts", action="store_true")
     p.add_argument("--only")
     p.add_argument("--server", type=Path)
     a = p.parse_args()
@@ -107,9 +174,18 @@ def main():
     # All of them, before anything is built: code that was renamed leaves its fault without a place.
     for x in plants:
         spoiled(x, (ROOT / x["file"]).read_text())
+    whole = fits(plants)
+    if a.parts:
+        for i, x in enumerate(whole, 1):
+            print(f"part {i} of {PARTS}: {len(x)} of {len(plants)} plants, about {minutes(x):.0f} minutes")
+        print("parts=" + json.dumps([*range(1, PARTS + 1)]))
+        return 0
     plants = [x for x in plants if not only or only in x["name"]]
-    part, parts = (int(x) for x in a.part.split("/"))
-    plants = plants[part - 1::parts]
+    part, _, parts = a.part.partition("/")
+    part, parts = int(part), int(parts or PARTS)
+    if not 1 <= part <= parts:
+        p.error(f"there is no part {part} of {parts}")
+    plants = divided(plants, parts)[part - 1]
     if not server and any(x["family"] in SERVED for x in plants):
         plants = [x for x in plants if x["family"] not in SERVED]
         print("NOTE the plants of the window and of idle were not run: they need --server PATH")
@@ -124,6 +200,8 @@ def main():
 
     for family in sorted({x["family"] for x in plants} - {"idle"}):
         unspoilt(family, COPY)
+
+    finished, one_at_a_time = [], threading.Lock()
 
     def judged(plant, tree):
         """What is to be said of this plant, whether it is caught, and how long that took."""
@@ -142,8 +220,13 @@ def main():
         elif a.whole and (lost or more):
             text = f"FAIL {plant['name']}: also red: {more}; named, but not red: {lost}"
             caught = False
-        print(text, flush=True)
-        return caught, plant["family"], time.monotonic() - begun
+        took = time.monotonic() - begun
+        with one_at_a_time:
+            finished.append(plant["name"])
+            much = a.whole and took > 1.5 * expected(plant) + 15
+            print(text)
+            print(f"DONE {len(finished)} of {len(plants)}, {took:.0f} s" + (f", and {expected(plant)} were expected" if much else ""), flush=True)
+        return caught, plant["family"], took
 
     # Nothing but a wait of a minute is in the idle ones, so those are done side by side. The others are not: some of them
     # look at the time.
