@@ -320,6 +320,7 @@ fn collect(mut t: Vt) {
     t.numbers = copy numbers
     // What was kept speaks of the old numbers.
     for i in 0..ANSWERS { t.joined_of[i] = -1 }
+    t.renumbered += 1
     t.redraw = true
 }
 
@@ -328,6 +329,11 @@ pub fn cell_text(t: Vt, c: Cell) -> str {
     let code = c.text & CODE_ALL
     if c.text & CLUSTER != 0 { return t.clusters[code] }
     str_from_utf8(letters.utf8_encode(code)) else "\u{fffd}"
+}
+
+/// The number of the cluster that a cell shows, or -1 for one code point. See `renumbered`.
+pub fn cluster_number(c: Cell) -> int {
+    if c.text & CLUSTER != 0 then c.text & CODE_ALL else -1
 }
 
 /// The first code point a cell shows, or 0 for a cell that was never written.

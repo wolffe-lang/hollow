@@ -29,8 +29,9 @@ struct Saved {
 pub struct Vt {
     rows: int,
     cols: int,
-    // How many pixels each dot of a character is wide and high.
-    times: int,
+    // One cell in pixels.
+    cell_wide: int,
+    cell_high: int,
     theme: Theme,
     // Both screens, one after the other; `base` is where the one shown begins and
     // `top` which of its rows is the first.
@@ -109,6 +110,8 @@ pub struct Vt {
     clusters: List[str],
     numbers: Map[str, int],
     unused: List[int],
+    // How often numbers of clusters came to mean others.
+    renumbered: int,
     // What was found out about characters and need not be looked up again: see print.lu.
     kept: Kept,
     kind_of: List[int],
@@ -163,7 +166,8 @@ pub fn new(rows: int, cols: int, theme: Theme) -> Vt {
     Vt {
         rows: rows,
         cols: cols,
-        times: 1,
+        cell_wide: CELL_WIDE,
+        cell_high: CELL_HIGH,
         theme: copy theme,
         cells: cells,
         base: 0,
@@ -230,6 +234,7 @@ pub fn new(rows: int, cols: int, theme: Theme) -> Vt {
         clusters: List[str](),
         numbers: Map[str, int](),
         unused: List[int](),
+        renumbered: 0,
         kept: nothing_kept(),
         kind_of: numbers_of(ANSWERS, -1),
         kinds: numbers_of(ANSWERS, 0),
@@ -295,6 +300,12 @@ pub fn take_changed(mut t: Vt) -> List[int] {
     }
     t.redraw = false
     out
+}
+
+/// How often the numbers that cells have for clusters came to mean others. Cells of two such times
+/// cannot be compared.
+pub fn renumbered(t: Vt) -> int {
+    t.renumbered
 }
 
 /// The bytes to send to the program, and forget them.

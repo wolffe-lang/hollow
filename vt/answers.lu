@@ -37,14 +37,20 @@ fn answer_mode(mut t: Vt) {
 
 /// The text is drawn so many times as large as its dots, and a program that asks is told so.
 pub fn text_size(mut t: Vt, times: int) {
-    t.times = times
+    text_cells(mut t, CELL_WIDE * times, CELL_HIGH * times)
+}
+
+/// Each cell is drawn with so many pixels, and a program that asks is told so.
+pub fn text_cells(mut t: Vt, wide: int, high: int) {
+    t.cell_wide = wide
+    t.cell_high = high
 }
 
 fn answer_size(mut t: Vt, what: int) {
     if what == 14 {
-        say(mut t, "\x1b[4;{t.rows * CELL_HIGH * t.times};{t.cols * CELL_WIDE * t.times}t")
+        say(mut t, "\x1b[4;{t.rows * t.cell_high};{t.cols * t.cell_wide}t")
     }
-    if what == 16 { say(mut t, "\x1b[6;{CELL_HIGH * t.times};{CELL_WIDE * t.times}t") }
+    if what == 16 { say(mut t, "\x1b[6;{t.cell_high};{t.cell_wide}t") }
     if what == 18 { say(mut t, "\x1b[8;{t.rows};{t.cols}t") }
 }
 
