@@ -1,5 +1,5 @@
 //! What hollow's own modules cost, without a window: `main parse FILE MEGABYTES TURNS`, `main find FILE` and
-//! `main draw PICTURES`. tools/bench runs it. A line for each figure, then `hold`, and the
+//! `main draw PICTURES FONTS`. tools/bench runs it. A line for each figure, then `hold`, and the
 //! program waits for a line, so that its memory can be read before it ends.
 
 use look
@@ -149,31 +149,67 @@ fn fill(mut t: vt.Vt, style: str, turn: int) {
     vt.feed(mut t, b, b.len)
 }
 
-fn rows(only: int) -> List[bool] {
+fn rows(high: int, only: int) -> List[bool] {
     var out = List[bool]()
-    for i in 0..ROWS { (mut out).push(only < 0 || i == only) }
+    for i in 0..high { (mut out).push(only < 0 || i == only) }
     out
 }
 
+// A canvas full of cells, in the faces of `fonts` with 14 pixels for each em and dot, or without them in dots alone.
+fn screen(times: int, fonts: str) -> !(paint.Canvas, int, int, int) {
+    var c = paint.canvas(WIDTH, HEIGHT, paint.
+        Place { left: 0, top: 0, rows: 1, cols: 1, times: times })?
+    if fonts != "" {
+        let why = paint.open_fonts(mut c, fonts)
+        if why != "" { print("WRONG {why}") }
+    }
+    let size = 64 * paint.USUAL_SIZE * times
+    paint.outline_size(mut c, size)
+    let m = paint.font_metrics(mut c, size, times)
+    let rows = HEIGHT / m.high
+    let cols = WIDTH / m.wide
+    paint.resize(mut c, WIDTH, HEIGHT, paint.
+        Place { left: 0, top: 0, rows: rows, cols: cols, times: times })?
+    (c, rows, cols, m.high * m.wide)
+}
+
+// Open the face of this style before the clock runs, and begin the picture anew.
+fn ready(mut c: paint.Canvas, mut t: vt.Vt, style: str, times: int) -> !int {
+    let rows_there = vt.rows(t)
+    fill(mut t, style, 0)
+    let _parts = paint.draw(mut c, t, rows(rows_there, -1), true)
+    let why = paint.open_wanted(mut c)
+    if why != "" { print("WRONG {why}") }
+    let place = paint.Place { left: 0, top: 0, rows: rows_there, cols: vt.cols(t), times: times }
+    paint.resize(mut c, WIDTH, HEIGHT, place)?
+    0
+}
+
 // `times` is the size of the text: the larger it is, the fewer cells the same picture has.
-fn draw(style: str, name: str, times: int, pictures: int, mut pool: paint.Memory) -> !bool {
+fn draw(
+    style: str,
+    name: str,
+    times: int,
+    fonts: str,
+    pictures: int,
+    mut pool: paint.Memory,
+) -> !bool {
     var whole = true
-    let high = ROWS / times
-    let wide = COLS / times
+    var (c, high, wide, one_cell) = screen(times, fonts)?
     var t = vt.new(high, wide, theme())
-    let place = paint.Place { left: 0, top: 0, rows: high, cols: wide, times: times }
-    var c = paint.canvas(WIDTH, HEIGHT, place)?
+    let _ready = ready(mut c, mut t, style, times)?
     var shown = look.unshown(high, wide)
     var compared = List[int]()
     var drew = List[int]()
     var stored = List[int]()
     var both = List[int]()
     var line = List[int]()
+    var row = List[int]()
     // The first picture is not timed: it fills what surrounds the cells too.
     for turn in 0..pictures + 1 {
         region one {
             fill(mut t, style, turn)
-            let all = rows(-1)
+            let all = rows(high, -1)
             let caret = look.caret(t, true)
             let a = time.monotonic_ns()
             var runs = 0
@@ -186,7 +222,7 @@ fn draw(style: str, name: str, times: int, pictures: int, mut pool: paint.Memory
             var area = 0
             for p in parts { area += p.w * p.h }
             // The first picture has the spare pixels at the edge too.
-            let cells = high * 16 * times * wide * 8 * times
+            let cells = high * wide * one_cell
             if area != (if turn == 0 then WIDTH * HEIGHT else cells) || runs < high {
                 whole = false
             }
@@ -203,12 +239,27 @@ fn draw(style: str, name: str, times: int, pictures: int, mut pool: paint.Memory
             let text = "\x1b[{high / 2};1H{turn} a line that changes from one end to the other {turn * 7919}\x1b[K".
                 bytes()
             vt.feed(mut t, text, text.len)
-            let one = rows(high / 2 - 1)
+            let one = rows(high, high / 2 - 1)
             let a = time.monotonic_ns()
             let _parts = paint.draw(mut c, t, one, true)
             paint.store(mut c, mut pool, turn % 2, turn % 2 * PICTURE)?
             let b = time.monotonic_ns()
             (mut line).push(b - a)
+        }
+    }
+    // One row of which every cell changes.
+    for turn in 0..pictures {
+        region one {
+            let first = if style.starts_with("sh") then "" else style
+            var text = "\x1b[{high / 2};1H{first}".bytes()
+            for x in 0..wide { (mut text).push((97 + (x + turn) % 26) as byte) }
+            vt.feed(mut t, text, text.len)
+            let one = rows(high, high / 2 - 1)
+            let a = time.monotonic_ns()
+            let _parts = paint.draw(mut c, t, one, true)
+            paint.store(mut c, mut pool, turn % 2, turn % 2 * PICTURE)?
+            let b = time.monotonic_ns()
+            (mut row).push(b - a)
         }
     }
     paint.end(take c)
@@ -217,19 +268,20 @@ fn draw(style: str, name: str, times: int, pictures: int, mut pool: paint.Memory
     tell("store.{name}", stored)
     tell("draw+store.{name}", both)
     tell("line.{name}", line)
+    tell("row.{name}", row)
     whole
 }
 
 // The same pictures timed as one, for a clock that moves in steps: two screens that differ in every
 // cell take turns, and nothing is written into them meanwhile.
-fn together(style: str, name: str, pictures: int, mut pool: paint.Memory) -> !int {
-    var one = vt.new(ROWS, COLS, theme())
-    var two = vt.new(ROWS, COLS, theme())
+fn together(style: str, name: str, fonts: str, pictures: int, mut pool: paint.Memory) -> !int {
+    var (c, high, wide, _) = screen(1, fonts)?
+    var one = vt.new(high, wide, theme())
+    var two = vt.new(high, wide, theme())
+    let _ready = ready(mut c, mut two, style, 1)?
     fill(mut one, style, 0)
     fill(mut two, style, 1)
-    var c = paint.canvas(WIDTH, HEIGHT, paint.
-        Place { left: 0, top: 0, rows: ROWS, cols: COLS, times: 1 })?
-    let all = rows(-1)
+    let all = rows(high, -1)
     let _first = paint.draw(mut c, two, all, true)
     let start = time.monotonic_ns()
     for turn in 0..pictures {
@@ -279,24 +331,32 @@ fn library(bold: bool, name: str, pictures: int) -> !int {
     0
 }
 
-fn pictures(count: int) -> !int {
+fn pictures(count: int, fonts: str) -> !int {
     var zeros = List[byte]()
     for i in 0..65536 { (mut zeros).push(0 as byte) }
     var f = fs.create("pool")?
     for i in 0..(PICTURE * 2 + 65535) / 65536 { fs.write_chunk(mut f, zeros)? }
     fs.close(take f)?
     var pool = paint.open_pool("pool", PICTURE * 2)?
-    let plain = draw("", "plain", 1, count, mut pool)?
-    let bold = draw("\x1b[1m", "bold", 1, count, mut pool)?
-    var larger = draw("shade", "shade", 1, count, mut pool)?
+    let plain = draw("", "plain", 1, "", count, mut pool)?
+    let bold = draw("\x1b[1m", "bold", 1, "", count, mut pool)?
+    var larger = draw("shade", "shade", 1, "", count, mut pool)?
     for times in [2, 3] {
-        larger = draw("", "plain.size.{times}", times, count, mut pool)? && larger
-        larger = draw("\x1b[1m", "bold.size.{times}", times, count, mut pool)? && larger
-        larger = draw("shade", "shade.size.{times}", times, count, mut pool)? && larger
-        larger = draw("shades", "shades.size.{times}", times, count, mut pool)? && larger
+        larger = draw("", "plain.size.{times}", times, "", count, mut pool)? && larger
+        larger = draw("\x1b[1m", "bold.size.{times}", times, "", count, mut pool)? && larger
+        larger = draw("shade", "shade.size.{times}", times, "", count, mut pool)? && larger
+        larger = draw("shades", "shades.size.{times}", times, "", count, mut pool)? && larger
     }
-    let _plain = together("", "plain", count, mut pool)?
-    let _bold = together("\x1b[1m", "bold", count, mut pool)?
+    // The same in the shipped faces.
+    larger = draw("", "faces.plain", 1, fonts, count, mut pool)? && larger
+    larger = draw("\x1b[1m", "faces.bold", 1, fonts, count, mut pool)? && larger
+    larger = draw("\x1b[44m", "faces.paper", 1, fonts, count, mut pool)? && larger
+    larger = draw("shades", "faces.shades", 1, fonts, count, mut pool)? && larger
+    larger = draw("", "faces.plain.size.2", 2, fonts, count, mut pool)? && larger
+    let _plain = together("", "plain", "", count, mut pool)?
+    let _bold = together("\x1b[1m", "bold", "", count, mut pool)?
+    let _faces = together("", "faces.plain", fonts, count, mut pool)?
+    let _strong = together("\x1b[1m", "faces.bold", fonts, count, mut pool)?
     paint.close_pool(take pool)
     fs.remove("pool")?
     let _alone = library(false, "plain", count)?
@@ -353,7 +413,7 @@ fn main() -> !int {
     } else if args[0] == "find" {
         seek(args[1])?
     } else {
-        pictures(number(args[1]))?
+        pictures(number(args[1]), args[2])?
     }
     print("hold")
     var end = List[byte]()

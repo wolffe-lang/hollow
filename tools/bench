@@ -15,7 +15,9 @@
     find     looking through a full history for what is not there: a character that is nowhere, one that is behind a word that is
              often there, the same in capitals, and letters that are all there but not one behind the other. With it the longest
              that 256 rows took.
-    draw     a picture of 2560x1440 with every cell changed: compared, drawn and stored, beside the drawing library alone.
+    draw     a picture of 2560x1440 with every cell changed: compared, drawn and stored, beside the drawing library alone. `line` is a
+             line of text written over another, `row` one with all of its cells changed; `faces` is in the shipped faces, whose
+             cells are 8x18 where those of dots are 8x16.
 
 Every figure comes with the peak memory of the process that did the work: resident memory on Linux, the footprint that the
 system keeps on macOS. The machine's other work is part of every time, so a figure for the record needs a machine of its own.
@@ -354,9 +356,10 @@ def main():
         home = WORK / "alone"
         home.mkdir()
         shutil.copy(ROOT / "bench" / "main.lu", home / "main.lu")
-        for name in ("vt", "unicode", "look", "paint"):
+        for name in ("vt", "unicode", "look", "paint", "fontfiles"):
             (home / name).symlink_to(ROOT / name)
-        (home / "pigment").symlink_to(ROOT / ".deps" / "pigment")
+        for name in ("pigment", "glyph"):
+            (home / name).symlink_to(ROOT / ".deps" / name)
         build("main.lu", home, home / "main.bin")
     files = texts(a.megabytes * 1e6)
     if "pour" in parts:
@@ -370,7 +373,7 @@ def main():
         for name in files:
             alone(f"find.{name}", home / "main.bin", "find", WORK / f"{name}.block")
     if "draw" in parts:
-        alone("draw", home / "main.bin", "draw", a.pictures)
+        alone("draw", home / "main.bin", "draw", a.pictures, ROOT / ".deps/glyph/fonts/jetbrains-mono")
     for path in files.values():
         path.unlink()
     print(f"load {os.getloadavg()[0]:.1f} at the end")

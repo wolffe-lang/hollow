@@ -1,0 +1,85 @@
+//! Isolate Glyph + Pigment's warm ASCII draw floor at the approved cell size.
+
+use glyph
+use pigment
+use std.time
+
+fn number(s: str) -> int {
+    var n = 0
+    for b in s.bytes() { n = 10 * n + b as int - 48 }
+    n
+}
+
+fn draw_line(
+    mut b: pigment.Bitmap,
+    a: pigment.Area,
+    mut k: glyph.Book,
+    face: int,
+    r: int,
+    text: List[str],
+    ink: pigment.Color,
+    turn: int,
+) {
+    for c in 0..320 {
+        glyph.draw_cell(
+            mut b,
+            a,
+            c * 8,
+            r * 18,
+            mut k,
+            face,
+            text[(3 * c + 7 * r + turn) % 94],
+            1,
+            ink,
+        )
+    }
+}
+
+fn main() -> !int {
+    let args = env_args()
+    let file = args[0]
+    let mode = args[1]
+    let turns = number(args[2])
+    let line = args[3] == "line"
+    let ink = pigment.rgb(208, 208, 208)
+    let paper = pigment.rgb(16, 20, 24)
+    var b = pigment.bitmap(2560, 1440, pigment.BGRX)?
+    let a = pigment.area(b)
+    let all = pigment.rect(0, 0, 2560, 1440)
+    pigment.fill(mut b, a, all, paper)
+    var book = glyph.book()
+    let f = glyph.open_font(mut book, file)?
+    let face = glyph.face(mut book, f, 896)
+    let size = glyph.cells(book, face)
+    assert(size.wide == 8 && size.high == 18 && size.base == 14)
+    var ascii = List[str]()
+    for i in 33..127 {
+        var bytes = List[byte]()
+        (mut bytes).push(i as byte)
+        (mut ascii).push(str_from_utf8(bytes) else "")
+    }
+    for i in 0..2 { draw_line(mut b, a, mut book, face, 40, ascii, ink, i) }
+    let prepared = glyph.stats(book)
+    assert(prepared.made == 94)
+    let start = time.monotonic_ns()
+    for t in 0..turns {
+        if mode != "ink" {
+            let area = if line then pigment.rect(0, 720, 2560, 18) else copy all
+            pigment.fill(mut b, a, area, paper)
+        }
+        if mode != "paper" {
+            if line {
+                draw_line(mut b, a, mut book, face, 40, ascii, ink, t % 2)
+            } else {
+                for r in 0..80 { draw_line(mut b, a, mut book, face, r, ascii, ink, t % 2) }
+            }
+        }
+    }
+    let elapsed = time.monotonic_ns() - start
+    let kept = glyph.stats(book)
+    assert(kept.made == prepared.made && kept.dropped == 0)
+    print("FLOOR {args[3]} {mode} turns={turns} ns={elapsed} masks={kept.kept} bytes={kept.bytes}")
+    glyph.end_book(take book)
+    pigment.end_bitmap(take b)
+    0
+}
