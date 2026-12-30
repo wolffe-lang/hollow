@@ -1,7 +1,7 @@
 //! vt: answers to a program's questions, colours a program sets, and the title.
 //! No answer holds text a program chose, so printing a file cannot type a command.
 
-use unicode
+use unicode as letters
 
 /// What hollow calls itself when asked.
 pub const VERSION: str = "0.0.0"
@@ -218,11 +218,11 @@ fn title_from(words: List[byte], from: int) -> str {
             }
         }
         if code < 32 || code >= 127 && code < 160 { continue }
-        if out.len + unicode.utf8_len(code) > TITLE { break }
-        let _added = unicode.utf8_encode_into(mut out, code)
+        if out.len + letters.utf8_len(code) > TITLE { break }
+        let _added = letters.utf8_encode_into(mut out, code)
     }
     if o.need > 0 && out.len + 3 <= TITLE {
-        let _added = unicode.utf8_encode_into(mut out, REPLACED)
+        let _added = letters.utf8_encode_into(mut out, REPLACED)
     }
     str_from_utf8(out) else ""
 }

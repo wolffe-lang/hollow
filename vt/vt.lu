@@ -2,7 +2,8 @@
 //! modes and the answers to questions come out. It reads no clock, no file and
 //! no environment, and the same bytes give the same state however they are cut.
 
-use unicode
+// Named, since glyph has tables of the same name, and lupin 0.1.64 takes the two for one (wolf-interp#485).
+use unicode as letters
 
 /// The colours a terminal starts with, each `0xRRGGBB`.
 pub struct Theme {
@@ -104,7 +105,7 @@ pub struct Vt {
     last_row: int,
     last_col: int,
     latest: int,
-    grouping: unicode.GbState,
+    grouping: letters.GbState,
     clusters: List[str],
     numbers: Map[str, int],
     unused: List[int],
@@ -225,7 +226,7 @@ pub fn new(rows: int, cols: int, theme: Theme) -> Vt {
         last_row: 0,
         last_col: 0,
         latest: 0,
-        grouping: unicode.gb_init(),
+        grouping: letters.gb_init(),
         clusters: List[str](),
         numbers: Map[str, int](),
         unused: List[int](),
