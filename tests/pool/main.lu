@@ -48,6 +48,70 @@ fn compare(c: paint.Canvas, at: int) -> (int, int) {
     (wrong, spilt)
 }
 
+// `draw_into` beside `draw` and then `store`, in dots: how many of so many turns left another byte in a buffer, named other pieces, or
+// left something to be missed. What is typed, which rows are looked at and which buffer is next are other ones in each turn.
+fn by_row(turns: int, at: paint.Place) -> !(int, int, int) {
+    var zeros = List[byte]()
+    for i in 0..BYTES { (mut zeros).push(7 as byte) }
+    fs.write_bytes("one", zeros)?
+    fs.write_bytes("two", zeros)?
+    var p = paint.open_pool("one", BYTES)?
+    var q = paint.open_pool("two", BYTES)?
+    var c = paint.canvas(WIDE, HIGH, at)?
+    var d = paint.canvas(WIDE, HIGH, at)?
+    var t = vt.new(3, 10, state.theme())
+    var seed = 77
+    var bytes = 0
+    var pieces = 0
+    var missed = 0
+    for turn in 0..turns {
+        seed = (seed * 1103515245 + 12345) % 2147483648
+        let v = seed / 65536
+        feed(mut t, match v % 8 {
+            0 => "\x1b[{1 + v % 3};{1 + v % 9}H{turn}",
+            1 => "\x1b[{1 + v % 3};1H\x1b[41m\x1b[K {turn}\x1b[0m",
+            2 => "\r\n{turn}",
+            3 => "",
+            4 => "\x1b[{1 + v % 3};{1 + v % 10}H",
+            5 => if v % 5 == 0 {
+                "\x1b]11;#{10 + v % 80}2030\x07"
+            } else {
+                "\x1b[2;3H\x1b[7mz\x1b[0m"
+            },
+            6 => "\x1b[1;1Ha\x1b[3;9Hb",
+            _ => "\x1b[2J",
+        })
+        var changed = [false, false, false]
+        for r in vt.take_changed(mut t) { changed[r] = true }
+        let which = v / 3 % 2
+        let one = paint.draw(mut c, t, changed, v % 7 != 0)
+        paint.store(mut c, mut p, which, which * SECOND)?
+        let two = paint.draw_into(mut d, t, changed, v % 7 != 0, mut q, which, which * SECOND)?
+        var same = one.len == two.len
+        if same {
+            for i in 0..one.len {
+                let (a, b) = (copy one[i], copy two[i])
+                if a.x != b.x || a.y != b.y || a.w != b.w || a.h != b.h { same = false }
+            }
+        }
+        if !same { pieces += 1 }
+        if paint.missed(d, which).len != 0 ||
+            paint.missed(d, 1 - which).len != paint.missed(c, 1 - which).len {
+            missed += 1
+        }
+        let x = fs.read_bytes("one")?
+        let y = fs.read_bytes("two")?
+        var equal = x.len == BYTES && y.len == BYTES
+        if equal { for i in 0..BYTES { if x[i] != y[i] { equal = false } } }
+        if !equal { bytes += 1 }
+    }
+    paint.close_pool(take p)
+    paint.close_pool(take q)
+    paint.end(take c)
+    paint.end(take d)
+    (bytes, pieces, missed)
+}
+
 fn main() -> !int {
     var sevens = List[byte]()
     for i in 0..BYTES { (mut sevens).push(7 as byte) }
@@ -103,6 +167,13 @@ fn main() -> !int {
         paint.open_pool("pool", BYTES)?
     }
     check("pool.none", row.contains("no_pool"), row)
+    // With pixels beside the cells on all sides, and with cells up to the lower edge and beyond it.
+    let (bytes, pieces, missed) = by_row(400, copy place)?
+    check("pool.by.row.as.stored", bytes == 0, "{bytes} turns with another byte")
+    check("pool.by.row.pieces", pieces == 0, "{pieces} turns with other pieces")
+    check("pool.by.row.none.missed", missed == 0, "{missed} turns")
+    let (low, _, _) = by_row(200, paint.Place { left: 0, top: 6, rows: 3, cols: 10, times: 1 })?
+    check("pool.by.row.at.the.edge", low == 0, "{low} turns with another byte")
     print("DONE pool")
     0
 }

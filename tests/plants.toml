@@ -48,7 +48,7 @@ also = ["font.as.if.new", "font.runs.pixels"]
 [[plant]]
 name = "compare clusters whose numbers mean others now"
 file = "paint/paint.lu"
-within = "pub fn draw("
+within = "fn begin("
 edits = [[" || outlines && renumbered != c.s.renumbered", ""]]
 family = "font-cells"
 red = ["font.another.number.pixels"]
@@ -569,7 +569,7 @@ red = ["paint.as.if.new"]
 [[plant]]
 name = "tell only one buffer what it missed"
 file = "paint/paint.lu"
-within = "pub fn draw("
+within = "fn finish("
 edits = [["        join(mut c.second, r)\n", ""]]
 family = "paint"
 red = ["paint.buffers.catch.up"]
@@ -587,7 +587,7 @@ also = ["paint.colours.in.turn", "paint.cursor.without.the.keyboard", "paint.siz
 [[plant]]
 name = "leave the pixels around the cells alone"
 file = "paint/paint.lu"
-within = "pub fn draw("
+within = "fn begin("
 edits = [["        pigment.fill(mut c.b, pigment.area(c.b), all, colour(edge))\n", ""]]
 family = "paint"
 red = ["paint.another.background", "paint.reversed.screen", "sizes.many.as.if.new"]
@@ -595,10 +595,73 @@ red = ["paint.another.background", "paint.reversed.screen", "sizes.many.as.if.ne
 # Whatever is compared pixel by pixel is 16 pixels beside its place.
 also = ["sizes.as.if.new", "titles.as.if.new"]
 [[plant]]
+name = "put a row into its buffer without what that had missed"
+file = "paint/paint.lu"
+within = "pub fn draw_into("
+edits = [["        for r in old { part = around(part, pigment.meet(r, band)) }\n", ""]]
+family = "pool"
+red = ["pool.by.row.as.stored", "pool.by.row.at.the.edge"]
+
+[[plant]]
+name = "put rows into a buffer and nothing from below them"
+file = "paint/paint.lu"
+within = "pub fn draw_into("
+edits = [["if end < h {", "if end < 0 {"]]
+family = "pool"
+red = ["pool.by.row.as.stored"]
+
+[[plant]]
+name = "put rows into a buffer and nothing from above them"
+file = "paint/paint.lu"
+within = "pub fn draw_into("
+edits = [["if !pigment.is_empty(over) {", "if over.w < 0 {"]]
+family = "pool"
+red = ["pool.by.row.as.stored", "pool.by.row.at.the.edge"]
+
+[[plant]]
+name = "put into a buffer only rows whose text changed"
+file = "paint/paint.lu"
+within = "pub fn draw_into("
+edits = [[" || row == caret.row || row == c.cursor", ""]]
+family = "pool"
+red = ["pool.by.row.as.stored", "pool.by.row.pieces", "pool.by.row.at.the.edge"]
+also = ["pool.by.row.none.missed"]
+
+[[plant]]
+name = "forget that a buffer got its rows"
+file = "paint/paint.lu"
+within = "pub fn draw_into("
+edits = [["    caught_up(mut c, which)\n", ""]]
+family = "pool"
+red = ["pool.by.row.none.missed"]
+
+[[plant]]
+name = "lay the heading over the picture and not into the buffer"
+file = "hollow.lu"
+within = "fn draw("
+edits = [["        paint.store(mut h.canvas, mut h.memory[0], which, which * h.room) else |_| {\n            fail(mut h, \"a picture does not fit in the memory for it\")\n            return\n        }\n", ""]]
+family = "window"
+red = ["window.strip.title", "window.strip.new.title", "window.strip.moves", "window.first.with.the.keyboard"]
+# The next picture puts the heading into that buffer after all, so whether the pool shows it is a matter of the moment.
+also = [
+    "window.pixels.*",
+    "window.strip.long",
+    "window.strip.background",
+    "window.strip.larger.text",
+    "window.strip.without.the.keyboard",
+    "window.strip.with.it.again",
+    "window.strip.select",
+    "window.first.without.the.keyboard",
+]
+
+[[plant]]
 name = "store a picture beside its place"
 file = "hollow.lu"
 within = "fn draw("
-edits = [["which * h.room) else", "which * h.room + 64) else"]]
+edits = [
+    ["which * h.room,\n    ) else", "which * h.room + 64,\n    ) else"],
+    ["which * h.room) else", "which * h.room + 64) else"],
+]
 family = "window"
 red = ["window.pixels.arrive"]
 also = [
@@ -1462,7 +1525,7 @@ also = ["paint.size.2.bar", "paint.size.2.repeated"]
 [[plant]]
 name = "say what changed in pixels of the smallest text"
 file = "paint/paint.lu"
-within = "pub fn draw("
+within = "fn draw_row("
 edits = [["vt.CELL_WIDE * c.at.times", "vt.CELL_WIDE"]]
 family = "paint"
 red = ["sizes.damage"]

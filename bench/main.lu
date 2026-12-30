@@ -233,7 +233,15 @@ fn draw(
             var runs = 0
             for r in 0..high { runs += look.changes(mut shown, t, r, caret).len }
             let b = time.monotonic_ns()
-            let parts = paint.draw(mut c, t, all, true)
+            let parts = paint.draw_into(
+                mut c,
+                t,
+                all,
+                true,
+                mut pool,
+                turn % 2,
+                turn % 2 * PICTURE,
+            )?
             let d = time.monotonic_ns()
             paint.store(mut c, mut pool, turn % 2, turn % 2 * PICTURE)?
             let e = time.monotonic_ns()
@@ -259,8 +267,15 @@ fn draw(
             vt.feed(mut t, text, text.len)
             let one = rows(high, high / 2 - 1)
             let a = time.monotonic_ns()
-            let _parts = paint.draw(mut c, t, one, true)
-            paint.store(mut c, mut pool, turn % 2, turn % 2 * PICTURE)?
+            let _parts = paint.draw_into(
+                mut c,
+                t,
+                one,
+                true,
+                mut pool,
+                turn % 2,
+                turn % 2 * PICTURE,
+            )?
             let b = time.monotonic_ns()
             (mut line).push(b - a)
         }
@@ -274,8 +289,15 @@ fn draw(
             vt.feed(mut t, text, text.len)
             let one = rows(high, high / 2 - 1)
             let a = time.monotonic_ns()
-            let _parts = paint.draw(mut c, t, one, true)
-            paint.store(mut c, mut pool, turn % 2, turn % 2 * PICTURE)?
+            let _parts = paint.draw_into(
+                mut c,
+                t,
+                one,
+                true,
+                mut pool,
+                turn % 2,
+                turn % 2 * PICTURE,
+            )?
             let b = time.monotonic_ns()
             (mut row).push(b - a)
         }
@@ -305,11 +327,10 @@ fn together(style: str, name: str, fonts: str, pictures: int, mut pool: paint.Me
     for turn in 0..pictures {
         region part {
             let _parts = if turn % 2 == 0 {
-                paint.draw(mut c, one, all, true)
+                paint.draw_into(mut c, one, all, true, mut pool, 0, 0)?
             } else {
-                paint.draw(mut c, two, all, true)
+                paint.draw_into(mut c, two, all, true, mut pool, 1, PICTURE)?
             }
-            paint.store(mut c, mut pool, turn % 2, turn % 2 * PICTURE)?
         }
     }
     let took = time.monotonic_ns() - start

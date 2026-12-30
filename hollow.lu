@@ -716,25 +716,6 @@ fn draw(mut h: Hollow) {
     vt.arrange(mut h.t)
     // What was found may have gone up to where the line is.
     if h.finds && !vt.covered(h.t, line_row(h)) { show_line(mut h) }
-    var parts = paint.draw(mut h.canvas, h.t, h.changed, h.focused)
-    if paint.wants_faces(h.canvas) {
-        // Nothing was drawn. The next turn draws it all, with the rows still marked.
-        pace.touch(mut h.p)
-        return
-    }
-    // A picture that was begun anew has no strip yet.
-    if h.renames || h.strip > 0 && parts.len > 0 && parts[0].y < h.strip {
-        if h.renames { draw_heading(mut h) }
-        if h.over { return }
-        paint.lay(mut h.canvas, h.head, mut parts)
-    }
-    for r in 0..h.changed.len { h.changed[r] = false }
-    h.cursor = vt.cursor(h.t)
-    if parts.len == 0 && !h.sized {
-        // It looks as before.
-        pace.unchanged(mut h.p)
-        return
-    }
     let f = copy h.fit
     if h.slots[which].width != f.width || h.slots[which].height != f.height {
         if h.slots[which].width != 0 {
@@ -753,8 +734,39 @@ fn draw(mut h: Hollow) {
         h.slots[which].height = f.height
         paint.renew(mut h.canvas, which)
     }
-    paint.store(mut h.canvas, mut h.memory[0], which, which * h.room) else |_| {
+    // Each row goes into the buffer as soon as it is drawn: fetched again later it would come from slower memory.
+    var parts = paint.draw_into(
+        mut h.canvas,
+        h.t,
+        h.changed,
+        h.focused,
+        mut h.memory[0],
+        which,
+        which * h.room,
+    ) else |_| {
         fail(mut h, "a picture does not fit in the memory for it")
+        return
+    }
+    if paint.wants_faces(h.canvas) {
+        // Nothing was drawn. The next turn draws it all, with the rows still marked.
+        pace.touch(mut h.p)
+        return
+    }
+    // A picture that was begun anew has no strip yet.
+    if h.renames || h.strip > 0 && parts.len > 0 && parts[0].y < h.strip {
+        if h.renames { draw_heading(mut h) }
+        if h.over { return }
+        paint.lay(mut h.canvas, h.head, mut parts)
+        paint.store(mut h.canvas, mut h.memory[0], which, which * h.room) else |_| {
+            fail(mut h, "a picture does not fit in the memory for it")
+            return
+        }
+    }
+    for r in 0..h.changed.len { h.changed[r] = false }
+    h.cursor = vt.cursor(h.t)
+    if parts.len == 0 && !h.sized {
+        // It looks as before.
+        pace.unchanged(mut h.p)
         return
     }
     if h.sized {
