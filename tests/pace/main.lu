@@ -229,8 +229,81 @@ fn rows() {
     check("rows.other.screen", other == "0 1 2 3 ", other)
 }
 
+fn outlines() {
+    let ordinary = pace.fit_cells(849, 529, 10, 10, 40, 8, 18)
+    let large = pace.fit_cells(849, 529, 10, 10, 40, 9, 20)
+    let doubled = pace.fit_cells(849, 529, 10, 10, 40, 17, 37)
+    let fresh = pace.fit_cells(0, 0, 10, 10, 40, 8, 18)
+    let tiny = pace.fit_cells(3, 2, 10, 10, 40, 1, 1)
+    check(
+        "fit.font.14",
+        ordinary.width == 849 &&
+            ordinary.height == 529 &&
+            ordinary.left == 3 &&
+            ordinary.top == 40 &&
+            ordinary.cols == 105 &&
+            ordinary.rows == 27,
+        "{ordinary.cols}x{ordinary.rows}",
+    )
+    check(
+        "fit.font.zoom",
+        large.width == 849 && large.height == 529 && large.cols == 93 && large.rows == 24,
+        "{large.cols}x{large.rows}",
+    )
+    check(
+        "fit.font.scale2",
+        doubled.cols == 49 && doubled.rows == 13,
+        "{doubled.cols}x{doubled.rows}",
+    )
+    check(
+        "fit.font.new.window",
+        fresh.width == 646 && fresh.height == 475 && fresh.cols == 80 && fresh.rows == 24,
+        "{fresh.width}x{fresh.height}",
+    )
+    check(
+        "fit.font.tiny.clips",
+        tiny.width == 3 && tiny.height == 2 && tiny.cols == 1 && tiny.rows == 1,
+        "{tiny.cols}x{tiny.rows}",
+    )
+}
+
+// The largest size of a font that can fit, asked until one does. The font's cells are `per` thousandths of its size, rounded.
+fn shrinks(name: str, wide: int, high: int, from: int, want: str) {
+    var step = from
+    var got = ""
+    for turn in 0..8 {
+        let cell_wide = (step * 600 + 500) / 1000
+        let cell_high = (step * 1320 + 500) / 1000
+        var f = pace.fit_cells(
+            wide,
+            high,
+            0,
+            0,
+            0,
+            if cell_wide < 1 then 1 else cell_wide,
+            cell_high,
+        )
+        f.times = step
+        got = got + "{step} "
+        if f.holds { break }
+        step = pace.smaller(f)
+    }
+    check(name, got == want, got)
+}
+
+fn shrinking() {
+    shrinks("fit.font.shrinks.for.width", 100, 4000, 400, "400 167 ")
+    shrinks("fit.font.shrinks.for.height", 4000, 100, 400, "400 76 ")
+    shrinks("fit.font.shrinks.by.one", 100, 100, 77, "77 76 ")
+    // Nothing holds a cell there, and the smallest size is the end.
+    let f = pace.fit_cells(3, 0, 5, 5, 0, 1, 1)
+    check("fit.font.shrinks.to.one", pace.smaller(f) == 1, "{pace.smaller(f)}")
+}
+
 fn main() {
     fitting()
+    outlines()
+    shrinking()
     sizing()
     titling()
     drawing()

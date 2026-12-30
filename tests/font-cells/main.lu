@@ -1,0 +1,253 @@
+//! Small screens in the shipped faces, against the pictures that scenes.py made without hollow, and changes at
+//! random against a new canvas.
+
+use paint
+use pigment
+use std.fs
+use unicode
+use vt
+
+const LEFT: int = 3
+
+const TOP: int = 2
+
+const RIGHT: int = 2
+
+const FOOT: int = 3
+
+fn say(name: str, good: bool, got: str) {
+    if good { print("PASS {name}") } else { print("FAIL {name} (got {got})") }
+}
+
+fn number(s: str) -> int {
+    var n = 0
+    for b in s.bytes() { n = 10 * n + b as int - 48 }
+    n
+}
+
+fn theme() -> vt.Theme {
+    vt.Theme {
+        foreground: 0xd0d0d0,
+        background: 0x101418,
+        cursor: 0xffb000,
+        sixteen: [
+            0x000000,
+            0xcc2010,
+            0x20a040,
+            0xc0a000,
+            0x2040a0,
+            0xa030a0,
+            0x20a0a0,
+            0xc0c0c0,
+            0x606060,
+            0xff6050,
+            0x60e080,
+            0xffe060,
+            0x6080ff,
+            0xff70ff,
+            0x70ffff,
+            0xffffff,
+        ],
+    }
+}
+
+fn write(mut t: vt.Vt, text: str) {
+    let bytes = text.bytes()
+    vt.feed(mut t, bytes, bytes.len)
+}
+
+// 65,535 different clusters, one over the other in the first cell: all numbers but one that a terminal has for them.
+fn use_up(mut t: vt.Vt) {
+    var made = 0
+    // Letters that are no marks themselves: 592 with 112 marks each.
+    for i in 0..592 {
+        let base = if i < 256 then 0x1e00 + i else 0x100 + i - 256
+        for mark in 0x300..0x370 {
+            if made < 65535 {
+                var b = "\r".bytes()
+                let _base = unicode.utf8_encode_into(mut b, base)
+                let _mark = unicode.utf8_encode_into(mut b, mark)
+                vt.feed(mut t, b, b.len)
+                made += 1
+            }
+        }
+    }
+    assert(made == 65535 && vt.renumbered(t) == 0)
+}
+
+fn open(fonts: str, size: int, dot: int, rows: int, cols: int) -> paint.Canvas ! {no_memory} {
+    // The size of the cells is known only when the font is open.
+    var c = paint.canvas(1, 1, paint.Place { left: 0, top: 0, rows: 1, cols: 1, times: dot })?
+    let why = paint.open_fonts(mut c, fonts)
+    assert(why == "")
+    paint.outline_size(mut c, size)
+    let m = paint.font_metrics(mut c, size, dot)
+    let at = paint.Place { left: LEFT, top: TOP, rows: rows, cols: cols, times: dot }
+    paint.resize(mut c, LEFT + cols * m.wide + RIGHT, TOP + rows * m.high + FOOT, at)?
+    c
+}
+
+// Bring a picture up to date with the terminal, looking only at what it says has changed.
+fn bring(mut c: paint.Canvas, mut t: vt.Vt, rows: int, focused: bool) -> List[pigment.Rect] {
+    var changed = List[bool]()
+    for i in 0..rows { (mut changed).push(false) }
+    for r in vt.take_changed(mut t) { changed[r] = true }
+    paints(mut c, t, changed, focused)
+}
+
+// As hollow does: a picture that lacked a face is drawn once that is open.
+fn paints(mut c: paint.Canvas, t: vt.Vt, changed: List[bool], focused: bool) -> List[pigment.Rect] {
+    let parts = paint.draw(mut c, t, changed, focused)
+    if !paint.wants_faces(c) { return parts }
+    let why = paint.open_wanted(mut c)
+    assert(why == "" && !paint.wants_faces(c))
+    paint.draw(mut c, t, changed, focused)
+}
+
+fn scene(fonts: str, raws: str, args: List[str]) -> !int {
+    let name = args[0]
+    let size = number(args[1])
+    let dot = number(args[2])
+    let rows = number(args[3])
+    let cols = number(args[4])
+    let focused = args[5] == "1"
+    let damage = args[6]
+    var c = open(fonts, size, dot, rows, cols)?
+    let m = paint.font_metrics(mut c, size, dot)
+    let wide = LEFT + cols * m.wide + RIGHT
+    let high = TOP + rows * m.high + FOOT
+    var t = vt.new(rows, cols, theme())
+    if name == "another.number" { use_up(mut t) }
+    var told = ""
+    for i in 7..args.len {
+        write(mut t, args[i])
+        told = ""
+        for r in bring(mut c, mut t, rows, focused) {
+            if told != "" { told = told + " " }
+            told = told + "{r.x},{r.y}+{r.w}x{r.h}"
+        }
+    }
+    let raw = fs.read_bytes("{raws}/{name}.rgb")?
+    var wrong = 0
+    var first = "none"
+    if raw.len == wide * high * 3 {
+        for y in 0..high {
+            for x in 0..wide {
+                let i = 3 * (y * wide + x)
+                let want = raw[i] as int << 16 | raw[i + 1] as int << 8 | raw[i + 2] as int
+                let got = paint.pixel(c, x, y)
+                if got != want {
+                    if wrong == 0 { first = "{x},{y}: {got} not {want}" }
+                    wrong += 1
+                }
+            }
+        }
+    } else {
+        wrong = raw.len
+        first = "another size"
+    }
+    say("font.{name}.pixels", wrong == 0, "{wrong} wrong, first {first}")
+    // The last cluster has the number that the first had, or the row says nothing.
+    if name == "another.number" { assert(vt.renumbered(t) == 1) }
+    if damage != "" { say("font.{name}.damage", told == damage, told) }
+    paint.end(take c)
+    0
+}
+
+fn pixels(c: paint.Canvas, wide: int, high: int) -> List[int] {
+    var out = List[int]()
+    for y in 0..high { for x in 0..wide { (mut out).push(paint.pixel(c, x, y)) } }
+    out
+}
+
+fn inside(parts: List[pigment.Rect], x: int, y: int) -> bool {
+    for r in parts { if pigment.contains(r, x, y) { return true } }
+    false
+}
+
+// After each change, and after each of a few other sizes of the text, the picture is what a new canvas would show, and
+// every pixel that is another lies in what is said to have changed.
+fn changes(fonts: str, turns: int) -> !int {
+    let steps: List[str] = [
+        "\x1b[2;4Hx",
+        "\x1b[1;31mbold\x1b[m",
+        "\r\nnew line",
+        "\x1b[3;1H\x1b[44m\x1b[K\x1b[m",
+        "\u{65e5}\u{672c}",
+        "\x1b[1;1H\x1b[M",
+        "\x1b[?25l",
+        "\x1b[?25h\x1b[6 q",
+        "\x1b[2 q\x1b[H",
+        "\x1b[3mslant\x1b[1mboth\x1b[m",
+        "e\u{0301}e\u{0300}e\u{0302}",
+        "\r\x1b[Ce\u{0302}",
+        "\x1b]4;1;#00ff80\x07",
+        "\x1b]11;#102030\x07",
+        "\x1b]111\x07",
+        "\x1b[4;9mlines\x1b[m",
+        "\u{250c}\u{2500}\x1b[1m\u{2510}\x1b[m\u{2588}\u{2592}",
+        "\x1b[2J",
+        "\x1b[?5h",
+        "\x1b[?5l",
+    ]
+    let sizes: List[int] = [896, 960, 1792, 576]
+    var t = vt.new(3, 10, theme())
+    var size = sizes[0]
+    var c = open(fonts, size, 1, 3, 10)?
+    var seed = 7
+    var stale = 0
+    var outside = 0
+    var moved = 0
+    var before = List[int]()
+    for turn in 0..turns {
+        seed = (seed * 1103515245 + 12345) % 2147483648
+        write(mut t, steps[seed / 65536 % steps.len])
+        if turn % 40 == 39 {
+            size = sizes[turn / 40 % sizes.len]
+            paint.outline_size(mut c, size)
+            let m = paint.font_metrics(mut c, size, 1)
+            let at = paint.Place { left: LEFT, top: TOP, rows: 3, cols: 10, times: 1 }
+            paint.resize(mut c, LEFT + 10 * m.wide + RIGHT, TOP + 3 * m.high + FOOT, at)?
+            (mut before).reset()
+        }
+        let focused = seed / 4096 % 5 != 0
+        let parts = bring(mut c, mut t, 3, focused)
+        var fresh = open(fonts, size, 1, 3, 10)?
+        let all = [true, true, true]
+        let _whole = paints(mut fresh, t, all, focused)
+        let m = paint.font_metrics(mut c, size, 1)
+        let wide = LEFT + 10 * m.wide + RIGHT
+        let high = TOP + 3 * m.high + FOOT
+        let now = pixels(c, wide, high)
+        let want = pixels(fresh, wide, high)
+        var other = false
+        for i in 0..now.len {
+            if now[i] != want[i] { stale += 1 }
+            if before.len == now.len && before[i] != now[i] {
+                other = true
+                if !inside(parts, i % wide, i / wide) { outside += 1 }
+            }
+        }
+        if other { moved += 1 }
+        before = now
+        paint.end(take fresh)
+    }
+    say("font.as.if.new", stale == 0 && moved * 3 > turns, "{stale} pixels, {moved} moved")
+    say("font.damage.holds.all", outside == 0 && moved * 3 > turns, "{outside} pixels")
+    paint.end(take c)
+    0
+}
+
+// `FONTS RAWS scene ...` as scenes.py has them, or `FONTS RAWS changes TURNS`.
+fn main() -> !int {
+    let args = env_args()
+    var rest = List[str]()
+    for i in 3..args.len { (mut rest).push(copy args[i]) }
+    if args[2] == "scene" {
+        scene(args[0], args[1], rest)?
+    } else {
+        changes(args[0], number(rest[0]))?
+    }
+    print("DONE font-cells")
+    0
+}

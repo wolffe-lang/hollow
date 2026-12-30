@@ -1,0 +1,58 @@
+//! The shipped terminal font, without a display server.
+
+use paint
+use std.fs
+use vt
+
+fn theme() -> vt.Theme {
+    vt.Theme {
+        foreground: 0xd0d0d0,
+        background: 0x101418,
+        cursor: 0xd0d0d0,
+        sixteen: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+    }
+}
+
+fn regular_picture(fonts: str, expected: str) -> !int {
+    let at = paint.Place { left: 0, top: 0, rows: 1, cols: 14, times: 1 }
+    var c = paint.canvas(112, 18, at)?
+    let why = paint.open_fonts(mut c, fonts)
+    assert(why == "")
+    let _metrics = paint.font_metrics(mut c, 896, 1)
+    var t = vt.new(1, 14, theme())
+    let text = "\x1b[?25lAg café cafe\u{0301}".bytes()
+    vt.feed(mut t, text, text.len)
+    let damage = paint.draw(mut c, t, [true], true)
+    let raw = fs.read_bytes(expected)?
+    assert(raw.len == 112 * 18 * 3)
+    var changed = 0
+    for y in 0..18 {
+        for x in 0..112 {
+            let i = 3 * (y * 112 + x)
+            let want = raw[i] as int << 16 | raw[i + 1] as int << 8 | raw[i + 2] as int
+            if paint.pixel(c, x, y) != want { changed += 1 }
+        }
+    }
+    let sweep = say("font.regular.pixels", changed == 0)
+    let rect = say(
+        "font.regular.damage",
+        damage.len == 1 && damage[0].w == 112 && damage[0].h == 18,
+    )
+    paint.end(take c)
+    print("DONE font")
+    if sweep + rect == 0 then 0 else 1
+}
+
+fn say(name: str, good: bool) -> int {
+    if good {
+        print("PASS {name}")
+        return 0
+    }
+    print("FAIL {name} (got wrong result)")
+    1
+}
+
+fn main() -> !int {
+    let args = env_args()
+    regular_picture(args[0], args[1])?
+}

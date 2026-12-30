@@ -57,7 +57,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / ".wolf-bin" / "bin"
 WORK = ROOT / ".work" / "rows"
-MODULES = ("vt", "unicode", "keys", "child", "pace", "horizon", "look", "paint")
+MODULES = ("vt", "unicode", "keys", "child", "pace", "horizon", "look", "paint", "fontfiles")
 SHARED = ("state", "typed", "lair")
 ENGINES = ("native", "checked", "lupin")
 SECONDS = 300
@@ -116,7 +116,8 @@ def stage(family):
     for name in SHARED:
         (home / name).symlink_to(ROOT / "tests" / name)
     # As a directory beside the program, since only a build reads the manifest's dependencies.
-    (home / "pigment").symlink_to(ROOT / ".deps" / "pigment")
+    for name in ("pigment", "glyph"):
+        (home / name).symlink_to(ROOT / ".deps" / name)
     # Copied: the interpreter refuses files outside the directory it runs in.
     shutil.copytree(ROOT / "tests" / "cases", home / "cases")
     for path in (ROOT / "tests" / family).glob("*.txt"):
@@ -125,7 +126,7 @@ def stage(family):
 
 
 def build(home):
-    got = run([tool("wolf"), "build", "--release", "main.lu", "-o", "main.bin"], home)
+    got = run([tool("wolf"), "build", "--release", "--error-limit=0", "main.lu", "-o", "main.bin"], home)
     if got.returncode != 0:
         text = "\n\n" + got.stdout + got.stderr
         print("\n\n".join(x for x in text.split("\n\n") if "error[" in x or "cannot compile" in x)[:4000])
@@ -216,10 +217,84 @@ def pieces(family, engines, parts, native, quiet, failures):
     return sum(map(len, parts.values()))
 
 
+def fonts(family, quiet, failures):
+    """Check installed font reads and compare pixels to the independent drawer."""
+    home = stage(family)
+    build(home)
+    glyph = ROOT / ".deps" / "glyph"
+    path = glyph / "fonts" / "jetbrains-mono"
+    if family == "font-picture":
+        named = ["font.regular.pixels", "font.regular.damage"]
+        if not asked(*named):
+            return 0
+        raw = home / "regular.rgb"
+        got = run([sys.executable, "-I", "-B", ROOT / "tests/font-picture/picture.py", glyph, raw], home)
+        if got.returncode != 0:
+            failures.append(f"font picture oracle: {got.stderr[-400:]}")
+            return 0
+        out, end = observe("native", home, [str(path), str(raw)])
+        judge("native font-picture", out, end, named, quiet, failures)
+        return len(named)
+    if family == "font-cells":
+        raws = home / "pictures"
+        got = run([sys.executable, "-I", "-B", ROOT / "tests/font-cells/scenes.py", glyph, raws], home)
+        if got.returncode != 0:
+            failures.append(f"font cells oracle: {got.stdout[-400:]}{got.stderr[-400:]}")
+            return 0
+        count = 0
+        for one in json.loads((raws / "scenes.json").read_text()):
+            named = [f"font.{one['name']}.pixels"] + ([f"font.{one['name']}.damage"] if one["damage"] else [])
+            if asked(*named):
+                out, end = observe("native", home, [str(path), str(raws), "scene", *one["args"]])
+                judge(f"native font-cells {one['name']}", out, end, named, quiet, failures)
+                count += len(named)
+        named = ["font.as.if.new", "font.damage.holds.all"]
+        if asked(*named):
+            out, end = observe("native", home, [str(path), str(raws), "changes", "200"])
+            judge("native font-cells changes", out, end, named, quiet, failures)
+            count += len(named)
+        return count
+    if family == "font-lazy":
+        # Only the regular face is there, so each first use of another one is seen.
+        folder = home / "regular"
+        folder.mkdir()
+        shutil.copy(path / "JetBrainsMono-Regular.ttf", folder)
+        named = ["font.lazy.no.style.for.erased.text", "font.lazy.lines.are.regular", "font.lazy.missing.italic", "font.lazy.warning.once"]
+        out, end = observe("native", home, [str(folder)])
+        judge("native font-lazy", out, end, named, quiet, failures)
+        return len(named)
+    count = 0
+    for variant in ("sound", "missing", "bad", "changed"):
+        named = [f"font.open.{variant}"]
+        if variant == "sound":
+            named += ["font.metrics.scale1", "font.metrics.scale2"]
+            folder = path
+        else:
+            folder = home / variant
+            folder.mkdir()
+            named.append(f"font.bitmap.{variant}")
+            font = "JetBrainsMono-Regular.ttf"
+            if variant == "bad":
+                (folder / font).write_bytes(b"broken")
+            elif variant == "changed":
+                data = bytearray((path / font).read_bytes())
+                tables = int.from_bytes(data[4:6], "big")
+                head, = (int.from_bytes(data[i + 8:i + 12], "big") for i in range(12, 12 + 16 * tables, 16)
+                         if data[i:i + 4] == b"head")
+                # A changed checksumAdjustment is still a file the parser can draw from.
+                data[head + 8] ^= 1
+                (folder / font).write_bytes(data)
+        if asked(*named):
+            out, end = observe("native", home, [str(folder), variant])
+            judge(f"native font {variant}", out, end, named, quiet, failures)
+            count += len(named)
+    return count
+
+
 def printed(family):
     """The rows a family's program names itself."""
     text = (ROOT / "tests" / family / "main.lu").read_text()
-    return re.findall(r'^ *(?:check|run|fits|sized|under|heads|looks|caret|runs|damage)\(\s*"([^"]+)"', text, re.M)
+    return re.findall(r'^ *(?:check|run|fits|sized|shrinks|under|heads|looks|caret|runs|damage)\(\s*"([^"]+)"', text, re.M)
 
 
 def second(home, states, failures):
@@ -380,16 +455,61 @@ def found(saved, want):
     return best or "its first row of pixels is nowhere on the screen", None
 
 
-def shipped():
+FACES = "/usr/share/fonts/jetbrains-mono"
+# In a window: write into its title how many rows, columns and pixels the system knows of, and what the terminal says of a cell.
+TELLS_SIZE = """
+import fcntl, os, select, struct, termios, time, tty
+tty.setraw(0)
+was = None
+while True:
+    now = struct.unpack("4H", fcntl.ioctl(0, termios.TIOCGWINSZ, bytes(8)))
+    if now != was:
+        was = now
+        os.write(1, b"\\x1b[16t")
+        got = b""
+        while not got.endswith(b"t") and select.select([0], [], [], 5)[0]:
+            got += os.read(0, 64)
+        os.write(1, ("\\x1b]2;%d %d %d %d " % now).encode() + got[4:-1] + b"\\x07")
+    time.sleep(0.02)
+"""
+DOTS = "; the text is drawn in the built-in font of dots\n"
+
+
+def shipped(tree=ROOT):
     """hollow, built as it is shipped: by its manifest and with every warning refused, not beside the modules like the
-    other programs."""
-    program = WORK / "hollow"
+    other programs. Where the faces are installed, one that looks for them where there are none: the pictures are of the font of dots."""
+    if tree == ROOT and Path(FACES).exists():
+        return moved("dots", "/nowhere/jetbrains-mono")
+    program = WORK / "hollow" if tree == ROOT else tree / "hollow"
     WORK.mkdir(parents=True, exist_ok=True)
-    got = run([tool("wolf"), "build", "--release", "--deny-warnings", "hollow.lu", "-o", program], ROOT)
+    got = run([tool("wolf"), "build", "--release", "--deny-warnings", "--error-limit=0", "hollow.lu", "-o", program], tree)
     if got.returncode != 0:
         print((got.stdout + got.stderr)[-4000:])
         raise SystemExit("FAIL hollow does not build")
     return program
+
+
+def moved(name, faces):
+    """hollow with another directory for its faces, which nothing but its source can name."""
+    tree = WORK / name
+    shutil.rmtree(tree, ignore_errors=True)
+    tree.mkdir(parents=True)
+    for path in ROOT.iterdir():
+        if path.name not in ("fontfiles", ".git", ".work", ".lu-cache", "hollow"):
+            (tree / path.name).symlink_to(path)
+    (tree / "fontfiles").mkdir()
+    text = (ROOT / "fontfiles/fontfiles.lu").read_text()
+    if text.count(f'"{FACES}"') != 1:
+        raise SystemExit("FAIL fontfiles/ does not name the directory of the faces once")
+    (tree / "fontfiles/fontfiles.lu").write_text(text.replace(f'"{FACES}"', f'"{faces}"'))
+    return shipped(tree)
+
+
+def installed(home):
+    """hollow with its faces, which are put into this directory."""
+    shutil.rmtree(home, ignore_errors=True)
+    shutil.copytree(ROOT / ".deps/glyph/fonts/jetbrains-mono", home)
+    return moved("faces", home)
 
 
 # How much of a window the terminal leaves free, in pixels: for its round corners at each side and at the foot, and for its title at the
@@ -409,7 +529,7 @@ def place():
     """A new directory for one server and one hollow."""
     # The server refuses a directory that is a link or that others may write to, and the path of a pool in it
     # may have 108 bytes, which a Mac's own temporary directory comes too near.
-    at = Path(tempfile.mkdtemp(prefix="hollow-", dir="/tmp")).resolve()
+    at = Path(tempfile.mkdtemp(prefix="hollow-", dir=os.environ.get("HOLLOW_TEST_DIR", "/tmp"))).resolve()
     (at / "home").mkdir()
     (at / "server").mkdir(mode=0o700)
     return at
@@ -726,23 +846,84 @@ def window(server, keep, editor, ready, quiet, failures):
             "wait title 12 40 640 384 32;16", *["key ctrl+shift+="] * 24, "wait title 1 3 576 384 384;192", "pause 300", "resize 100 100",
             "wait size 192 384", "wait title 1 1 192 384 384;192", "resize 640 384", "key ctrl+shift+-", "wait title 1 3 552 368 368;184",
             "key ctrl+shift+0", "wait title 24 80 640 384 16;8", "close", "wait exit 0", ""]))
-        script = """
-import fcntl, os, select, struct, termios, time, tty
-tty.setraw(0)
-was = None
-while True:
-    now = struct.unpack("4H", fcntl.ioctl(0, termios.TIOCGWINSZ, bytes(8)))
-    if now != was:
-        was = now
-        os.write(1, b"\\x1b[16t")
-        got = b""
-        while not got.endswith(b"t") and select.select([0], [], [], 5)[0]:
-            got += os.read(0, 64)
-        os.write(1, ("\\x1b]2;%d %d %d %d " % now).encode() + got[4:-1] + b"\\x07")
-    time.sleep(0.02)
-"""
-        said = scene_of(server, at, at / "home", variables(at), [program, "-e", sys.executable, "-I", "-c", script])
+        said = scene_of(server, at, at / "home", variables(at), [program, "-e", sys.executable, "-I", "-c", TELLS_SIZE])
         say("window.size.told", said.startswith("exit 0 "), said)
+        shutil.rmtree(at, ignore_errors=True)
+
+    home = WORK / "installed"
+    in_faces = ["window.faces.told", "window.faces.scale.*", "window.faces.usual", "window.faces.larger", "window.faces.again",
+                "window.faces.lost", "window.faces.lost.dots"]
+    if asked("window.faces.memory", *in_faces):
+        faced = installed(home)
+    if asked(*in_faces):
+        # A window of 640 by 384 pixels, whose cells are 8 by 18 at the usual size.
+        scenes = runpy.run_path(str(ROOT / "tests/font-cells/scenes.py"))
+        letters = scenes["drawer"](ROOT / ".deps/glyph")
+
+        def seen(name, saved, form, rows_, cols, things):
+            want = ["".join("%02x%02x%02x" % px for px in row) for row in letters(form, rows_, cols, things, (0, 0, 0, 0))]
+            why = unlike(saved, want)
+            say(name, not why, why)
+            if keep and saved.exists():
+                shutil.copy(saved, keep / f"{name}.px")
+
+        # What the program hears, as in window.size.told. Of a window of 60 by 50 one cell takes all at 38 pixels per em, and
+        # however often `+` is pressed it stays; that cell is then the least size of the window.
+        at = place()
+        (at / "steps").write_text(laid([
+            "limit 30000", "wait windows 1", "resize 640 384", "wait title 21 80 640 378 18;8", "key ctrl+shift+=",
+            "wait title 19 71 639 380 20;9", "key ctrl+shift+=", "wait title 18 64 640 378 21;10", "key ctrl+shift+0",
+            "wait title 21 80 640 378 18;8", "key ctrl+shift+-", "wait title 22 80 640 374 17;8", "key ctrl+shift+0",
+            "wait title 21 80 640 378 18;8", "resize 60 50", "wait title 2 7 56 36 18;8", *["key ctrl+shift+="] * 30,
+            "wait title 1 2 46 50 50;23", "pause 300", "resize 10 10", "wait size 23 50", "wait title 1 1 23 50 50;23",
+            "resize 640 384", "key ctrl+shift+0", "wait title 21 80 640 378 18;8", "close", "wait exit 0", ""]))
+        said = scene_of(server, at, at / "home", variables(at), [faced, "-e", sys.executable, "-I", "-c", TELLS_SIZE])
+        say("window.faces.told", said.startswith("exit 0 ") and DOTS not in said, said)
+        shutil.rmtree(at, ignore_errors=True)
+        # Where a pixel of the desktop is two of the screen, the letters are drawn at twice the size: 17 by 37, and not 16 by 36. At
+        # one and a half it is 12.6 by 27.7.
+        # `laid` adds the strip and the corners of scale 1; the cells have 1280 by 768 pixels here.
+        for scale, size, usual, larger in (("2/1", "1284 810", "20 75 1275 740 37;17", "19 71 1278 760 40;18"),
+                                           ("3/2", "1282 789", "27 98 1274 756 28;13", "25 91 1274 750 30;14")):
+            at = place()
+            (at / "steps").write_text(laid(["limit 20000", "wait windows 1", f"resize {size}", f"wait title {usual}", "key ctrl+shift+=",
+                                            f"wait title {larger}", "close", "wait exit 0", ""]))
+            said = scene_of(server, at, at / "home", variables(at), [faced, "-e", sys.executable, "-I", "-c", TELLS_SIZE], ("--scale", scale))
+            say(f"window.faces.scale.{scale[0]}", said.startswith("exit 0 "), said)
+            shutil.rmtree(at, ignore_errors=True)
+        # The same screen at two sizes, and after the font was changed back.
+        at = place()
+        (at / "steps").write_text(laid([
+            "limit 20000", "wait windows 1", "resize 640 384", "wait title 21 80", "screen 0 0", "pause 400", f"save {at}/usual.px",
+            "key ctrl+shift+=", "wait title 19 71", "pause 400", f"save {at}/larger.px", "key ctrl+shift+0", "wait title 21 80", "pause 400",
+            f"save {at}/again.px", "close", "wait exit 0", ""]))
+        script = ("t() { printf '\\033]2;%s\\007' \"$(stty size)\"; }; trap t WINCH; "
+                  "until [ \"$(stty size)\" = '21 80' ]; do sleep 0.05; done; "
+                  "printf '\\033[?25lAg \\033[1mBold\\033[m \\033[3mslant\\033[m \\033[4mline\\033[m \u2500\u2510'; t; while :; do sleep 0.05; done")
+        said = scene_of(server, at, at / "home", variables(at), [faced, "-e", "/bin/sh", "-c", script])
+        text, bar = scenes["text"], scenes["bar"]
+        for name, form, below in (("usual", scenes["SMALL"], 15), ("larger", (960, 1, 9, 20, 15), 16), ("again", scenes["SMALL"], 15)):
+            seen(f"window.faces.{name}", at / f"{name}.px", form, 1, 22,
+                 [text(0, 0, "Ag"), text(3, 0, "Bold", face=1), text(8, 0, "slant", face=2), text(14, 0, "line"),
+                  bar(14, 0, 0, below, 4 * form[2], 1), text(19, 0, "\u2500\u2510")])
+        shutil.rmtree(at, ignore_errors=True)
+        # A face that is gone when it is first seen: the window goes over to the font of dots, tells the program, and says so once.
+        (home / "JetBrainsMono-Bold.ttf").unlink()
+        at = place()
+        (at / "steps").write_text(laid([
+            "limit 20000", "wait windows 1", "resize 640 384", "wait title 21 80 640 378 18;8", "type b", "wait title 24 80 640 384 16;8",
+            "screen 0 0", "pause 400", f"save {at}/dots.px", "key ctrl+shift+=", "wait title 12 40 640 384 32;16", "close", "wait exit 0", ""]))
+        bold = TELLS_SIZE.replace("    time.sleep(0.02)", "    if select.select([0], [], [], 0.02)[0] and os.read(0, 1) == b'b':\n"
+                                  "        os.write(1, b\"\\x1b[?25l\\x1b[1mab\\x1b[m c\")")
+        said = scene_of(server, at, at / "home", variables(at), [faced, "-e", sys.executable, "-I", "-c", bold])
+        say("window.faces.lost", said.startswith("exit 0 ") and said.count(DOTS) == 1 and "JetBrainsMono-Bold.ttf: not_found" in said, said)
+        got = drawer["picture"]({"name": "lost", "size": [32, 16], "behind": "101418", "input": "",
+                                 "draw": ["cell 0 0 a d0d0d0 101418 bold", "cell 0 1 b d0d0d0 101418 bold", "cell 0 3 c d0d0d0 101418"]},
+                                drawer["font"]())
+        names = {x.split()[1]: x.split()[2] for x in got if x.startswith("colour ")}
+        why = unlike(at / "dots.px", ["".join(names[c] for c in x[4:]) for x in got if x.startswith("row ")])
+        say("window.faces.lost.dots", not why, why)
+        shutil.copy(ROOT / ".deps/glyph/fonts/jetbrains-mono/JetBrainsMono-Bold.ttf", home)
         shutil.rmtree(at, ignore_errors=True)
 
     if asked("window.new.*"):
@@ -1079,7 +1260,7 @@ while True:
         listener.close()
         shutil.rmtree(at, ignore_errors=True)
 
-    if asked("window.handed.connection"):
+    if asked("window.handed.connection", "window.faces.missing.said.once"):
         # A program may be started with a connection to the server, which HORIZON_FD numbers. hollow takes it, and its own program
         # sees neither the number nor the connection.
         at = place()
@@ -1103,13 +1284,17 @@ while True:
         except subprocess.TimeoutExpired:
             guest.kill()
             err = "hollow goes on"
+        # What it says of the faces that are not there, it says once.
+        missed = f"JetBrainsMono-Regular.ttf: not_found{DOTS}"
+        say("window.faces.missing.said.once", err.count("\n") == 1 and err.startswith("hollow: /") and err.endswith(missed), err)
+        err = "".join(x for x in err.splitlines(True) if not x.endswith(DOTS))
         say("window.handed.connection", (host.returncode, guest.returncode, err) == (0, 0, ""),
             f"{host.returncode} {told}; {guest.returncode} {err}")
         shutil.rmtree(at, ignore_errors=True)
 
     # Memory is read while pictures are drawn without end; the last step is only passed if they still are. No two lines
     # are alike, since a picture that looks like the last one is not sent.
-    def memory(name, script, steps, most, *options, least=0, after=2, before=""):
+    def memory(name, script, steps, most, *options, least=0, after=2, before="", program=program):
         """Six seconds in the life of a window whose program runs `script`. The steps end well only if it still draws. What the
         program does `before` is done, and taken in by hollow, when the time begins."""
         if not asked(name):
@@ -1166,6 +1351,13 @@ while True:
     memory("window.memory.history", "printf '\\033]2;full\\007'; yes & i=0; while :; do i=$((i+1)); echo $i; done",
            "limit 60000\nwait windows 1\nwait title full\n" + steps.split("\n", 1)[1], 1024, least=32768,
            before="yes | head -n 3000000; s=$(stty -g); stty raw -echo; printf '\\033[5n'; head -c 4 > /dev/null; stty $s; ")
+    # The size of the text goes up and down between 14 and 24 pixels for each em, with letters in all four styles. What is kept of a
+    # size does not grow when it comes again: by the first reading each has been there, more than once.
+    if asked("window.faces.memory"):
+        memory("window.faces.memory", "i=0; while :; do i=$((i+1)); printf '%s \\033[1mbold\\033[3mboth\\033[22mslant\\033[m of many\\n' $i; done",
+               ["limit 60000", "wait windows 1", "resize 640 384",
+                *([*["key ctrl+shift+=", "pause 40"] * 10, *["key ctrl+shift+-", "pause 40"] * 10] * 14),
+                "wait picture", "close", "wait exit 0", ""], 512, "--history", "1", after=4, program=faced)
     # A write to the server in nearly every turn: titles of about a thousand bytes, no two alike. What a write leaves
     # behind is too little to see among pictures, of which there are only fifty a second; here it would be 100 MiB.
     memory("window.memory.of.writes", "t=0123456789; t=$t$t$t$t$t; t=$t$t$t$t; t=$t$t$t$t; i=0; "
@@ -1288,6 +1480,7 @@ while True:
                 guest.kill()
                 _, err = guest.communicate()
                 err = "hollow goes on; " + err
+            err = "".join(x for x in err.splitlines(True) if not x.endswith(DOTS))
             left = [x for x in pids if not until(lambda: not lives(x))]
             right = (guest.returncode, err) == (0, "") if name == "by.itself" else guest.returncode == 1 and err.startswith("hollow: ")
             say(f"window.server.ends.{name}", started and all(there) and right and not left,
@@ -1312,6 +1505,7 @@ while True:
             host.kill()
             host.wait()
             _, err = guest.communicate(timeout=5)
+            err = "".join(x for x in err.splitlines(True) if not x.endswith(DOTS))
             inside = int((at / "inside").read_text()) if (at / "inside").exists() else 0
             say("window.server.killed", guest.returncode == 1 and err.startswith("hollow: ") and inside > 0
                 and until(lambda: not lives(inside)),
@@ -1327,9 +1521,9 @@ while True:
     return len(named)
 
 
-def scene_of(server, at, cwd, env, program):
-    """The steps in `at` with this program in the window; answers how that ended."""
-    args = [server, "--scenario", at / "steps", at / "server", "--", *program]
+def scene_of(server, at, cwd, env, program, options=()):
+    """The steps in `at` with this program in the window, and more options for the server; answers how that ended."""
+    args = [server, *options, "--scenario", at / "steps", at / "server", "--", *program]
     try:
         got = subprocess.run([str(a) for a in args], cwd=cwd, env=env, capture_output=True, text=True, errors="replace",
                              timeout=120)
@@ -1389,6 +1583,10 @@ def idle(server, editor, ready, quiet, failures):
                                          "click left", "copy other", "key ctrl+shift+c", "wait clipboard hello", "pause 500"], []),
         # Another window was opened, and has ended.
         "idle.new.window": ("read -r x", [*first, "key ctrl+shift+n", "wait windows 2", "pause 500", "close", "wait windows 1", "pause 500"], []),
+        # In the shipped faces: each style has been seen, so all files were opened, and the size has changed.
+        "idle.faces": (r"printf 'a\033[1mb\033[3mc\033[22md\033[m \033[4me\033[m'; read -r x",
+                       [*first, "pause 500", "key ctrl+shift+=", "wait picture", "key ctrl+shift+=", "pause 500"], ["key ctrl+shift+0", "wait picture"]),
+        "idle.faces.counter": ("i=0; while :; do i=$((i+1)); echo line $i; sleep 1; done", first, []),
         # Not idle: a line a second. Without it a count that is always 0 would make every row green.
         "idle.counter": ("i=0; while :; do i=$((i+1)); echo line $i; sleep 1; done", first, []),
     }
@@ -1399,19 +1597,25 @@ def idle(server, editor, ready, quiet, failures):
     elif not editor and not WANTED:
         print("NOTE the editor was not left idle in the window: it needs --editor PATH")
 
+    faced = installed(WORK / "installed") if any(x.startswith("idle.faces") for x in rows) else None
+
     def watch(name):
         script, before, after = rows[name]
+        shown = faced if name.startswith("idle.faces") else program
         at = place()
         # A program that hangs is quiet too, so the window must still answer afterwards.
         steps = ["limit 20000", *before, "say idle", "pause 66000", "say over", f"save {at}/over.px", *after, "resize 656 400", "wait size 656 400",
                  "close", "wait exit 0", ""]
         (at / "steps").write_text(laid(steps))
-        host = subprocess.Popen([str(server), "--scenario", str(at / "steps"), str(at / "server"), "--", str(program), "-e",
+        host = subprocess.Popen([str(server), "--scenario", str(at / "steps"), str(at / "server"), "--", str(shown), "-e",
                                  "/bin/sh", "-c", "echo $PPID > ../outside; " + script], cwd=at / "home", env=variables(at),
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         clock = threading.Timer(150, host.kill)
         clock.start()
         said = host.stdout.readline()
+        if shown == program and said.endswith(DOTS):
+            # That there are no faces. One that has them may say nothing.
+            said = host.stdout.readline()
         count, span = -1, 0
         if said == "idle\n":
             # The last answers of the server may still come; after that nothing may.
@@ -1437,7 +1641,7 @@ def idle(server, editor, ready, quiet, failures):
         seen = dict(zip(rows, pool.map(watch, rows)))
     JUDGED.update(seen)
     for name, (count, got, answered) in seen.items():
-        ok = answered and (50 <= count <= 600 if name == "idle.counter" else count == 0)
+        ok = answered and (50 <= count <= 600 if name.endswith(".counter") else count == 0)
         if not ok:
             failures.append(f"native idle: {name} (got {got.strip()[-600:]!r})")
         if not quiet or not ok:
@@ -1545,10 +1749,11 @@ def main():
     WANTED.update(a.rows.split(",") if a.rows else ())
     engines = a.engine or ENGINES
     files, failures = cases()
-    got = run([sys.executable, "-I", ROOT / "tools" / "fetch-pigment", "--check"], ROOT)
-    if got.returncode != 0:
-        print(got.stdout.strip())
-        return 1
+    for name in ("pigment", "glyph"):
+        got = run([sys.executable, "-I", ROOT / "tools" / f"fetch-{name}", "--check"], ROOT)
+        if got.returncode != 0:
+            print((got.stdout + got.stderr).strip())
+            return 1
     checked = 0
     if a.family in (None, "vt"):
         home = stage("vt")
@@ -1591,6 +1796,12 @@ def main():
         parts["changes", "3"] = [x for x in named if x.startswith("paint.")]
         longer = {("changes", "300"): parts["changes", "3"], ("titles", "100"): parts["titles", "3"]}
         checked += pieces("paint", engines, parts, longer, a.quiet, failures)
+    for family in ("font", "font-picture", "font-cells", "font-lazy"):
+        if a.family in (None, family):
+            if "native" in engines:
+                checked += fonts(family, a.quiet, failures)
+            else:
+                print(f"NOTE {family} was not run: the pinned engines cannot run this font read")
     if a.family in (None, "child"):
         if "native" in engines:
             checked += whole("child", ["native"], printed("child"), a.quiet, failures)

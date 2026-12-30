@@ -1,0 +1,55 @@
+//! A style must not be opened until a cell that uses it is painted.
+
+use paint
+use vt
+
+fn row(name: str, good: bool) -> int {
+    if good {
+        print("PASS {name}")
+        return 0
+    }
+    print("FAIL {name} (got wrong result)")
+    1
+}
+
+fn write(mut t: vt.Vt, text: str) {
+    let bytes = text.bytes()
+    vt.feed(mut t, bytes, bytes.len)
+}
+
+fn main() -> !int {
+    // The fixture has Regular, but not Bold, Italic or Bold Italic.
+    let fonts = env_args()[0]
+    let at = paint.Place { left: 0, top: 0, rows: 1, cols: 20, times: 1 }
+    var c = paint.canvas(160, 18, at)?
+    let why = paint.open_fonts(mut c, fonts)
+    assert(why == "")
+    let _metrics = paint.font_metrics(mut c, 896, 1)
+    var t = vt.new(1, 20, vt.Theme {
+        foreground: 0xd0d0d0,
+        background: 0x101418,
+        cursor: 0xd0d0d0,
+        sixteen: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+    })
+    write(mut t, "\x1b[?25l\x1b[1mtemporary\x1b[2K\x1b[1G\x1b[mregular")
+    let _picture = paint.draw(mut c, t, [true], true)
+    let idle = paint.open_wanted(mut c)
+    let still = paint.font_metrics(mut c, 896, 1)
+    let one = row("font.lazy.no.style.for.erased.text", still.high == 18 && idle == "")
+    write(mut t, "\x1b[1;3m\u{250c}\u{2588}\u{2592}\x1b[m")
+    let _lines = paint.draw(mut c, t, [true], true)
+    let four = row("font.lazy.lines.are.regular", !paint.wants_faces(c))
+    write(mut t, "\x1b[3m italic")
+    let _redraw = paint.draw(mut c, t, [true], true)
+    let missing = paint.open_wanted(mut c)
+    let old = paint.font_metrics(mut c, 896, 1)
+    let two = row(
+        "font.lazy.missing.italic",
+        old.high == 16 && missing == "{fonts}/JetBrainsMono-Italic.ttf: not_found",
+    )
+    let _again = paint.draw(mut c, t, [true], true)
+    let three = row("font.lazy.warning.once", paint.open_wanted(mut c) == "")
+    paint.end(take c)
+    print("DONE font lazy")
+    if one + two + three + four == 0 then 0 else 1
+}

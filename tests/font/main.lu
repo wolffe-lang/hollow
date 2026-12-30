@@ -1,0 +1,41 @@
+//! The shipped terminal font, without a display server.
+
+use paint
+
+fn say(name: str, good: bool) -> int {
+    if good {
+        print("PASS {name}")
+        return 0
+    }
+    print("FAIL {name} (got wrong result)")
+    1
+}
+
+fn main() -> !int {
+    let args = env_args()
+    let at = paint.Place { left: 0, top: 0, rows: 1, cols: 1, times: 1 }
+    var c = paint.canvas(8, 16, at)?
+    let should_open = args[1] == "sound"
+    let accepted = paint.open_fonts(mut c, args[0])
+    let first = paint.font_metrics(mut c, 14 * 64, 1)
+    let second = paint.font_metrics(mut c, 28 * 64, 2)
+    let opened = if should_open {
+        accepted == ""
+    } else {
+        let tag = if args[1] == "missing" then "not_found" else "damaged"
+        accepted == "{args[0]}/JetBrainsMono-Regular.ttf: {tag}"
+    }
+    let failed = say("font.open.{args[1]}", opened)
+    let bad_size = if should_open {
+        say("font.metrics.scale1", first.wide == 8 && first.high == 18 && first.base == 14) +
+            say("font.metrics.scale2", second.wide == 17 && second.high == 37 && second.base == 29)
+    } else {
+        say(
+            "font.bitmap.{args[1]}",
+            first.wide == 8 && first.high == 16 && second.wide == 16 && second.high == 32,
+        )
+    }
+    paint.end(take c)
+    print("DONE font")
+    if failed + bad_size == 0 then 0 else 1
+}
