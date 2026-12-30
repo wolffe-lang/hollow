@@ -1663,6 +1663,14 @@ family = "child"
 red = ["child.login.no.full.path"]
 
 [[plant]]
+name = "take the shell from the account whatever the session says"
+file = "child/child.lu"
+within = "pub fn login("
+edits = [["value(vars, \"SHELL\")", "\"\""]]
+family = "child"
+red = ["child.login.asked"]
+
+[[plant]]
 name = "take no home from the account"
 file = "child/child.lu"
 within = "pub fn login("
