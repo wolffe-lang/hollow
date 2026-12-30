@@ -128,12 +128,29 @@ fn parse(path: str, megabytes: int, turns: int) -> !int {
 
 // ---- the picture
 
+// Colours for the worst that a table of mixed colours can meet: with "pairs" another ink and paper in every cell, with "fives" in every fifth
+// and with "sixes" in every sixth, and with "turns" two pairs by turns, a cell each. Nothing for another style.
+fn colours(style: str, r: int, c: int, turn: int) -> str {
+    let n = match style {
+        "pairs" => r * 331 + c,
+        "fives" => if c % 5 == 0 then r * 331 + c / 5 else -1,
+        "sixes" => if c % 6 == 0 then r * 331 + c / 6 else -1,
+        "turns" => c % 2,
+        _ => -1,
+    }
+    if n < 0 { return "" }
+    // The papers are dark and the inks light, and none comes again within the row.
+    let k = n * 7 + turn
+    "\x1b[38;2;{160 + k % 96};{160 + k / 96 % 96};200;48;2;{k % 61};{k / 61 % 61};40m"
+}
+
 // Every cell holds another letter than at the turn before; with the style "shade" the character of the font that
 // takes the most rectangles at the larger sizes, in another colour, and with "shades" that and the next by turns.
 fn fill(mut t: vt.Vt, style: str, turn: int) {
     var b = List[byte]()
     let shade = style == "shade" || style == "shades"
-    let first = if shade then "\x1b[3{1 + turn % 6}m" else style
+    let paired = style == "pairs" || style == "fives" || style == "sixes" || style == "turns"
+    let first = if shade then "\x1b[3{1 + turn % 6}m" else if paired then "" else style
     for r in 0..vt.rows(t) {
         for x in "\x1b[{r + 1};1H{first}".bytes() { (mut b).push(x) }
         for c in 0..vt.cols(t) {
@@ -142,6 +159,7 @@ fn fill(mut t: vt.Vt, style: str, turn: int) {
                     (mut b).push(x)
                 }
             } else {
+                if paired { for x in colours(style, r, c, turn).bytes() { (mut b).push(x) } }
                 (mut b).push((97 + (r + c + turn) % 26) as byte)
             }
         }
@@ -250,7 +268,7 @@ fn draw(
     // One row of which every cell changes.
     for turn in 0..pictures {
         region one {
-            let first = if style.starts_with("sh") then "" else style
+            let first = if style.starts_with("\x1b") then style else ""
             var text = "\x1b[{high / 2};1H{first}".bytes()
             for x in 0..wide { (mut text).push((97 + (x + turn) % 26) as byte) }
             vt.feed(mut t, text, text.len)
@@ -353,6 +371,10 @@ fn pictures(count: int, fonts: str) -> !int {
     larger = draw("\x1b[44m", "faces.paper", 1, fonts, count, mut pool)? && larger
     larger = draw("shades", "faces.shades", 1, fonts, count, mut pool)? && larger
     larger = draw("", "faces.plain.size.2", 2, fonts, count, mut pool)? && larger
+    larger = draw("pairs", "faces.pairs", 1, fonts, count, mut pool)? && larger
+    larger = draw("fives", "faces.fives", 1, fonts, count, mut pool)? && larger
+    larger = draw("sixes", "faces.sixes", 1, fonts, count, mut pool)? && larger
+    larger = draw("turns", "faces.turns", 1, fonts, count, mut pool)? && larger
     let _plain = together("", "plain", "", count, mut pool)?
     let _bold = together("\x1b[1m", "bold", "", count, mut pool)?
     let _faces = together("", "faces.plain", fonts, count, mut pool)?

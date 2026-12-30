@@ -7,7 +7,7 @@ from pathlib import Path
 
 FACES = ("Regular", "Bold", "Italic", "BoldItalic")
 INK, PAPER, CURSOR = "d0d0d0", "101418", "ffb000"
-RED, BLUE = "cc2010", "2040a0"
+RED, BLUE, GREEN, MAGENTA = "cc2010", "2040a0", "20a040", "a030a0"
 # For each size: 1/64 pixel per em, the pixels of a dot, and one cell's width, height and baseline.
 SMALL = (896, 1, 8, 18, 14)
 LARGE = (1792, 2, 17, 37, 29)
@@ -71,6 +71,21 @@ SCENES = [
     ("another.mark", SMALL, 1, 6, True, ["\x1b[?25lxe\u0301y", "\x1b[1;2He\u0300"], "11,2+8x18", [text(0, 0, "xe\u0300y")]),
     ("another.slant", SMALL, 1, 6, True, ["\x1b[?25lxgy \x1b[3mi", "\x1b[1;2Hg"], "11,2+8x18",
      [text(0, 0, "x"), text(1, 0, "g", face=2), text(2, 0, "y"), text(4, 0, "i", face=2)]),
+    # Letters that are alike are drawn as one run. It ends at another ink, paper or face, at an accent, a wide character and a line, and
+    # goes over one blank but not over two; a line under some of it does not end it.
+    ("runs", SMALL, 2, 16, True, ["\x1b[?25l\x1b[31;44mab cd\x1b[32mef\x1b[45mgh\x1b[1mij\x1b[22me\u0301kl\u2500m\r\n"
+                                  "\x1b[m\x1b[44ma b  \x1b[4mcd\x1b[24m ef\u65e5gh"], None,
+     [paper(0, 0, 7, BLUE), paper(7, 0, 9, MAGENTA), text(0, 0, "ab", RED), text(3, 0, "cd", RED), text(5, 0, "ef", GREEN), text(7, 0, "gh", GREEN),
+      text(9, 0, "ij", GREEN, face=1), text(11, 0, "e\u0301kl\u2500m", GREEN),
+      paper(0, 1, 14, BLUE), text(0, 1, "a"), text(2, 1, "b"), text(5, 1, "cd"), bar(5, 1, 0, 15, 16, 1), text(8, 1, "ef"),
+      text(10, 1, "\u65e5", columns=2), text(12, 1, "gh")]),
+    # Only a part of a run is drawn again, over what was there, in other colours and in the same.
+    ("runs.partly", SMALL, 1, 8, True, ["\x1b[?25labcdefgh", "\x1b[1;3HCDE\x1b[1;7H\x1b[31;44m x"], "19,2+48x18",
+     [text(0, 0, "abCDEf"), paper(6, 0, 2, BLUE), text(7, 0, "x", RED)]),
+    ("runs.scale2", LARGE, 1, 8, True, ["\x1b[?25l\x1b[44mabc def\x1b[m#"], None,
+     [paper(0, 0, 7, BLUE), text(0, 0, "abc"), text(4, 0, "def"), text(7, 0, "#")]),
+    ("runs.cursor", SMALL, 1, 6, True, ["abcdef\x1b[1;4H"], None,
+     [text(0, 0, "abc"), paper(3, 0, 1, INK), text(3, 0, "d", PAPER), text(4, 0, "ef")]),
     # The first letter of a style has its face opened, and all is drawn again.
     ("first.slant", SMALL, 1, 6, True, ["\x1b[?25lxgy", "\x1b[1;2H\x1b[3mg"], "0,0+53x23",
      [text(0, 0, "x"), text(1, 0, "g", face=2), text(2, 0, "y")]),

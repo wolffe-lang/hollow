@@ -26,6 +26,7 @@ within = "fn outline_cells("
 edits = [["(if look.is_bold(l) then 1 else 0)", "0"]]
 family = "font-cells"
 red = ["font.faces.pixels", "font.faces.scale2.pixels"]
+also = ["font.runs.pixels"]
 
 [[plant]]
 name = "draw lines and blocks in the style of the text"
@@ -42,7 +43,7 @@ within = "fn outline_cells("
 edits = [["pigment.rect(x, y, (papered - col) * cw, ch)", "pigment.rect(x, y, across * cw, ch)"]]
 family = "font-cells"
 red = ["font.papers.pixels"]
-also = ["font.as.if.new"]
+also = ["font.as.if.new", "font.runs.pixels"]
 
 [[plant]]
 name = "compare clusters whose numbers mean others now"
@@ -68,6 +69,60 @@ edits = [["if a & vt.ITALIC != 0 { mark", "if a & vt.ITALIC < 0 { mark"]]
 family = "font-cells"
 red = ["font.faces.pixels", "font.another.slant.pixels", "font.first.slant.pixels", "font.first.slant.damage"]
 also = ["font.another.slant.damage", "font.faces.scale2.pixels"]
+
+[[plant]]
+name = "let a run of letters go on in another ink"
+file = "paint/font.lu"
+within = "fn gather("
+edits = [[" &&\n                look.ink(l) == look.ink(first)", ""]]
+family = "font-cells"
+red = ["font.runs.pixels"]
+also = ["font.papers.pixels"]
+
+[[plant]]
+name = "let a run of letters go on over another paper"
+file = "paint/font.lu"
+within = "fn gather("
+edits = [["        if look.paper(l) != look.paper(first) { break }\n", ""]]
+family = "font-cells"
+red = ["font.runs.pixels"]
+also = ["font.runs.scale2.pixels"]
+
+[[plant]]
+name = "let a run of letters go on in another face"
+file = "paint/font.lu"
+within = "fn gather("
+edits = [[" &&\n                look.is_bold(l) == look.is_bold(first)", ""]]
+family = "font-cells"
+red = ["font.runs.pixels"]
+also = ["font.as.if.new", "font.faces.pixels", "font.faces.scale2.pixels"]
+
+[[plant]]
+name = "draw an accent as its letter alone"
+file = "paint/font.lu"
+within = "fn is_plain("
+edits = [[" && !look.is_joined(l)", ""]]
+family = "font-cells"
+red = ["font.runs.pixels"]
+also = ["font.a.mark.on.a.space.pixels", "font.another.mark.pixels", "font.another.number.pixels", "font.scale2.pixels"]
+
+[[plant]]
+name = "close up the blank in a run of letters"
+file = "paint/font.lu"
+within = "fn gather("
+edits = [["            if past < at { (mut c.s.letters).push(32 as byte) }\n", ""]]
+family = "font-cells"
+red = ["font.runs.pixels"]
+also = ["font.as.if.new", "font.papers.pixels", "font.runs.scale2.pixels"]
+
+[[plant]]
+name = "underline only the first letter of a run"
+file = "paint/font.lu"
+within = "fn outline_cells("
+edits = [["for i in col..next { rule(mut c, row, i) }", "for i in col..col + 1 { rule(mut c, row, i) }"]]
+family = "font-cells"
+red = ["font.runs.pixels"]
+also = ["font.as.if.new", "font.cursor.bar.pixels", "font.cursor.underline.pixels", "font.lines.pixels", "font.lines.scale2.pixels"]
 
 [[plant]]
 name = "draw a wave as a line"

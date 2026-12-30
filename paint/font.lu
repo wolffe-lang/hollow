@@ -34,8 +34,8 @@ struct Faces {
     faces: List[int],
     size: int,
     cell: FontMetrics,
-    // Each character of one byte as a text.
-    ascii: List[str],
+    // The letters of one run.
+    letters: List[byte],
     // The styles that the last picture lacked, a bit for each.
     wanted: int,
     // What `vt.renumbered` said at the last picture.
@@ -50,7 +50,7 @@ fn no_faces() -> Faces {
         faces: [-1, -1, -1, -1],
         size: 0,
         cell: FontMetrics { wide: 0, high: 0, base: 0 },
-        ascii: List[str](),
+        letters: List[byte](),
         wanted: 0,
         renumbered: 0,
     }
@@ -71,11 +71,6 @@ pub fn open_fonts(mut c: Canvas, dir: str) -> str {
     c.s.dir = copy dir
     let wrong = open_style(mut c.s, 0)
     if wrong != "" { return wrong }
-    for i in 0..128 {
-        var single = List[byte]()
-        (mut single).push(i as byte)
-        (mut c.s.ascii).push(str_from_utf8(single) else "")
-    }
     look.see_faces(mut c.shown, true)
     outline_size(mut c, USUAL_SIZE * 64)
     ""
@@ -157,6 +152,59 @@ fn give_up(mut c: Canvas) {
     c.behind = -1
 }
 
+// Whether glyph can draw this cell together with others: one printable character of ASCII in one column.
+fn is_plain(l: look.Look) -> bool {
+    let code = look.code(l)
+    code >= 32 && code < 127 && look.columns(l) == 1 && !look.is_joined(l)
+}
+
+fn is_blank(l: look.Look) -> bool {
+    look.columns(l) == 1 && (look.code(l) == 0 || look.code(l) == 32) && !look.is_joined(l)
+}
+
+// Of the letters at `col` and after it, those that have its ink, paper and face, up to `end`, are put into `letters`. One blank between two
+// letters goes with them, whatever its ink. Answers where the next cell is.
+fn gather(mut c: Canvas, row: int, col: int, end: int) -> int {
+    let first = look.drawn(c.shown, row, col)
+    (mut c.s.letters).reset()
+    var at = col
+    var past = col
+    while at < end {
+        let l = look.drawn(c.shown, row, at)
+        if look.paper(l) != look.paper(first) { break }
+        if is_blank(l) {
+            if past < at { break }
+        } else {
+            let alike = is_plain(l) &&
+                look.ink(l) == look.ink(first) &&
+                look.is_bold(l) == look.is_bold(first) &&
+                look.is_italic(l) == look.is_italic(first)
+            if !alike { break }
+            if past < at { (mut c.s.letters).push(32 as byte) }
+            (mut c.s.letters).push(look.code(l) as byte)
+            past = at + 1
+        }
+        at += 1
+    }
+    past
+}
+
+// The lines and the cursor over a cell.
+fn rule(mut c: Canvas, row: int, col: int) {
+    let l = look.drawn(c.shown, row, col)
+    if !look.has_bars(l) { return }
+    let x = c.at.left + col * c.s.cell.wide
+    let y = c.at.top + row * c.s.cell.high
+    for b in look.rules(l, c.s.cell.wide, c.s.cell.high, c.s.cell.base, c.at.times) {
+        pigment.fill(
+            mut c.b,
+            pigment.area(c.b),
+            pigment.rect(x + b.x, y + b.y, b.w, b.h),
+            colour(b.colour),
+        )
+    }
+}
+
 // The cells `run` of a row, as they are in `shown`, over a picture that is `clean` if it has the usual paper there
 // already. Characters whose face is missing are left out, and it is noted.
 fn outline_cells(mut c: Canvas, t: vt.Vt, row: int, run: look.Run, clean: bool) {
@@ -165,10 +213,6 @@ fn outline_cells(mut c: Canvas, t: vt.Vt, row: int, run: look.Run, clean: bool) 
     let ch = c.s.cell.high
     let y = c.at.top + row * ch
     let usual = c.behind
-    if !clean {
-        let there = pigment.rect(c.at.left + run.from * cw, y, (run.to - run.from) * cw, ch)
-        pigment.fill(mut c.b, all, there, colour(usual))
-    }
     var col = run.from
     var papered = col
     // Most cells have the style and the colour of the one before.
@@ -185,19 +229,50 @@ fn outline_cells(mut c: Canvas, t: vt.Vt, row: int, run: look.Run, clean: bool) 
         }
         let x = c.at.left + col * cw
         let paper = look.paper(l)
-        if paper != usual && col >= papered {
+        // Most cells hold a letter whose paper is known. Letters that are alike are drawn at once, each with its paper.
+        if !is_blank(l) && is_plain(l) {
+            let own = (if look.is_bold(l) then 1 else 0) + (if look.is_italic(l) then 2 else 0)
+            if own != style {
+                style = own
+                face = face_of(mut c, style)
+            }
+            let next = gather(mut c, row, col, run.to)
+            if face >= 0 {
+                let n = c.s.letters.len
+                glyph.draw_cells_on(
+                    mut c.b,
+                    all,
+                    x,
+                    y,
+                    mut c.s.book,
+                    face,
+                    c.s.letters,
+                    0,
+                    n,
+                    1,
+                    colour(look.ink(l)),
+                    colour(paper),
+                )
+            }
+            for i in col..next { rule(mut c, row, i) }
+            col = next
+            continue
+        }
+        if (paper != usual || !clean) && col >= papered {
             // One rectangle for all that follow with the same paper.
             papered = col + across
             while papered < run.to {
                 let next = look.drawn(c.shown, row, papered)
                 let more = look.columns(next)
-                if more == 0 || look.paper(next) != paper { break }
+                if more == 0 || look.paper(next) != paper || !is_blank(next) && is_plain(next) {
+                    break
+                }
                 papered += more
             }
             pigment.fill(mut c.b, all, pigment.rect(x, y, (papered - col) * cw, ch), colour(paper))
         }
         let code = look.code(l)
-        if code != 0 {
+        if !is_blank(l) {
             if look.ink(l) != inks {
                 inks = look.ink(l)
                 ink = colour(inks)
@@ -212,35 +287,13 @@ fn outline_cells(mut c: Canvas, t: vt.Vt, row: int, run: look.Run, clean: bool) 
                 style = wanted
                 face = face_of(mut c, style)
             }
-            if face < 0 {
-                // The picture is given up, once it is known what else it lacks.
-            } else if code < 128 && !look.is_joined(l) {
-                glyph.draw_cell(
-                    mut c.b,
-                    all,
-                    x,
-                    y,
-                    mut c.s.book,
-                    face,
-                    c.s.ascii[code],
-                    across,
-                    ink,
-                )
-            } else {
+            // Without one the picture is given up, once it is known what else it lacks.
+            if face >= 0 {
                 let text = vt.cell_text(t, vt.seen(t, row, col))
                 glyph.draw_cell(mut c.b, all, x, y, mut c.s.book, face, text, across, ink)
             }
         }
-        if look.has_bars(l) {
-            for b in look.rules(l, cw, ch, c.s.cell.base, c.at.times) {
-                pigment.fill(
-                    mut c.b,
-                    all,
-                    pigment.rect(x + b.x, y + b.y, b.w, b.h),
-                    colour(b.colour),
-                )
-            }
-        }
+        rule(mut c, row, col)
         col += across
     }
 }
