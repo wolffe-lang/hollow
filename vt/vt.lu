@@ -282,6 +282,11 @@ pub fn modes(t: Vt) -> Modes {
     }
 }
 
+/// A name as a title can show it: without control characters, and no longer than a title may be.
+pub fn as_title(name: str) -> str {
+    title_from(name.bytes(), 0)
+}
+
 /// The title a program set, or nothing.
 pub fn title(t: Vt) -> str {
     str_from_utf8(copy t.title) else ""

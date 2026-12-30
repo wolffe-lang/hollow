@@ -75,6 +75,9 @@ begins with it. The shell and the home are `$SHELL` and `$HOME` where those are 
 home cannot be entered, the shell begins in `/` with `HOME=/`, and the window says so. Nothing may follow `--login`; `--history`
 may stand before it.
 
+The title is what the program sets (`OSC 0` or `OSC 2`). Until it sets one, and when it sets an empty one, a window with your shell is called
+`hollow`, and one opened with `-e` has the name of its program.
+
 Ctrl+Shift+N opens another window with your shell, in the directory your shell is in if it says so (`OSC 7`,
 which many do) and otherwise where this hollow was started. It is a process of its own:
 neither window ends with the other. There are no tabs and no splits, and there will be none: the desktop arranges windows. The cursor does not blink.

@@ -180,6 +180,8 @@ struct Hollow {
     started: bool,
     t: vt.Vt,
     y: keys.Typist,
+    // The title while the program has set none, and the one the server has.
+    called: str,
     title: List[byte],
     // The mouse. Where it is, in pixels; whether its button selects; how many clicks there were in one place and when the
     // last was; and when the view moves next because it is held beyond an edge, or -1.
@@ -387,7 +389,7 @@ fn same(a: List[byte], b: List[byte]) -> bool {
 fn retitle(mut h: Hollow) {
     if horizon.wants_write(h.k) { return }
     let set = vt.title(h.t)
-    let now = if set == "" then "hollow" else set
+    let now = if set == "" then copy h.called else set
     let b = now.bytes()
     if same(b, h.title) { return }
     (mut h.title).reset()
@@ -1475,7 +1477,7 @@ fn open_window(mut h: Hollow) {
     let desk = horizon.root_desk(h.k.client)
     h.surface = horizon.desk_make_surface(mut h.k.client, desk)
     h.window = horizon.desk_make_window(mut h.k.client, desk, h.surface)
-    let _title = horizon.window_title(mut h.k.client, h.window, "hollow")
+    let _title = horizon.window_title(mut h.k.client, h.window, h.called)
     let _id = horizon.window_app_id(mut h.k.client, h.window, "hollow")
     let _behind = horizon.window_background(mut h.k.client, h.window, theme().background)
     let _strip = horizon.window_own_strip(mut h.k.client, h.window)
@@ -1501,7 +1503,14 @@ fn one_cell() -> paint.Place {
     paint.Place { left: 0, top: 0, rows: 1, cols: 1, times: 1 }
 }
 
-fn show(program: str, take argv: List[str], home: str, history: int, said: str) -> int {
+fn show(
+    program: str,
+    take argv: List[str],
+    called: str,
+    home: str,
+    history: int,
+    said: str,
+) -> int {
     let k = horizon.connect("hollow", ["core", "clipboard"]) else |e| {
         let why = match e {
             no_server => "there is no display server",
@@ -1592,7 +1601,8 @@ fn show(program: str, take argv: List[str], home: str, history: int, said: str) 
         started: false,
         t: t,
         y: keys.typist(),
-        title: "hollow".bytes(),
+        called: copy called,
+        title: called.bytes(),
         mouse_x: 0,
         mouse_y: 0,
         selects: false,
@@ -1673,6 +1683,13 @@ fn history_size(s: str) -> int {
     if v == 0 then -2 else v * 1048576
 }
 
+// What a window is called that was opened for this program alone, until the program says better.
+fn name_of(program: str) -> str {
+    let parts = program.split("/")
+    let name = vt.as_title(parts[parts.len - 1])
+    if name == "" then "hollow" else name
+}
+
 fn main() -> int {
     let given = env.args()
     var history = vt.USUAL_HISTORY
@@ -1692,7 +1709,7 @@ fn main() -> int {
     if args.len > 1 && args[0] == "-e" && history != -2 {
         var asked = List[str]()
         for i in 1..args.len { (mut asked).push(copy args[i]) }
-        return show(args[1], take asked, "", history, said)
+        return show(args[1], take asked, name_of(args[1]), "", history, said)
     }
     let login = args.len == 1 && args[0] == "--login"
     if args.len > 0 && !login || history == -2 {
@@ -1705,9 +1722,9 @@ fn main() -> int {
     if login {
         let l = child.login(env.vars(), accounts, uid)
         (mut name).push(copy l.name)
-        return show(l.program, take name, l.home, history, said)
+        return show(l.program, take name, "hollow", l.home, history, said)
     }
     let shell = child.shell(env.vars(), accounts, uid)
     (mut name).push(copy shell)
-    show(shell, take name, "", history, said)
+    show(shell, take name, "hollow", "", history, said)
 }

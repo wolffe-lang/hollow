@@ -76,7 +76,7 @@ name = "window.program.not.found"
 run = ["-e", "/nowhere/at/all"]
 steps = '''
 wait windows 1
-wait title hollow
+wait title all
 pause 300
 wait windows 1
 close

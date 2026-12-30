@@ -579,8 +579,8 @@ def window(server, keep, editor, ready, quiet, failures):
                  "draw": ["cell 0 0 H d0d0d0 101418", "cell 0 1 i d0d0d0 101418", "cell 0 3 r d05050 101418 bold",
                           "cell 29 104 # 101418 60a860", "cell 2 0 > d0d0d0 101418", "fill 8 32 8 16 d0d0d0"]}
         # The title is in the middle of the strip, with 12 pixels over and under it. What the server draws there is not in the memory.
-        head = {"name": "strip", "size": [849, STRIP], "corner": [400, 12], "behind": "101418", "input": "",
-                "draw": [f"cell 0 {c} {x} d0d0d0 101418" for c, x in enumerate("hollow")]}
+        head = {"name": "strip", "size": [849, STRIP], "corner": [416, 12], "behind": "101418", "input": "",
+                "draw": [f"cell 0 {c} {x} d0d0d0 101418" for c, x in enumerate("sh")]}
         want = b""
         for some in (head, scene):
             got = drawer["picture"](some, drawer["font"]())
@@ -766,8 +766,8 @@ def window(server, keep, editor, ready, quiet, failures):
             said = scene_of(server, at, at / "home", variables(at), [sys.executable, "-I", ROOT / "tests/window/relay.py", what, at / "relay",
                                                                      program, "-e", "/bin/sh", "-c", "read x"])
             # The strip, right of the buttons and left of the round corner, and the first row of cells.
-            head = {"size": [849, STRIP], "corner": [400, 12], "behind": "101418",
-                    "draw": [f"cell 0 {c} {x} {ink} 101418" for c, x in enumerate("hollow")]}
+            head = {"size": [849, STRIP], "corner": [416, 12], "behind": "101418",
+                    "draw": [f"cell 0 {c} {x} {ink} 101418" for c, x in enumerate("sh")]}
             cells = {"size": [849, 16], "corner": [SIDE, 0], "behind": "101418",
                      "draw": ["fill 0 0 8 16 d0d0d0", *(["fill 1 1 6 14 101418"] if name == "without" else [])]}
             why, spots = "", []
@@ -999,6 +999,24 @@ def window(server, keep, editor, ready, quiet, failures):
         where = (at / "where").read_text().splitlines() if (at / "where").exists() else []
         for i, (name, want) in enumerate(zip(said, [at / "home" / "a b"] * 2 + [at / "home"] * 2)):
             say(f"window.where.{name}", len(where) == 4 and where[i] == str(want), f"{where}; {got}")
+        shutil.rmtree(at, ignore_errors=True)
+
+    if asked("window.title.*"):
+        # The title until the program sets one, and after it took its own back: the last part of the program's path. What a title may not
+        # hold is not in it. The server compares the whole of it.
+        at = place()
+        odd = at / "home" / "od\x07d\x1b na\u00efve\u009b"
+        odd.symlink_to("/bin/sh")
+        script = "read -r x; printf '\\033]2;2.txt\\007'; read -r x; printf '\\033]2;\\007'; read -r x"
+        for name, args, steps in (
+                ("of.program", ["-e", odd, "-c", "read -r x"], ["wait title odd na\u00efve"]),
+                ("given.back", ["-e", "/bin/sh", "-c", script],
+                 ["wait title sh", "type x\\n", "wait title 2.txt", "type x\\n", "wait title sh"])):
+            shutil.rmtree(at / "server", ignore_errors=True)
+            (at / "server").mkdir(mode=0o700)
+            (at / "steps").write_text(laid(["limit 5000", "wait windows 1", *steps, "close", "wait exit 0", ""]))
+            said = scene_of(server, at, at / "home", variables(at), [program, *args])
+            say(f"window.title.{name}", said.startswith("exit 0 "), said)
         shutil.rmtree(at, ignore_errors=True)
 
     if asked("window.new.missing", "window.new.held"):

@@ -1201,7 +1201,7 @@ family = "paint"
 red = ["lay.is.told"]
 
 # Without this line the strip is drawn again only for another size, scale or focus. So each picture shows the title of the last of
-# those: "hollow" in `title`, `new.title`, `long` and `background`, whose new colour has all of the window painted but the old strip laid
+# those: "sh" in `title`, `new.title`, `long` and `background`, whose new colour has all of the window painted but the old strip laid
 # over it, and "named" in `select` and `moves`. `larger.text` comes with another size, which draws the title that there is.
 [[plant]]
 name = "keep the old title in the strip"
@@ -1217,6 +1217,42 @@ also = [
     "window.strip.select",
     "window.strip.title",
 ]
+
+[[plant]]
+name = "call every window hollow"
+file = "hollow.lu"
+within = "fn retitle("
+edits = [["copy h.called", "\"hollow\""]]
+family = "window"
+red = ["window.title.of.program", "window.title.given.back"]
+also = [
+    "window.first.with.the.keyboard",
+    "window.first.without.the.keyboard",
+    "window.pixels.arrive",
+    "window.program.not.found",
+]
+
+[[plant]]
+name = "show the whole path of a program"
+file = "hollow.lu"
+within = "fn name_of("
+edits = [["parts[parts.len - 1]", "program"]]
+family = "window"
+red = ["window.title.of.program", "window.title.given.back"]
+also = [
+    "window.first.with.the.keyboard",
+    "window.first.without.the.keyboard",
+    "window.pixels.arrive",
+    "window.program.not.found",
+]
+
+[[plant]]
+name = "leave control characters in the name of a program"
+file = "hollow.lu"
+within = "fn name_of("
+edits = [["vt.as_title(parts[parts.len - 1])", "copy parts[parts.len - 1]"]]
+family = "window"
+red = ["window.title.of.program"]
 
 [[plant]]
 name = "lay no title over a picture that was begun anew"
