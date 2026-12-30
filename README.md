@@ -4,8 +4,8 @@ The terminal of aurora, a desktop for [PAX](https://github.com/wolffe-lang/pax),
 [wolf](https://github.com/wolffe-lang/wolf-lang). One window, one shell: programs write to it as to any terminal, and it
 draws the cells.
 
-**Status: early.** A shell runs in a window: hollow draws its cells in an 8x16 bitmap font, each dot one pixel or more, tells it its size, and sends it
-the keys. The [yew](https://github.com/wolffe-lang/yew) editor runs correctly against the same terminal without a window, and
+**Status: early.** A shell runs in a window: hollow draws its cells in JetBrains Mono, with real bold and italic letters, tells it its size, and
+sends it the keys. The [yew](https://github.com/wolffe-lang/yew) editor runs correctly against the same terminal without a window, and
 what it wrote there is shown in a window pixel for pixel. The wheel and Shift with PageUp, PageDown, Home
 and End show what left the screen, and the mouse selects text, which can be copied to other windows, and theirs pasted here. Programs do not get the mouse, and nothing has run on PAX.
 
@@ -55,9 +55,20 @@ there, your program gets no keys; it is not told anything, and goes on writing.
 ## Text size
 
 Ctrl+Shift and `+` makes the text a step larger, `-` a step smaller, and 0 gives it its usual size again; the keypad's do the
-same. The window keeps its size and holds fewer rows and columns, which your program is told. The font has 8 by 16 dots for a
-character, so a step is a whole pixel for each dot: the first doubles the text. The usual size follows the scale of the
-display. The size is the window's own and is not remembered.
+same. The window keeps its size and holds fewer rows and columns, which your program is told. A step is one pixel for each em, times the
+scale of the display, and the usual size is 14 of them: cells of 8 by 18 pixels. On a display of scale 2 the letters are drawn
+from their outlines at twice the size, with cells of 17 by 37. The size is the window's own and is not remembered.
+
+## The font
+
+hollow reads four files, `JetBrainsMono-Regular.ttf`, `-Bold.ttf`, `-Italic.ttf` and `-BoldItalic.ttf` of version 2.304, from
+`/usr/share/fonts/jetbrains-mono`. It looks nowhere else, keeps nothing on the disk, and takes only the files as they were published. The
+regular one is read when the window opens and each other one when its style is first on the screen. The font is not a part of hollow:
+whoever installs it installs its licence, the SIL Open Font License, beside it. [glyph](https://github.com/wolffe-lang/glyph)
+has all of them under `fonts/jetbrains-mono`.
+
+Without a file, or with one that was changed, the window has a font of 8 by 16 dots that is built in, and hollow says so once on standard error. A step
+of the text size is then a whole pixel for each dot. The title is always drawn in that font. A character that the font lacks is a box.
 
 `hollow --login` starts your shell as a login shell, which reads your profile, in your home directory. A session on the desktop
 begins with it. The shell and the home are `$SHELL` and `$HOME` where those are full paths, and otherwise those of your account. If the
@@ -76,7 +87,7 @@ The manifest names what a program may do, and each capability has one reason:
 |---|---|
 | `env` | the shell, the home directory and the display server's address come from the environment |
 | `exec` | the shell runs on a terminal of its own, and hollow waits for its end |
-| `fs` | the user's shell in `/etc/passwd`, the terminal's end, and the memory for pictures |
+| `fs` | the user's shell in `/etc/passwd`, the font, the terminal's end, and the memory for pictures |
 | `net` | the display server's socket on this machine; hollow opens no other connection |
 | `ffi` | it comes with [pigment](https://github.com/wolffe-lang/pigment), which draws the cells: that library calls the C library for memory and for mapping the pictures, and asks it of every program that uses it. hollow's own files contain no foreign call and no `unsafe`, which `tools/check-source` enforces |
 
@@ -85,6 +96,7 @@ The manifest names what a program may do, and each capability has one reason:
 ```sh
 python3 -I tools/fetch-toolchain     # the pinned wolf and lupin, into .wolf-bin/
 python3 -I tools/fetch-pigment       # the library that draws, at the commit in pins/pigment
+python3 -I tools/fetch-glyph         # the library that draws letters from outlines, at the commit in pins/glyph
 python3 -I tools/check-source        # licences, copied files, formatting, no raw memory
 python3 -I tools/check-rows          # every row, on every engine that can run it
 python3 -I tools/build               # hollow itself, into .work/release/; with --static, on Linux, one that needs no libraries

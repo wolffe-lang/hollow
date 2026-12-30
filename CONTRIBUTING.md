@@ -22,7 +22,8 @@ turns red must be exactly what the fault names in `red` and `also`. That runs ea
 Most rows are cases: text files in `tests/cases/` with a screen size, the bytes a program sends, and the picture that must
 result. [tests/cases/README.md](tests/cases/README.md) has the form. An expected picture is worked out by hand from the
 documents. It is never copied from what hollow drew. The same holds for the pictures of `paint/`: `tools/draw-goldens` draws
-them from a description written by hand and the font file.
+them from a description written by hand and the font file. What the shipped faces must look like is described in
+`tests/font-cells/scenes.py`, and drawn by glyph's own second drawer, in Python.
 
 There is one exception. `tests/session/editor.golden` is what hollow showed while the editor ran, since nobody can work out ten
 screens of an editor by hand. Each was checked against what the keys should have done before it was recorded, two builds of the
@@ -40,8 +41,9 @@ Every sequence in `tests/cases/SET` must be named by a case, and `tools/check-ro
   character is. Change it there. `tools/check-source` compares copied files with the digests in the `PIN` beside them.
 - `horizon/` is copied from [horizon](https://github.com/wolffe-lang/horizon): the generated client of the display protocol and
   its socket. hollow never reads or writes the protocol's bytes itself.
-- `look/` says what a cell looks like, and `paint/` draws it. Only `paint/` calls [pigment](https://github.com/wolffe-lang/pigment),
-  whose commit and digest are in `pins/pigment`.
+- `look/` says what a cell looks like, and `paint/` draws it. Only `paint/` calls [pigment](https://github.com/wolffe-lang/pigment)
+  and [glyph](https://github.com/wolffe-lang/glyph), whose commits and digests are in `pins/`. `fontfiles/` reads the installed
+  faces and refuses any that is not as it was published.
 - `pace/` says how many cells fit and when a picture is due. `hollow.lu` is the window and its loop: each turn has a region of
   its own for memory, so what outlives a turn is kept as numbers and bytes in lists made before it.
 - hollow's own files contain no `unsafe`, no `extern` and no `import c`.
