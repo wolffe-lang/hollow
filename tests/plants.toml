@@ -34,7 +34,6 @@ within = "fn outline_cells("
 edits = [["code >= LINES && code <= BLOCKS_END", "code < 0"]]
 family = "font-lazy"
 red = ["font.lazy.lines.are.regular"]
-also = ["font.lazy.missing.italic"]
 
 [[plant]]
 name = "give a stretch of one paper to its first cell only"
@@ -43,6 +42,7 @@ within = "fn outline_cells("
 edits = [["pigment.rect(x, y, (papered - col) * cw, ch)", "pigment.rect(x, y, across * cw, ch)"]]
 family = "font-cells"
 red = ["font.papers.pixels"]
+also = ["font.as.if.new"]
 
 [[plant]]
 name = "compare clusters whose numbers mean others now"
@@ -343,6 +343,10 @@ edits = [["(75 * radius + 255) / 256", "0"]]
 family = "pace"
 red = ["fit.under.a.title.bar", "fit.large.corners", "fit.least"]
 also = [
+    "fit.font.14",
+    "fit.font.new.window",
+    "fit.font.tiny.clips",
+    "fit.font.zoom",
     "fit.size.3.with.corners",
     "fit.size.least",
     "fit.size.tiny",
@@ -380,6 +384,14 @@ edits = [["if h.started {", "if false {"]]
 family = "window"
 red = ["window.resize"]
 also = [
+    "window.faces.again",
+    "window.faces.larger",
+    "window.faces.lost",
+    "window.faces.lost.dots",
+    "window.faces.scale.2",
+    "window.faces.scale.3",
+    "window.faces.told",
+    "window.faces.usual",
     "window.find.closed",
     "window.find.found",
     "window.find.last.row",
@@ -449,7 +461,7 @@ within = "fn show("
 edits = [["region one { turn(mut h) }", "turn(mut h)"]]
 family = "window"
 red = ["window.memory.stays"]
-also = ["window.memory.history", "window.memory.of.writes", "window.titles.wait.for.the.server", "window.copy.memory*"]
+also = ["window.memory.history", "window.memory.of.writes", "window.titles.wait.for.the.server", "window.copy.memory*", "window.faces.memory"]
 
 [[plant]]
 name = "forget the second half of a wide character"
@@ -675,7 +687,9 @@ within = "fn settle("
 edits = [["            rows: h.fit.rows,", "            rows: was.rows,"]]
 family = "window"
 red = ["window.replay.larger"]
+# With fewer rows than before hollow ends at its next picture. A scene of the faces may be over by then.
 also = [
+    "window.faces.*",
     "window.find.closed",
     "window.find.found",
     "window.find.last.row",
@@ -729,7 +743,7 @@ within = "pub fn wait("
 edits = [["{ return -1 }", "{ return 1000 }"]]
 family = "idle"
 red = ["idle.start", "idle.typed", "idle.flood", "idle.hidden", "idle.forgotten.update", "idle.hidden.update"]
-also = ["idle.finding", "idle.history", "idle.new.window", "idle.selecting", "idle.size", "idle.look", "idle.clipboard"]
+also = ["idle.finding", "idle.history", "idle.new.window", "idle.selecting", "idle.size", "idle.look", "idle.clipboard", "idle.faces"]
 
 [[plant]]
 name = "look again and again after a forgotten update"
@@ -756,7 +770,7 @@ also = [
     "idle.new.window",
     "idle.selecting",
     "idle.size",
-    "idle.typed", "idle.look", "idle.clipboard",
+    "idle.typed", "idle.look", "idle.clipboard", "idle.faces", "idle.faces.counter",
 ]
 
 [[plant]]
@@ -876,7 +890,7 @@ within = "fn make_room("
 edits = [["else k.size)", "else k.size * 512)"]]
 family = "window"
 red = ["window.memory.short.history"]
-also = ["window.memory.history", "window.memory.stays*", "window.copy.memory*"]
+also = ["window.memory.history", "window.memory.stays*", "window.copy.memory*", "window.faces.memory"]
 
 [[plant]]
 name = "forget how far a row was written"
@@ -1142,7 +1156,7 @@ within = "fn edges("
 edits = [["if strip > upper then strip else upper", "upper"]]
 family = "pace"
 red = ["strip.fit", "strip.least", "strip.usual.size"]
-also = ["strip.*"]
+also = ["strip.*", "fit.font.14", "fit.font.new.window", "fit.font.scale2", "fit.font.zoom"]
 
 [[plant]]
 name = "keep a margin for corners that end in the strip"
@@ -1340,6 +1354,13 @@ within = "fn settle("
 edits = [["    vt.text_cells(mut h.t, h.fit.cell_wide, h.fit.cell_high)\n", ""]]
 family = "window"
 red = ["window.size.told"]
+also = [
+    "window.faces.lost",
+    "window.faces.lost.dots",
+    "window.faces.scale.2",
+    "window.faces.scale.3",
+    "window.faces.told",
+]
 
 [[plant]]
 name = "tell the system the smallest cell"
@@ -1348,6 +1369,13 @@ within = "fn settle("
 edits = [["cell_wide(h), cell_high(h)", "vt.CELL_WIDE, vt.CELL_HIGH"]]
 family = "window"
 red = ["window.size.told"]
+also = [
+    "window.faces.lost",
+    "window.faces.lost.dots",
+    "window.faces.scale.2",
+    "window.faces.scale.3",
+    "window.faces.told",
+]
 
 [[plant]]
 name = "leave the least window as it was for larger text"
@@ -1356,6 +1384,7 @@ within = "fn enlarge("
 edits = [["    tell_least(mut h)", ""]]
 family = "window"
 red = ["window.size.told"]
+also = ["window.faces.told"]
 
 [[plant]]
 name = "find the cell under the pointer by the smallest text"

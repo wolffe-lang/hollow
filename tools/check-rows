@@ -33,6 +33,7 @@ The family `idle` needs the server too. It leaves hollow alone in several states
 import argparse
 import collections
 import concurrent.futures
+import contextlib
 import ctypes
 import fcntl
 import hashlib
@@ -1278,7 +1279,7 @@ def window(server, keep, editor, ready, quiet, failures):
                                  pass_fds=[line.fileno()],
                                  env={**variables(at), "HORIZON_SOCKET": "/nowhere", "HORIZON_FD": str(line.fileno())})
         line.close()
-        told, _ = host.communicate(timeout=30)
+        told = farewell(host, 30)
         try:
             _, err = guest.communicate(timeout=5)
         except subprocess.TimeoutExpired:
@@ -1310,7 +1311,7 @@ def window(server, keep, editor, ready, quiet, failures):
         early = resident(outside) if outside else 0
         time.sleep(6)
         late = resident(outside) if outside else 0
-        said, _ = host.communicate(timeout=60)
+        said = farewell(host, 60, outside)
         say(name, host.returncode == 0 and (not least or least < early < least + 16384) and 0 < late < early + most,
             f"{early} KiB, 6 s later {late} KiB; exit {host.returncode} {said}")
         shutil.rmtree(at, ignore_errors=True)
@@ -1355,7 +1356,7 @@ def window(server, keep, editor, ready, quiet, failures):
     # size does not grow when it comes again: by the first reading each has been there, more than once.
     if asked("window.faces.memory"):
         memory("window.faces.memory", "i=0; while :; do i=$((i+1)); printf '%s \\033[1mbold\\033[3mboth\\033[22mslant\\033[m of many\\n' $i; done",
-               ["limit 60000", "wait windows 1", "resize 640 384",
+               ["limit 20000", "wait windows 1", "resize 640 384",
                 *([*["key ctrl+shift+=", "pause 40"] * 10, *["key ctrl+shift+-", "pause 40"] * 10] * 14),
                 "wait picture", "close", "wait exit 0", ""], 512, "--history", "1", after=4, program=faced)
     # A write to the server in nearly every turn: titles of about a thousand bytes, no two alike. What a write leaves
@@ -1386,11 +1387,7 @@ def window(server, keep, editor, ready, quiet, failures):
         heard = until((at / "said").exists, seconds=40)
         late = resident(outside) if outside else 0
         host.send_signal(signal.SIGCONT)
-        try:
-            said, _ = host.communicate(timeout=70)
-        except subprocess.TimeoutExpired:
-            host.kill()
-            said, _ = host.communicate()
+        said = farewell(host, 70, outside)
         say("window.titles.wait.for.the.server", host.returncode == 0 and heard and 0 < late < early + 1024,
             f"{early} KiB, after the titles {late} KiB; all heard: {heard}; exit {host.returncode} {said}")
         shutil.rmtree(at, ignore_errors=True)
@@ -1530,6 +1527,22 @@ def scene_of(server, at, cwd, env, program, options=()):
         return f"exit {got.returncode} {got.stdout} {got.stderr}"
     except subprocess.TimeoutExpired:
         return "no end after 120 s"
+
+
+def farewell(host, seconds, outside=0):
+    """What the server said until it ended. One that does not end is stopped, and hollow with it when its number is given: then
+    this row fails by its own judgement, and those after it are still asked."""
+    try:
+        return host.communicate(timeout=seconds)[0]
+    except subprocess.TimeoutExpired:
+        host.kill()
+        if outside:
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(outside, signal.SIGKILL)
+    try:
+        return f"no end after {seconds} s; {host.communicate(timeout=5)[0]}"
+    except subprocess.TimeoutExpired:
+        return f"no end after {seconds} s, and hollow goes on"
 
 
 def switches(pid):
