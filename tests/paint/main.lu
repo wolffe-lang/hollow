@@ -305,7 +305,7 @@ fn lays() -> () ! {no_memory} {
     paint.end(take c)
 }
 
-// One title after another in a strip of one size: that takes no new bitmap, and nothing is left of the title before.
+// One title after another in a strip of one size: nothing is left of the title before.
 fn titles(turns: int) -> () ! {no_memory} {
     var c = paint.canvas(WIDE, 16, paint.Place { left: 0, top: 0, rows: 1, cols: 1, times: 1 })?
     var wrong: int = 0
@@ -323,9 +323,6 @@ fn titles(turns: int) -> () ! {no_memory} {
         paint.end(take fresh)
     }
     check("titles.as.if.new", wrong == 0, "{wrong} pixels")
-    check("titles.take.one.bitmap", paint.taken(c) == 1, "{paint.taken(c)}")
-    paint.resize(mut c, WIDE + 1, 16, paint.Place { left: 0, top: 0, rows: 1, cols: 1, times: 1 })?
-    check("titles.of.another.size", paint.taken(c) > 1, "{paint.taken(c)}")
     paint.end(take c)
 }
 
@@ -369,12 +366,63 @@ fn resizes() -> () ! {no_memory} {
     paint.end(take c)
 }
 
+// One canvas that takes many sizes, often two before anything is drawn, and gives back what it does not need now and then. After each picture
+// all of it is what a new canvas of that size would have, the spare pixels at the edges too. No picture takes more than 65,536 bytes with a
+// quarter to spare: beyond that lupin 0.1.64 and the checked machine lose track of a block of C's (wolf-lang#1575).
+fn many_sizes(turns: int) -> () ! {no_memory} {
+    var c = paint.canvas(1, 1, small(1))?
+    var t = vt.new(1, 1, state.theme())
+    var seed: int = 11
+    var wrong: int = 0
+    var larger = 0
+    var before = 0
+    for turn in 0..turns {
+        for again in 0..1 + turn % 3 % 2 {
+            seed = (seed * 1103515245 + 12345) % 2147483648
+            let wide = 9 + seed / 65536 % 150
+            seed = (seed * 1103515245 + 12345) % 2147483648
+            let high = 17 + seed / 65536 % 64
+            let at = paint.Place {
+                left: seed / 256 % 5,
+                top: seed / 64 % 3,
+                rows: (high - 1) / 16,
+                cols: (wide - 1) / 8,
+                times: 1,
+            }
+            vt.resize(mut t, at.rows, at.cols)
+            paint.resize(mut c, wide, high, at)?
+            if again == turn % 3 % 2 {
+                feed(mut t, "\\e[{1 + turn % 7}Hline {turn}\\e[4{turn % 8}m of\\e[m text")
+                let rows = vt.rows(t)
+                let _drawn = paint.draw(mut c, t, all(rows), true)
+                var fresh = paint.canvas(wide, high, at)?
+                let _all = paint.draw(mut fresh, t, all(rows), true)
+                wrong += differ(pixels(c, wide, high), pixels(fresh, wide, high))
+                paint.end(take fresh)
+                if wide * high > before { larger += 1 }
+                before = wide * high
+                if turn % 4 == 3 {
+                    let there = pixels(c, wide, high)
+                    paint.trim(mut c)
+                    wrong += differ(there, pixels(c, wide, high))
+                }
+            }
+        }
+    }
+    check(
+        "sizes.many.as.if.new",
+        wrong == 0 && larger * 4 > turns && larger < turns,
+        "{wrong} pixels, {larger} times larger",
+    )
+    paint.end(take c)
+}
+
 fn small(times: int) -> paint.Place {
     paint.Place { left: 3, top: 3, rows: 1, cols: 4, times: times }
 }
 
 // The slower engines give a program a number of steps, so a run is one part:
-// `scene NAME`, `damage`, `lay`, `sizes`, `titles TURNS`, or `changes TURNS`.
+// `scene NAME`, `damage`, `lay`, `sizes`, `many TURNS`, `titles TURNS`, or `changes TURNS`.
 fn main() -> !int {
     let args = env_args()
     if args[0] == "scene" { scenes(fs_read_text("goldens.txt")?, args[1])? }
@@ -383,6 +431,7 @@ fn main() -> !int {
     if args[0] == "lay" { lays()? }
     if args[0] == "titles" { titles(number(args[1]))? }
     if args[0] == "sizes" { resizes()? }
+    if args[0] == "many" { many_sizes(number(args[1]))? }
     print("DONE paint")
     0
 }

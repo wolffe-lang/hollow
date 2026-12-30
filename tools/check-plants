@@ -7,7 +7,8 @@
 The fault goes into a copy of the tree. A plant passes when every name in its `red` list is among the
 failures. The run starts with the unchanged copy, which must be green, so that a tree that is red for
 another reason cannot pass for a caught fault. Plants run on the native build, and of the plant's family only
-the rows that it names.
+the rows that it names. Those in its `linux` list belong to `red` on Linux, and are named nowhere else: what a system does with
+memory that a program gave back is not the same on both.
 
 With --whole the family runs whole for each plant, which takes several times as long, and the rows that turn red must be
 those that the plant names in `red` and `also`, no others and no fewer. So a fault that begins to break something else,
@@ -172,6 +173,8 @@ def main():
     a = p.parse_args()
     only, server = a.only, str(a.server.resolve()) if a.server else None
     plants = tomllib.loads((ROOT / "tests/plants.toml").read_text())["plant"]
+    for x in plants:
+        x["red"] += x.pop("linux", []) if sys.platform == "linux" else []
     # All of them, before anything is built: code that was renamed leaves its fault without a place.
     for x in plants:
         spoiled(x, (ROOT / x["file"]).read_text())

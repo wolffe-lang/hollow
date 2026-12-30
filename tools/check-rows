@@ -1377,6 +1377,66 @@ def window(server, keep, editor, ready, quiet, failures):
                ["limit 20000", "wait windows 1", "resize 640 384",
                 *([*["key ctrl+shift+=", "pause 40"] * 10, *["key ctrl+shift+-", "pause 40"] * 10] * 14),
                 "wait picture", "close", "wait exit 0", ""], 512, "--history", "1", after=4, program=faced)
+    if asked("window.size.same.memory"):
+        # Back and forth between two sizes, the larger with a picture of 34 MB: above 32 MB the C library of Linux asks the system for each
+        # block anew and gives it back at once. Each has been there before the count begins. A picture that keeps its memory touches no page
+        # that is new to it, and one that takes other memory each time touches all of them: 227 MB in 5 rounds. The memory shared with the
+        # server is a file. If the system writes it to the disk meanwhile, each page of it counts once more when it is drawn on: 46 MB
+        # for the two pictures, at whatever moment that falls. So up to 100 MiB are no sign of anything. macOS keeps what was given back and
+        # hands the same pages out again, so there this row says little; `gives.back` sees such faults there too.
+        at = place()
+        larger, smaller = ["resize 3000 2860", "wait size 3000 2860", "pause 300"], ["resize 2000 1500", "wait size 2000 1500", "pause 300"]
+        (at / "steps").write_text(laid(["limit 20000", "wait windows 1", "wait title written", *(larger + smaller) * 3, "say begun", "pause 500",
+                                        *(larger + smaller) * 5, "say done", "pause 500", "close", "wait exit 0", ""]))
+        host = subprocess.Popen([str(server), "--scenario", str(at / "steps"), str(at / "server"), "--", str(program), "-e", "/bin/sh", "-c",
+                                 "echo $PPID > ../outside; printf 'text\\033]2;written\\007'; read -r x"], cwd=at / "home",
+                                env=variables(at), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        clock = threading.Timer(60, host.kill)
+        clock.start()
+        seen, said = [], ""
+        for line in host.stdout:
+            said += line
+            if line in ("begun\n", "done\n"):
+                seen.append(faults(int((at / "outside").read_text())))
+        host.wait()
+        clock.cancel()
+        page = os.sysconf("SC_PAGE_SIZE")
+        came = (seen[1] - seen[0]) * page // 1048576 if len(seen) == 2 and min(seen) > 0 else -1
+        say("window.size.same.memory", host.returncode == 0 and 0 <= came < 100, f"{came} MiB of new pages in 5 rounds; exit {host.returncode} {said}")
+        shutil.rmtree(at, ignore_errors=True)
+
+    # What happens to the memory of a picture 5 seconds after the last size, with the next thing that happens. In `gives.back` the window was as
+    # large as a screen before: 34 MB less 12 go. macOS counts freed memory as the process's until it wants it back, so there only the
+    # smaller block is seen that the picture was copied into: 12 MB of new pages. In `nothing.over` it only grew, and nothing may be copied.
+    # Something is typed first: a window has two buffers at the server, and the second is new to it until the second picture.
+    for name, sizes in (("gives.back", [(3000, 2860), (2000, 1500)]), ("nothing.over", [(2000, 1500)])):
+        if not asked(f"window.size.{name}"):
+            continue
+        at = place()
+        took = [y for w, h in sizes for y in (f"resize {w} {h}", f"wait size {w} {h}", "pause 300")]
+        (at / "steps").write_text(laid(["limit 20000", "wait windows 1", "wait title written", *took, "type y",
+                                        "wait picture", "pause 5300", "say before", "pause 500",
+                                        "type x\\n", "wait picture", "pause 500", "say after", "pause 500", "close", "wait exit 0", ""]))
+        host = subprocess.Popen([str(server), "--scenario", str(at / "steps"), str(at / "server"), "--", str(program), "-e", "/bin/sh", "-c",
+                                 "echo $PPID > ../outside; printf 'text\\033]2;written\\007'; read -r x; read -r x"], cwd=at / "home",
+                                env=variables(at), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        clock = threading.Timer(60, host.kill)
+        clock.start()
+        seen, said = [], ""
+        for line in host.stdout:
+            said += line
+            if line in ("before\n", "after\n"):
+                pid = int((at / "outside").read_text())
+                seen.append((resident(pid), faults(pid) * os.sysconf("SC_PAGE_SIZE") // 1024))
+        host.wait()
+        clock.cancel()
+        good, gone, fresh = False, 0, 0
+        if host.returncode == 0 and len(seen) == 2 and min(min(x) for x in seen) > 0:
+            gone, fresh = seen[0][0] - seen[1][0], seen[1][1] - seen[0][1]
+            good = fresh < 2048 if name == "nothing.over" else fresh > 8192 if sys.platform == "darwin" else gone > 12288
+        say(f"window.size.{name}", good, f"{gone} KiB went, {fresh} KiB of new pages, of {seen}; exit {host.returncode} {said}")
+        shutil.rmtree(at, ignore_errors=True)
+
     # A write to the server in nearly every turn: titles of about a thousand bytes, no two alike. What a write leaves
     # behind is too little to see among pictures, of which there are only fifty a second; here it would be 100 MiB.
     memory("window.memory.of.writes", "t=0123456789; t=$t$t$t$t$t; t=$t$t$t$t; t=$t$t$t$t; i=0; "
@@ -1574,6 +1634,20 @@ def switches(pid):
     try:
         states = [x.read_text() for x in Path(f"/proc/{pid}/task").glob("*/status")]
         return sum(int(x) for s in states for x in re.findall(r"^(?:non)?voluntary_ctxt_switches:\s+(\d+)$", s, re.M))
+    except OSError:
+        return -1
+
+
+def faults(pid):
+    """How often the process touched a page that the system had yet to give it, or -1 when that cannot be read."""
+    if sys.platform == "darwin":
+        # The same structure as in `switches`: pti_faults is the second of the twelve.
+        room = ctypes.create_string_buffer(96)
+        got = ctypes.CDLL("/usr/lib/libproc.dylib").proc_pidinfo(pid, 4, ctypes.c_uint64(0), room, 96)
+        return struct.unpack("6Q12i", room.raw)[7] if got == 96 else -1
+    try:
+        # The second field is the name in brackets, which may hold anything; minflt is the tenth.
+        return int(Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()[7])
     except OSError:
         return -1
 
@@ -1822,10 +1896,11 @@ def main():
         parts = {("scene", x["name"]): ["paint." + x["name"]] for x in scenes}
         parts["damage",] = [x for x in named if x.startswith("damage.")]
         parts["lay",] = [x for x in named if x.startswith("lay.")]
-        parts["sizes",] = [x for x in named if x.startswith("sizes.")]
+        parts["sizes",] = [x for x in named if x.startswith("sizes.") and not x.startswith("sizes.many.")]
         parts["titles", "3"] = [x for x in named if x.startswith("titles.")]
+        parts["many", "4"] = [x for x in named if x.startswith("sizes.many.")]
         parts["changes", "3"] = [x for x in named if x.startswith("paint.")]
-        longer = {("changes", "300"): parts["changes", "3"], ("titles", "100"): parts["titles", "3"]}
+        longer = {("changes", "300"): parts["changes", "3"], ("titles", "100"): parts["titles", "3"], ("many", "300"): parts["many", "4"]}
         checked += pieces("paint", engines, parts, longer, a.quiet, failures)
     for family in ("font", "font-picture", "font-cells", "font-lazy"):
         if a.family in (None, family):

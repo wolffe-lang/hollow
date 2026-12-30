@@ -535,7 +535,7 @@ file = "paint/paint.lu"
 within = "pub fn draw("
 edits = [["        pigment.fill(mut c.b, pigment.area(c.b), all, colour(edge))\n", ""]]
 family = "paint"
-red = ["paint.another.background", "paint.reversed.screen"]
+red = ["paint.another.background", "paint.reversed.screen", "sizes.many.as.if.new"]
 
 # Whatever is compared pixel by pixel is 16 pixels beside its place.
 also = ["sizes.as.if.new", "titles.as.if.new"]
@@ -1176,12 +1176,41 @@ red = ["strip.title.beside.the.box", "strip.title.too.long"]
 also = ["strip.title.no.room"]
 
 [[plant]]
-name = "take a new picture for each title"
+name = "take new memory for each size"
 file = "paint/paint.lu"
 within = "pub fn resize("
-edits = [["if width != pigment.width(c.b) || height != pigment.height(c.b) {", "if true {"]]
-family = "paint"
-red = ["titles.take.one.bitmap"]
+edits = [["    pigment.resize(mut c.b, width, height) else |_| { return no_memory }\n", "    let b = pigment.bitmap(width, height, pigment.BGRX) else |_| { return no_memory }\n    pigment.end_bitmap(take c.b)\n    c.b = b\n"]]
+family = "window"
+red = ["window.size.gives.back"]
+linux = ["window.size.same.memory"]
+# Each size of the text takes a new picture too.
+also = ["window.faces.*"]
+
+[[plant]]
+name = "keep the memory of the largest size"
+file = "hollow.lu"
+within = "fn rest("
+edits = [["        paint.trim(mut h.canvas)\n", ""]]
+family = "window"
+red = ["window.size.gives.back"]
+
+[[plant]]
+name = "copy a picture that has nothing to give back"
+file = "paint/paint.lu"
+within = "pub fn trim("
+edits = [["    if c.most <= now + now / 4 { return }\n", ""]]
+family = "window"
+red = ["window.size.nothing.over"]
+also = ["window.memory.*"]
+
+[[plant]]
+name = "give memory back while the window is pulled"
+file = "hollow.lu"
+within = "fn rest("
+edits = [["now - h.since > SETTLED", "now > h.since"]]
+family = "window"
+red = ["window.size.gives.back"]
+linux = ["window.size.same.memory"]
 
 [[plant]]
 name = "leave the last title under a new one"
@@ -1190,7 +1219,7 @@ within = "pub fn resize("
 edits = [["    c.behind = -1\n", ""]]
 family = "paint"
 red = ["titles.as.if.new"]
-also = ["sizes.as.if.new"]
+also = ["sizes.as.if.new", "sizes.many.as.if.new"]
 
 [[plant]]
 name = "tell no buffer of a new title"

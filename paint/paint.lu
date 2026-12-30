@@ -23,8 +23,8 @@ pub struct Place {
 /// The newest picture of a terminal.
 pub struct Canvas {
     b: pigment.Bitmap,
-    // How many bitmaps that has been.
-    taken: int,
+    // The most pixels it had since its memory was last cut to size.
+    most: int,
     f: pigment.Font,
     s: Faces,
     at: Place,
@@ -62,7 +62,7 @@ pub fn canvas(width: int, height: int, at: Place) -> Canvas ! {no_memory} {
     }
     Canvas {
         b: b,
-        taken: 1,
+        most: width * height,
         f: f,
         s: no_faces(),
         at: copy at,
@@ -89,11 +89,6 @@ pub fn end(take c: Canvas) {
 /// A pixel, as `0xRRGGBB`.
 pub fn pixel(c: Canvas, x: int, y: int) -> int {
     pigment.pixel(c.b, x, y) & 0xffffff
-}
-
-/// How many bitmaps it has had, each of which the system had to find memory for.
-pub fn taken(c: Canvas) -> int {
-    c.taken
 }
 
 fn colour(v: int) -> pigment.Color {
@@ -404,16 +399,22 @@ pub fn renew(mut c: Canvas, which: int) {
     if which == 0 { join(mut c.first, all) } else { join(mut c.second, all) }
 }
 
+/// Give back the memory that a larger size left behind. For a canvas that has had its size for a while.
+pub fn trim(mut c: Canvas) {
+    // The picture has to be copied into less. That is not worth it for a little, and what was never written takes no memory.
+    let now = pigment.width(c.b) * pigment.height(c.b)
+    if c.most <= now + now / 4 { return }
+    // If there is no room for less, it stays where it is.
+    pigment.trim(mut c.b) else |_| { return }
+    c.most = now
+}
+
 /// Take another size; everything is drawn anew.
 pub fn resize(mut c: Canvas, width: int, height: int, at: Place) -> () ! {no_memory} {
-    // Of the same size it stays. A new one for each title would take other memory each time, and the system
-    // does not have all of it back.
-    if width != pigment.width(c.b) || height != pigment.height(c.b) {
-        let b = pigment.bitmap(width, height, pigment.BGRX) else |_| { return no_memory }
-        pigment.end_bitmap(take c.b)
-        c.b = b
-        c.taken += 1
-    }
+    // In the memory that it has, if that is enough. New memory for each size would have to be found, cleared and later given back, which for a
+    // window as large as the screen takes longer than to draw it.
+    pigment.resize(mut c.b, width, height) else |_| { return no_memory }
+    if width * height > c.most { c.most = width * height }
     c.at.left = at.left
     c.at.top = at.top
     c.at.rows = at.rows

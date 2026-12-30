@@ -31,6 +31,9 @@ use vt
 /// The most bytes read from the program in one turn.
 const PIECE: int = 65536
 
+// After so many nanoseconds a window has the size that it was pulled to.
+const SETTLED: int = 5000000000
+
 /// With this many bytes waiting for a program that does not read, its output waits too.
 const BACKLOG: int = 65536
 
@@ -180,6 +183,8 @@ struct Hollow {
     started: bool,
     t: vt.Vt,
     y: keys.Typist,
+    // When the window took its size, or -1 once the picture has given back what it does not need.
+    since: int,
     // The title while the program has set none, and the one the server has.
     called: str,
     title: List[byte],
@@ -658,6 +663,7 @@ fn settle(mut h: Hollow) {
             fail(mut h, "there is no memory for a picture of this size")
             return
         }
+        h.since = time.monotonic_ns()
     }
     vt.text_cells(mut h.t, h.fit.cell_wide, h.fit.cell_high)
     if !resized && was.rows == h.fit.rows && was.cols == h.fit.cols { return }
@@ -1423,6 +1429,11 @@ fn rest(mut h: Hollow) {
     let now = time.monotonic_ns()
     // A copy that is not at its end and need not wait for the server has only given way to the rest.
     let busy = h.searches || h.copies && !horizon.wants_write(h.k)
+    // A window that is pulled larger and smaller keeps its memory. Hollow does not wake for this: what is over goes when something comes.
+    if h.since >= 0 && now - h.since > SETTLED {
+        paint.trim(mut h.canvas)
+        h.since = -1
+    }
     var most = if busy then 0 else pace.wait(mut h.p, now)
     if h.step >= 0 {
         let until = if h.step <= now then 0 else (h.step - now + 999999) / 1000000
@@ -1601,6 +1612,7 @@ fn show(
         started: false,
         t: t,
         y: keys.typist(),
+        since: -1,
         called: copy called,
         title: called.bytes(),
         mouse_x: 0,
