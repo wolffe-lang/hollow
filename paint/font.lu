@@ -1,0 +1,246 @@
+//! The shipped faces, of which a picture uses one for each style. A canvas that opened none draws with the
+//! library's font of dots, as every title does, and one that cannot open a face it needs goes back to that for good.
+//! A file is opened when its style is first seen, but not by the picture that sees it: that one is given up, says so by
+//! `wants_faces`, and is drawn after `open_wanted`. So what a font takes is not taken from the memory of one turn.
+
+use fontfiles
+use glyph
+use look
+use pigment
+use vt
+
+/// The usual size of the text, in pixels per em at a scale of 1.
+pub const USUAL_SIZE: int = 14
+
+/// Lines and blocks, which meet those of the cells around them, come from the regular face in every style.
+const LINES: int = 0x2500
+
+const BLOCKS_END: int = 0x259f
+
+/// One cell in pixels, and how far below its top the letters stand.
+pub struct FontMetrics {
+    pub wide: int,
+    pub high: int,
+    pub base: int,
+}
+
+// What a canvas has of the faces.
+struct Faces {
+    book: glyph.Book,
+    dir: str,
+    // For each style, 0 regular, 1 bold, 2 italic and 3 both, the font's number once it is open, and the number
+    // that it has at this size once it is used, or -1.
+    fonts: List[int],
+    faces: List[int],
+    size: int,
+    cell: FontMetrics,
+    // Each character of one byte as a text.
+    ascii: List[str],
+    // The styles that the last picture lacked, a bit for each.
+    wanted: int,
+    // What `vt.renumbered` said at the last picture.
+    renumbered: int,
+}
+
+fn no_faces() -> Faces {
+    Faces {
+        book: glyph.book(),
+        dir: "",
+        fonts: [-1, -1, -1, -1],
+        faces: [-1, -1, -1, -1],
+        size: 0,
+        cell: FontMetrics { wide: 0, high: 0, base: 0 },
+        ascii: List[str](),
+        wanted: 0,
+        renumbered: 0,
+    }
+}
+
+// Open one file, if it is the one that was shipped. Answers what is wrong with it, or nothing.
+fn open_style(mut s: Faces, style: int) -> str {
+    let name = fontfiles.path(s.dir, style)
+    let data = fontfiles.read(s.dir, style) else |e| { return "{name}: {e}" }
+    s.fonts[style] = glyph.read_font(mut s.book, take data) else |e| { return "{name}: {e}" }
+    ""
+}
+
+/// Draw with the faces in this directory. Only the regular one is opened now. Answers the file and what is
+/// wrong with it, when the canvas stays with the font of dots, or nothing.
+pub fn open_fonts(mut c: Canvas, dir: str) -> str {
+    if has_faces(c) { return "" }
+    c.s.dir = copy dir
+    let wrong = open_style(mut c.s, 0)
+    if wrong != "" { return wrong }
+    for i in 0..128 {
+        var single = List[byte]()
+        (mut single).push(i as byte)
+        (mut c.s.ascii).push(str_from_utf8(single) else "")
+    }
+    look.see_faces(mut c.shown, true)
+    outline_size(mut c, USUAL_SIZE * 64)
+    ""
+}
+
+/// Whether it draws with the faces.
+pub fn has_faces(c: Canvas) -> bool {
+    c.s.fonts[0] >= 0
+}
+
+/// Whether the last picture was given up for a style whose file is not open yet.
+pub fn wants_faces(c: Canvas) -> bool {
+    c.s.wanted != 0
+}
+
+/// Open what it lacked. Answers the file and what is wrong with it, or nothing. If one is wrong the canvas goes back
+/// to the font of dots for good, and its cells have another size.
+pub fn open_wanted(mut c: Canvas) -> str {
+    var wrong = ""
+    for style in 0..4 {
+        if wrong == "" && c.s.wanted >> style & 1 == 1 { wrong = open_style(mut c.s, style) }
+    }
+    c.s.wanted = 0
+    if wrong != "" { give_up(mut c) }
+    wrong
+}
+
+/// The cells at a size in 1/64 pixel per em. A canvas without faces has dots of `scale` pixels instead.
+pub fn font_metrics(mut c: Canvas, size: int, scale: int) -> FontMetrics {
+    if !has_faces(c) {
+        return FontMetrics { wide: vt.CELL_WIDE * scale, high: vt.CELL_HIGH * scale, base: 0 }
+    }
+    let face = glyph.face(mut c.s.book, c.s.fonts[0], size)
+    let cell = glyph.cells(c.s.book, face)
+    FontMetrics { wide: cell.wide, high: cell.high, base: cell.base }
+}
+
+/// Draw text of this size from now on, in 1/64 pixel per em. A canvas without faces goes by its place.
+pub fn outline_size(mut c: Canvas, size: int) {
+    if !has_faces(c) || size == c.s.size { return }
+    let cell = font_metrics(mut c, size, 1)
+    c.s.size = size
+    c.s.cell.wide = cell.wide
+    c.s.cell.high = cell.high
+    c.s.cell.base = cell.base
+    for i in 0..4 { c.s.faces[i] = -1 }
+    c.behind = -1
+    outline_room(mut c)
+}
+
+// Pictures of letters are kept for as many as the window has cells, however large that is, and for no more.
+fn outline_room(mut c: Canvas) {
+    if !has_faces(c) { return }
+    let one = c.s.cell.wide * c.s.cell.high + 64
+    glyph.set_room(mut c.s.book, c.at.rows * c.at.cols * one)
+}
+
+// The number of a style's face at this size, or -1 if its file is not open, which is noted.
+fn face_of(mut c: Canvas, style: int) -> int {
+    if c.s.faces[style] < 0 {
+        if c.s.fonts[style] < 0 {
+            c.s.wanted = c.s.wanted | 1 << style
+            return -1
+        }
+        c.s.faces[style] = glyph.face(mut c.s.book, c.s.fonts[style], c.s.size)
+    }
+    c.s.faces[style]
+}
+
+// Go back to the font of dots, and let go of the faces.
+fn give_up(mut c: Canvas) {
+    glyph.end_book(take c.s.book)
+    c.s.book = glyph.book()
+    for i in 0..4 {
+        c.s.fonts[i] = -1
+        c.s.faces[i] = -1
+    }
+    look.see_faces(mut c.shown, false)
+    c.behind = -1
+}
+
+// The cells `run` of a row, as they are in `shown`, over a picture that is `clean` if it has the usual paper there
+// already. Characters whose face is missing are left out, and it is noted.
+fn outline_cells(mut c: Canvas, t: vt.Vt, row: int, run: look.Run, clean: bool) {
+    let all = pigment.area(c.b)
+    let cw = c.s.cell.wide
+    let ch = c.s.cell.high
+    let y = c.at.top + row * ch
+    let usual = c.behind
+    if !clean {
+        let there = pigment.rect(c.at.left + run.from * cw, y, (run.to - run.from) * cw, ch)
+        pigment.fill(mut c.b, all, there, colour(usual))
+    }
+    var col = run.from
+    var papered = col
+    // Most cells have the style and the colour of the one before.
+    var style = 0
+    var face = face_of(mut c, 0)
+    var inks = 0
+    var ink = colour(0)
+    while col < run.to {
+        let l = look.drawn(c.shown, row, col)
+        let across = look.columns(l)
+        if across == 0 {
+            col += 1
+            continue
+        }
+        let x = c.at.left + col * cw
+        let paper = look.paper(l)
+        if paper != usual && col >= papered {
+            // One rectangle for all that follow with the same paper.
+            papered = col + across
+            while papered < run.to {
+                let next = look.drawn(c.shown, row, papered)
+                let more = look.columns(next)
+                if more == 0 || look.paper(next) != paper { break }
+                papered += more
+            }
+            pigment.fill(mut c.b, all, pigment.rect(x, y, (papered - col) * cw, ch), colour(paper))
+        }
+        let code = look.code(l)
+        if code != 0 {
+            if look.ink(l) != inks {
+                inks = look.ink(l)
+                ink = colour(inks)
+            }
+            let joins = code >= LINES && code <= BLOCKS_END
+            let wanted = if joins {
+                0
+            } else {
+                (if look.is_bold(l) then 1 else 0) + (if look.is_italic(l) then 2 else 0)
+            }
+            if wanted != style {
+                style = wanted
+                face = face_of(mut c, style)
+            }
+            if face < 0 {
+                // The picture is given up, once it is known what else it lacks.
+            } else if code < 128 && !look.is_joined(l) {
+                glyph.draw_cell(
+                    mut c.b,
+                    all,
+                    x,
+                    y,
+                    mut c.s.book,
+                    face,
+                    c.s.ascii[code],
+                    across,
+                    ink,
+                )
+            } else {
+                let text = vt.cell_text(t, vt.seen(t, row, col))
+                glyph.draw_cell(mut c.b, all, x, y, mut c.s.book, face, text, across, ink)
+            }
+        }
+        if look.has_bars(l) {
+            for b in look.rules(l, cw, ch, c.s.cell.base, c.at.times) {
+                pigment.fill(
+                    mut c.b,
+                    all,
+                    pigment.rect(x + b.x, y + b.y, b.w, b.h),
+                    colour(b.colour),
+                )
+            }
+        }
+        col += across
+    }
+}
