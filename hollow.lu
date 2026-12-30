@@ -1412,7 +1412,12 @@ fn close_window(mut h: Hollow) {
 }
 
 fn no_size() -> pace.Fit {
-    pace.Fit { width: 0, height: 0, left: 0, top: 0, rows: 1, cols: 1, times: 1 }
+    var f = pace.fit(0, 0, 0, 0, 0, 1)
+    f.width = 0
+    f.height = 0
+    f.rows = 1
+    f.cols = 1
+    f
 }
 
 fn one_cell() -> paint.Place {

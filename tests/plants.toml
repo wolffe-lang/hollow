@@ -1021,7 +1021,7 @@ red = ["idle.finding"]
 [[plant]]
 name = "put cells into the strip of the title"
 file = "pace/pace.lu"
-within = "pub fn fit("
+within = "fn edges("
 edits = [["if strip > upper then strip else upper", "upper"]]
 family = "pace"
 red = ["strip.fit", "strip.least", "strip.usual.size"]
@@ -1030,7 +1030,7 @@ also = ["strip.*"]
 [[plant]]
 name = "keep a margin for corners that end in the strip"
 file = "pace/pace.lu"
-within = "pub fn fit("
+within = "fn edges("
 edits = [["if strip >= round_top then 0 else margin(round_top)", "margin(round_top)"]]
 family = "pace"
 red = ["strip.corners.within"]

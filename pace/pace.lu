@@ -19,8 +19,17 @@ pub struct Fit {
     pub top: int,
     pub rows: int,
     pub cols: int,
-    /// How many pixels each dot of a character is wide and high: the size of the text.
+    /// The size of the text: how many pixels each dot of a character is wide and high, or for a font in the units
+    /// that its user counts in.
     pub times: int,
+    /// One cell.
+    pub cell_wide: int,
+    pub cell_high: int,
+    /// Whether a whole cell fits.
+    pub holds: bool,
+    // The place for cells.
+    room_wide: int,
+    room_high: int,
 }
 
 // How far from the corner of a square a circle of this radius cuts, rounded up.
@@ -46,21 +55,45 @@ pub fn fit(
     strip: int,
     times: int,
 ) -> Fit {
-    // Corners that end within the strip are not beside any cell.
-    let upper = if strip >= round_top then 0 else margin(round_top)
-    let top = if strip > upper then strip else upper
-    let bottom = margin(round_bottom)
-    let side = if upper > bottom then upper else bottom
+    let (side, top, bottom) = edges(round_top, round_bottom, strip)
     var k = times
     if width > 0 && k > (width - 2 * side) / CELL_WIDE { k = (width - 2 * side) / CELL_WIDE }
     if height > 0 && k > (height - top - bottom) / CELL_HIGH {
         k = (height - top - bottom) / CELL_HIGH
     }
     if k < 1 { k = 1 }
-    let w = if width > 0 then width else 80 * CELL_WIDE * k + 2 * side
-    let h = if height > 0 then height else 24 * CELL_HIGH * k + top + bottom
-    let cols = (w - 2 * side) / (CELL_WIDE * k)
-    let rows = (h - top - bottom) / (CELL_HIGH * k)
+    var f = fit_cells(width, height, round_top, round_bottom, strip, CELL_WIDE * k, CELL_HIGH * k)
+    f.times = k
+    f
+}
+
+// What is left free at each side, at the top and at the bottom.
+fn edges(round_top: int, round_bottom: int, strip: int) -> (int, int, int) {
+    // Corners that end within the strip are not beside any cell.
+    let upper = if strip >= round_top then 0 else margin(round_top)
+    let top = if strip > upper then strip else upper
+    let bottom = margin(round_bottom)
+    (if upper > bottom then upper else bottom, top, bottom)
+}
+
+/// The same for cells of a size in pixels, as a font gives it. There is always one cell, which is cut
+/// where the window is smaller: `holds` says whether a whole one fits.
+pub fn fit_cells(
+    width: int,
+    height: int,
+    round_top: int,
+    round_bottom: int,
+    strip: int,
+    cell_wide: int,
+    cell_high: int,
+) -> Fit {
+    let (side, top, bottom) = edges(round_top, round_bottom, strip)
+    let w = if width > 0 then width else 80 * cell_wide + 2 * side
+    let h = if height > 0 then height else 24 * cell_high + top + bottom
+    let room_wide = w - 2 * side
+    let room_high = h - top - bottom
+    let cols = room_wide / cell_wide
+    let rows = room_high / cell_high
     Fit {
         width: w,
         height: h,
@@ -68,15 +101,50 @@ pub fn fit(
         top: top,
         rows: if rows < 1 then 1 else rows,
         cols: if cols < 1 then 1 else cols,
-        times: k,
+        times: 1,
+        cell_wide: cell_wide,
+        cell_high: cell_high,
+        holds: rows >= 1 && cols >= 1,
+        room_wide: room_wide,
+        room_high: room_high,
     }
+}
+
+/// For a font of which not one cell fits at the size `f.times`: the largest size at which one might, at least 1.
+/// A cell grows with the size and is rounded, so the answer is never too small.
+pub fn smaller(f: Fit) -> int {
+    let by_width = f.times * (2 * f.room_wide + 1) / (2 * f.cell_wide - 1)
+    let by_height = f.times * (2 * f.room_high + 1) / (2 * f.cell_high - 1)
+    var next = if by_width < by_height then by_width else by_height
+    if next >= f.times { next = f.times - 1 }
+    if next < 1 then 1 else next
 }
 
 /// The smallest window with a whole cell of this size in it.
 pub fn least(round_top: int, round_bottom: int, strip: int, times: int) -> Fit {
-    let f = fit(0, 0, round_top, round_bottom, strip, times)
-    let w = f.width - 79 * CELL_WIDE * times
-    fit(w, f.height - 23 * CELL_HIGH * times, round_top, round_bottom, strip, times)
+    var f = least_cells(round_top, round_bottom, strip, CELL_WIDE * times, CELL_HIGH * times)
+    f.times = times
+    f
+}
+
+/// The smallest window with a whole cell of this many pixels in it.
+pub fn least_cells(
+    round_top: int,
+    round_bottom: int,
+    strip: int,
+    cell_wide: int,
+    cell_high: int,
+) -> Fit {
+    let (side, top, bottom) = edges(round_top, round_bottom, strip)
+    fit_cells(
+        cell_wide + 2 * side,
+        cell_high + top + bottom,
+        round_top,
+        round_bottom,
+        strip,
+        cell_wide,
+        cell_high,
+    )
 }
 
 /// Where the title lies in the strip, in pixels, and how many cells of it there is room for.
