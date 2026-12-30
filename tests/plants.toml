@@ -249,7 +249,7 @@ red = ["read.stops.after.an.update", "read.stops.between.updates"]
 name = "start the program with a size of its own"
 file = "hollow.lu"
 within = "fn begin("
-edits = [["size.rows, size.cols", "24, 80"]]
+edits = [["size.rows,", "24,"], ["size.cols,", "80,"]]
 family = "window"
 red = ["window.size.is.told"]
 also = ["window.login.terminal", "window.view.page.up", "window.view.wheel"]
@@ -469,7 +469,7 @@ also = [
 name = "tell the title outside the memory of a turn"
 file = "hollow.lu"
 edits = [
-    ["    retitle(mut h)\n    // At once: nothing else may come that would wake hollow for it.\n    if h.renames { draw(mut h) }\n    heed_unwritten(mut h)\n    horizon.write_ready(mut h.k)\n    copy_on(mut h)\n    if", "    if"],
+    ["    retitle(mut h)\n    // At once: nothing else may come that would wake hollow for it.\n    if h.renames { draw(mut h) }\n    heed_unwritten(mut h)\n    horizon.write_ready(mut h.k)\n    copy_on(mut h)\n", ""],
     ["region one { turn(mut h) }", "region one { turn(mut h) }\n        retitle(mut h)"],
 ]
 family = "window"
@@ -1220,7 +1220,7 @@ red = ["sizes.damage"]
 name = "tell the terminal nothing of larger text"
 file = "hollow.lu"
 within = "fn settle("
-edits = [["    vt.text_size(mut h.t, h.fit.times)\n", ""]]
+edits = [["    vt.text_cells(mut h.t, h.fit.cell_wide, h.fit.cell_high)\n", ""]]
 family = "window"
 red = ["window.size.told"]
 
@@ -1236,7 +1236,7 @@ red = ["window.size.told"]
 name = "leave the least window as it was for larger text"
 file = "hollow.lu"
 within = "fn enlarge("
-edits = [["    tell_least(mut h, h.asked.times)", ""]]
+edits = [["    tell_least(mut h)", ""]]
 family = "window"
 red = ["window.size.told"]
 
