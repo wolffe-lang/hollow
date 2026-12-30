@@ -27,7 +27,9 @@ jobs:
       - name: toolchain
         run: python3 -I tools/fetch-toolchain
       - name: the drawing library, by commit and digest
-        run: python3 -I tools/fetch-pigment
+        run: |
+          python3 -I tools/fetch-pigment
+          python3 -I tools/fetch-glyph
       - name: source
         run: python3 -I tools/check-source
       - name: the display server without a screen
@@ -49,7 +51,9 @@ jobs:
       - name: toolchain
         run: python3 -I tools/fetch-toolchain
       - name: the drawing library, by commit and digest
-        run: python3 -I tools/fetch-pigment
+        run: |
+          python3 -I tools/fetch-pigment
+          python3 -I tools/fetch-glyph
       - name: a static hollow
         run: python3 -I tools/build --static
       - name: the display server without a screen
@@ -69,7 +73,9 @@ jobs:
       - name: toolchain
         run: python3 -I tools/fetch-toolchain
       - name: the drawing library, by commit and digest
-        run: python3 -I tools/fetch-pigment
+        run: |
+          python3 -I tools/fetch-pigment
+          python3 -I tools/fetch-glyph
       - name: source
         run: python3 -I tools/check-source
       - name: rows

@@ -5,6 +5,6 @@ pkg {
 
     capabilities: [env, exec, ffi, fs, net],
 
-    // The library that draws. tools/fetch-pigment puts it there, at the commit in pins/pigment.
-    deps: { pigment: { path: ".deps/pigment" } },
+    // tools/fetch-pigment and tools/fetch-glyph populate these directories at their pins.
+    deps: { pigment: { path: ".deps/pigment" }, glyph: { path: ".deps/glyph" } },
 }

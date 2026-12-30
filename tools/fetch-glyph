@@ -1,0 +1,41 @@
+#!/usr/bin/env python3
+"""Put glyph beside pigment in .deps at the commit and digest pins/glyph names."""
+import argparse
+import runpy
+import shutil
+import subprocess
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+TREE = ROOT / ".deps" / "glyph"
+digest = runpy.run_path(str(ROOT / "tools" / "fetch-pigment"))["digest"]
+
+
+def pin(path):
+    return dict(x.split(" ", 1) for x in path.read_text().splitlines() if x and x[0] != "#")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--from", dest="source")
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args()
+    want = pin(ROOT / "pins" / "glyph")
+    if not args.check:
+        source = args.source or want["repository"]
+        if Path(source).exists():
+            source = str(Path(source).resolve())
+        shutil.rmtree(TREE, ignore_errors=True)
+        TREE.parent.mkdir(exist_ok=True)
+        subprocess.run(["git", "clone", "-q", "--no-checkout", source, TREE], check=True)
+        subprocess.run(["git", "-c", "advice.detachedHead=false", "checkout", "-q", want["commit"]], cwd=TREE, check=True)
+        shutil.rmtree(TREE / ".git")
+    if not TREE.is_dir() or digest(TREE) != want["tree"]:
+        raise SystemExit("FAIL .deps/glyph is not the tree that pins/glyph names: run tools/fetch-glyph")
+    if pin(TREE / "pins" / "pigment") != pin(ROOT / "pins" / "pigment"):
+        raise SystemExit("FAIL Hollow and Glyph do not pin the same Pigment tree")
+    print(f"PASS glyph {want['commit'][:12]}")
+
+
+if __name__ == "__main__":
+    main()

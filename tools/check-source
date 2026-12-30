@@ -6,8 +6,8 @@
     - LICENSE and LICENSE-TRAINING-DATA are the organization's, byte for byte, and the notices of others are theirs.
     - The files in unicode/, horizon/ and tests/lair/ are the ones the PIN beside them names, unchanged.
     - hollow's own files contain no `unsafe`, `extern` or `import c`.
-    - vt/, keys/, pace/ and look/ import nothing but each other and the character tables, and paint/ only them and
-      pigment: no clock, file or environment. Nothing else but bench/ and tests names pigment.
+    - vt/, keys/, pace/ and look/ use only each other and the character tables. paint/ also uses the drawing libraries
+      and the fontfiles/ reader; no clock or environment. Only paint/, bench/ and tests/ use the drawing libraries.
     - Every public item of hollow's own modules has a `///` comment.
     - Every file of our own is formatted as `wolf fmt` would.
 """
@@ -28,7 +28,9 @@ NOTICES = {
     "notices/spleen.txt": "f33fe8679d5b2abecc4f1313ce6c6bfa58262964de5f7bca146596a7318047af",
 }
 COPIED = ("unicode", "horizon", "tests/lair")
-PURE = {"vt": {"unicode"}, "keys": set(), "pace": set(), "look": {"vt"}, "paint": {"look", "pigment", "vt"}}
+PURE = {"vt": {"unicode"}, "keys": set(), "pace": set(), "look": {"vt"},
+        "paint": {"fontfiles", "glyph", "look", "pigment", "vt"},
+        "fontfiles": {"std.fs", "std.x.crypto.sha2"}}
 
 
 def digest(path):
@@ -70,8 +72,8 @@ def main():
             used = re.match(r"\s*use\s+(\S+)", code)
             if used and where.parts[0] in PURE and used[1] not in PURE[where.parts[0]]:
                 bad.append(f"{where}:{n}: {where.parts[0]}/ may not use {used[1]}")
-            if used and used[1].split(".")[0] == "pigment" and where.parts[0] not in ("paint", "tests", "bench"):
-                bad.append(f"{where}:{n}: only paint/ and bench/ may use pigment")
+            if used and used[1].split(".")[0] in ("glyph", "pigment") and where.parts[0] not in ("paint", "tests", "bench"):
+                bad.append(f"{where}:{n}: only paint/, tests/ and bench/ may use the drawing libraries")
             if where.parts[0] != "tests" and re.match(r"pub (fn|struct|const|error)", code):
                 k = n - 2
                 while k >= 0 and lines[k].startswith("#["):

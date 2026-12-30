@@ -52,7 +52,9 @@ jobs:
       - name: toolchain
         run: python3 -I tools/fetch-toolchain
       - name: the drawing library, by commit and digest
-        run: python3 -I tools/fetch-pigment
+        run: |
+          python3 -I tools/fetch-pigment
+          python3 -I tools/fetch-glyph
       - name: the display server without a screen
         run: python3 -I tools/build-server
       - name: plants, whole

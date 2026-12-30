@@ -1,2 +1,3 @@
 # wolf.sum — integrity ledger. Do not edit; `wolf add/rm/update` rewrite it.
+glyph 0.0.0 - caps=fs,ffi
 pigment 0.0.0 - caps=fs,ffi
