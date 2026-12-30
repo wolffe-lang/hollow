@@ -36,6 +36,13 @@ const OVER_AT: int = 28
 
 const LINE_AT: int = 29
 
+// The places of things in `Look.mark`: the cursor's colour above its form, then what only a font with faces shows.
+const COLOUR_AT: int = 3
+
+const ITALIC_AT: int = 27
+
+const CLUSTER_AT: int = 28
+
 // `face` of the second half of a wide character, and of a cell not drawn yet.
 const SECOND: int = -1
 
@@ -54,7 +61,8 @@ pub struct Look {
     face: int,
     // The colour of the text in the upper half, of the paper in the lower.
     colours: int,
-    // The cursor's form, and above it its colour.
+    // The cursor's form and its colour; and in a picture with faces whether the character is slanted, and its
+    // cluster's number and one.
     mark: int,
 }
 
@@ -76,6 +84,8 @@ pub struct Run {
 /// What the cells looked like when they were last drawn.
 pub struct Shown {
     cols: int,
+    // Whether slants and marks are seen, which the font of dots does not have.
+    faces: bool,
     looks: List[Look],
 }
 
@@ -107,7 +117,7 @@ pub fn caret(t: vt.Vt, focused: bool) -> Caret {
 /// The look of the cell at a place, with the cursor at `c`.
 pub fn look(t: vt.Vt, row: int, col: int, c: Caret) -> Look {
     let flipped = vt.modes(t).reverse
-    at(t, row, col, c, flipped != vt.marked(t, row, col))
+    at(t, row, col, c, flipped != vt.marked(t, row, col), false)
 }
 
 fn rgb(t: vt.Vt, colour: int, usual: int) -> int {
@@ -128,7 +138,7 @@ fn seen(paper: int, first: int, second: int) -> int {
     if second != paper then second else ALL - paper
 }
 
-fn at(t: vt.Vt, row: int, col: int, c: Caret, flipped: bool) -> Look {
+fn at(t: vt.Vt, row: int, col: int, c: Caret, flipped: bool, faces: bool) -> Look {
     let cell = vt.seen(t, row, col)
     let wide = vt.width(cell)
     if wide == 0 { return Look { face: SECOND, colours: 0, mark: 0 } }
@@ -155,11 +165,13 @@ fn at(t: vt.Vt, row: int, col: int, c: Caret, flipped: bool) -> Look {
             }
             ink = was
         } else {
-            mark = form + seen(paper, own, ink) * 8
+            mark = form + (seen(paper, own, ink) << COLOUR_AT)
         }
     }
     var code = vt.code(t, cell)
-    if code == 32 || code == HARD_SPACE || a & vt.CONCEAL != 0 { code = 0 }
+    let cluster = if faces then vt.cluster_number(cell) else -1
+    let empty = (code == 32 || code == HARD_SPACE) && cluster < 0
+    if empty || a & vt.CONCEAL != 0 { code = 0 }
     var face = code + (wide << COLUMNS_AT)
     if a & (vt.UNDER_ALL | vt.STRIKE | vt.OVER) != 0 && a & vt.CONCEAL == 0 {
         let under = (a & vt.UNDER_ALL) / vt.UNDER
@@ -175,6 +187,10 @@ fn at(t: vt.Vt, row: int, col: int, c: Caret, flipped: bool) -> Look {
         ink = paper
     }
     if a & vt.BOLD != 0 && code != 0 { face += 1 << BOLD_AT }
+    if faces && code != 0 {
+        if a & vt.ITALIC != 0 { mark += 1 << ITALIC_AT }
+        mark += cluster + 1 << CLUSTER_AT
+    }
     Look { face: face, colours: ink * (ALL + 1) + paper, mark: mark }
 }
 
@@ -203,9 +219,19 @@ pub fn is_bold(l: Look) -> bool {
     l.face >= 0 && l.face >> BOLD_AT & 1 == 1
 }
 
+/// Whether the character is slanted, which only a picture with faces knows.
+pub fn is_italic(l: Look) -> bool {
+    l.mark >> ITALIC_AT & 1 == 1
+}
+
+/// Whether more than one code point is seen there, which only a picture with faces knows.
+pub fn is_joined(l: Look) -> bool {
+    l.mark >> CLUSTER_AT != 0
+}
+
 /// Whether `bars` has any to give. Few cells do.
 pub fn has_bars(l: Look) -> bool {
-    l.mark != 0 || l.face >= 0 && l.face >> UNDER_AT != 0
+    l.mark & 7 != 0 || l.face >= 0 && l.face >> UNDER_AT != 0
 }
 
 /// The lines and the cursor over the character, in the order to draw them.
@@ -234,7 +260,7 @@ pub fn bars(l: Look) -> List[Bar] {
         (mut out).push(Bar { x: 0, y: 0, w: across, h: 1, colour: ink(l) })
     }
     let form = l.mark & 7
-    let colour = l.mark >> 3
+    let colour = l.mark >> COLOUR_AT & ALL
     let high = vt.CELL_HIGH
     if form == BAR {
         (mut out).push(Bar { x: 0, y: 0, w: 2, h: high, colour: colour })
@@ -249,6 +275,67 @@ pub fn bars(l: Look) -> List[Bar] {
     out
 }
 
+/// The same for a cell of any size, in pixels: `wide` for each column and `high`, with the letters' feet
+/// `base` below its top, and lines of `dot` pixels. Nothing reaches out of the cell, and what is on the left
+/// edge of one goes on from the right edge of the one before.
+pub fn rules(l: Look, wide: int, high: int, base: int, dot: int) -> List[Bar] {
+    var out = List[Bar]()
+    if l.face < 0 { return out }
+    let across = columns(l) * wide
+    let under = l.face >> UNDER_AT & 7
+    let line = l.face >> LINE_AT
+    if under == 2 || under == 3 {
+        // The lower of two lines, or the lowest of a wave.
+        let low = least(base + 3 * dot, high - dot)
+        if under == 2 {
+            rule(mut out, 0, low - 2 * dot, across, dot, line, across, high)
+            rule(mut out, 0, low, across, dot, line, across, high)
+        } else {
+            for i in 0..4 * columns(l) {
+                let up = if i % 4 == 0 then 0 else if i % 4 == 2 then 2 else 1
+                let from = i * wide / 4
+                let to = (i + 1) * wide / 4
+                rule(mut out, from, low - up * dot, to - from, dot, line, across, high)
+            }
+        }
+    } else if under != 0 {
+        rule(mut out, 0, least(base + dot, high - dot), across, dot, line, across, high)
+    }
+    if l.face >> STRIKE_AT & 1 == 1 {
+        // Through the middle of a small letter, which is a little over half an em high.
+        let y = base - (27 * base + 50) / 100 - dot / 2
+        rule(mut out, 0, y, across, dot, ink(l), across, high)
+    }
+    if l.face >> OVER_AT & 1 == 1 { rule(mut out, 0, 0, across, dot, ink(l), across, high) }
+    let form = l.mark & 7
+    let colour = l.mark >> COLOUR_AT & ALL
+    if form == BAR {
+        rule(mut out, 0, 0, 2 * dot, high, colour, across, high)
+    } else if form == UNDERLINE {
+        rule(mut out, 0, high - 2 * dot, across, 2 * dot, colour, across, high)
+    } else if form == OUTLINE {
+        rule(mut out, 0, 0, across, dot, colour, across, high)
+        rule(mut out, 0, high - dot, across, dot, colour, across, high)
+        rule(mut out, 0, dot, dot, high - 2 * dot, colour, across, high)
+        rule(mut out, across - dot, dot, dot, high - 2 * dot, colour, across, high)
+    }
+    out
+}
+
+fn least(a: int, b: int) -> int {
+    if a < b then a else b
+}
+
+// A rectangle, cut to its cell.
+fn rule(mut out: List[Bar], x: int, y: int, w: int, h: int, colour: int, wide: int, high: int) {
+    let left = if x < 0 then 0 else x
+    let top = if y < 0 then 0 else y
+    let right = least(x + w, wide)
+    let foot = least(y + h, high)
+    if right <= left || foot <= top { return }
+    (mut out).push(Bar { x: left, y: top, w: right - left, h: foot - top, colour: colour })
+}
+
 fn unknown() -> Look {
     Look { face: UNKNOWN, colours: 0, mark: 0 }
 }
@@ -257,7 +344,7 @@ fn unknown() -> Look {
 pub fn unshown(rows: int, cols: int) -> Shown {
     var looks = List[Look]()
     for i in 0..rows * cols { (mut looks).push(unknown()) }
-    Shown { cols: cols, looks: looks }
+    Shown { cols: cols, faces: false, looks: looks }
 }
 
 /// Forget what was drawn, and take another size.
@@ -265,6 +352,11 @@ pub fn forget(mut s: Shown, rows: int, cols: int) {
     s.cols = cols
     (mut s.looks).reset()
     for i in 0..rows * cols { (mut s.looks).push(unknown()) }
+}
+
+/// Whether slants and marks are seen from now on. Forget what was drawn after a change.
+pub fn see_faces(mut s: Shown, on: bool) {
+    s.faces = on
 }
 
 /// How a cell was drawn last.
@@ -282,7 +374,7 @@ pub fn changes(mut s: Shown, t: vt.Vt, row: int, c: Caret) -> List[Run] {
     var whole = 0
     let some = vt.has_marks(t)
     for col in 0..s.cols {
-        let new = at(t, row, col, c, flipped != (some && vt.marked(t, row, col)))
+        let new = at(t, row, col, c, flipped != (some && vt.marked(t, row, col)), s.faces)
         let i = row * s.cols + col
         let same = s.looks[i].face == new.face &&
             s.looks[i].colours == new.colours &&

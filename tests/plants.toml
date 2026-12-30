@@ -698,7 +698,7 @@ red = ["paint.colours.in.turn"]
 name = "draw no lines without a cursor"
 file = "look/look.lu"
 within = "pub fn has_bars("
-edits = [["l.mark != 0 || l.face >= 0 && l.face >> UNDER_AT != 0", "l.mark != 0"]]
+edits = [["l.mark & 7 != 0 || l.face >= 0 && l.face >> UNDER_AT != 0", "l.mark & 7 != 0"]]
 family = "paint"
 red = ["paint.lines"]
 also = ["paint.colours.in.turn", "paint.size.2", "paint.size.2.repeated"]
