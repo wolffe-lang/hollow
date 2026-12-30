@@ -1,0 +1,84 @@
+//! The font files installed with the desktop. Only this module reads them.
+
+use std.fs
+use std.x.crypto.sha2
+
+/// Where the terminal's four faces live in an installed system.
+pub const DIRECTORY: str = "/usr/share/fonts/jetbrains-mono"
+
+/// Why the bytes were not accepted.
+pub error FontFileError = {not_found, denied, io, damaged}
+
+struct FaceFile {
+    name: str,
+    bytes: int,
+    digest: str,
+}
+
+// JetBrains Mono 2.304, unmodified. The digests come from glyph's fonts/SHA256SUMS.
+fn file_for(style: int) -> FaceFile {
+    match style {
+        1 =>
+            FaceFile {
+                name: "Bold",
+                bytes: 277828,
+                digest: "5590990c82e097397517f275f430af4546e1c45cff408bde4255dad142479dcb",
+            },
+        2 =>
+            FaceFile {
+                name: "Italic",
+                bytes: 276840,
+                digest: "9d0a1f7a708e6af183f1193b7e81d40da294f5c67682c085d8401c60aac8ded4",
+            },
+        3 =>
+            FaceFile {
+                name: "BoldItalic",
+                bytes: 279832,
+                digest: "4039d5ce0ed225bf9c8b2c8c6436290ae2f356b7e90d70fa666227238324aa3b",
+            },
+        _ =>
+            FaceFile {
+                name: "Regular",
+                bytes: 273900,
+                digest: "a0bf60ef0f83c5ed4d7a75d45838548b1f6873372dfac88f71804491898d138f",
+            },
+    }
+}
+
+/// The name of a shipped face: 0 regular, 1 bold, 2 italic, 3 bold italic.
+pub fn path(dir: str, style: int) -> str {
+    let face = file_for(style)
+    fs.join(dir, "JetBrainsMono-{face.name}.ttf")
+}
+
+/// Check the same, bounded read that will go to the parser. An intact file must
+/// match the installed face, not just look like a font.
+pub fn read(dir: str, style: int) -> List[byte] ! FontFileError {
+    let face = file_for(style)
+    let name = path(dir, style)
+    let info = fs.stat(name)?
+    if info.kind != 0 || info.size != face.bytes { return damaged }
+    var f = fs.open(name)?
+    var data = List[byte]()
+    (mut data).reserve(face.bytes)
+    var chunk = List[byte]()
+    var failed = false
+    while data.len <= face.bytes {
+        let left = face.bytes + 1 - data.len
+        let next = fs.read_into(mut f, mut chunk, if left < 16384 then left else 16384) else |e| {
+            match e {
+                eof => 0,
+                io => {
+                    failed = true
+                    0
+                },
+            }
+        }
+        if next == 0 { break }
+        for b in chunk { (mut data).push(b) }
+    }
+    fs.close(take f)?
+    if failed { return io }
+    if data.len != face.bytes || sha2.to_hex(sha2.sum256(data)) != face.digest { return damaged }
+    data
+}
