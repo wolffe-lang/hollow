@@ -3,6 +3,123 @@
 # text is no longer found is itself a failure.
 
 [[plant]]
+name = "expect a font digest that belongs to another face"
+file = "fontfiles/fontfiles.lu"
+within = "fn file_for("
+edits = [["a0bf60ef0f83c5ed4d7a75d45838548b1f6873372dfac88f71804491898d138f", "5590990c82e097397517f275f430af4546e1c45cff408bde4255dad142479dcb"]]
+family = "font"
+red = ["font.open.sound", "font.metrics.scale1", "font.metrics.scale2"]
+also = []
+
+[[plant]]
+name = "take a font file that was changed"
+file = "fontfiles/fontfiles.lu"
+within = "pub fn read("
+edits = [["sha2.to_hex(sha2.sum256(data)) != face.digest", "sha2.to_hex(sha2.sum256(data)) == \"\""]]
+family = "font"
+red = ["font.open.changed", "font.bitmap.changed"]
+
+[[plant]]
+name = "draw bold text with the regular face"
+file = "paint/font.lu"
+within = "fn outline_cells("
+edits = [["(if look.is_bold(l) then 1 else 0)", "0"]]
+family = "font-cells"
+red = ["font.faces.pixels", "font.faces.scale2.pixels"]
+
+[[plant]]
+name = "draw lines and blocks in the style of the text"
+file = "paint/font.lu"
+within = "fn outline_cells("
+edits = [["code >= LINES && code <= BLOCKS_END", "code < 0"]]
+family = "font-lazy"
+red = ["font.lazy.lines.are.regular"]
+also = ["font.lazy.missing.italic"]
+
+[[plant]]
+name = "give a stretch of one paper to its first cell only"
+file = "paint/font.lu"
+within = "fn outline_cells("
+edits = [["pigment.rect(x, y, (papered - col) * cw, ch)", "pigment.rect(x, y, across * cw, ch)"]]
+family = "font-cells"
+red = ["font.papers.pixels"]
+
+[[plant]]
+name = "compare clusters whose numbers mean others now"
+file = "paint/paint.lu"
+within = "pub fn draw("
+edits = [[" || outlines && renumbered != c.s.renumbered", ""]]
+family = "font-cells"
+red = ["font.another.number.pixels"]
+
+[[plant]]
+name = "see no other mark on a letter"
+file = "look/look.lu"
+within = "fn at("
+edits = [["cluster + 1 << CLUSTER_AT", "(if cluster < 0 then 0 else 1) << CLUSTER_AT"]]
+family = "font-cells"
+red = ["font.another.mark.pixels", "font.another.mark.damage", "font.as.if.new"]
+
+[[plant]]
+name = "see no slant"
+file = "look/look.lu"
+within = "fn at("
+edits = [["if a & vt.ITALIC != 0 { mark", "if a & vt.ITALIC < 0 { mark"]]
+family = "font-cells"
+red = ["font.faces.pixels", "font.another.slant.pixels", "font.first.slant.pixels", "font.first.slant.damage"]
+also = ["font.another.slant.damage", "font.faces.scale2.pixels"]
+
+[[plant]]
+name = "draw a wave as a line"
+file = "look/look.lu"
+within = "pub fn rules("
+edits = [["low - up * dot", "low"]]
+family = "font-cells"
+red = ["font.lines.pixels", "font.lines.scale2.pixels"]
+
+[[plant]]
+name = "forget which face a picture lacked"
+file = "paint/font.lu"
+within = "pub fn open_wanted("
+edits = [["if wrong != \"\" { give_up(mut c) }", ""]]
+family = "font-lazy"
+red = ["font.lazy.missing.italic"]
+also = ["font.lazy.warning.once"]
+
+[[plant]]
+name = "fit a font by its width alone"
+file = "pace/pace.lu"
+within = "pub fn smaller("
+edits = [["if by_width < by_height then by_width else by_height", "by_width"]]
+family = "pace"
+red = ["fit.font.shrinks.for.height"]
+
+[[plant]]
+name = "draw the old size of a font in the new cells"
+file = "hollow.lu"
+within = "fn settle("
+edits = [["    paint.outline_size(mut h.canvas, size)\n", ""]]
+family = "window"
+red = ["window.faces.larger"]
+
+[[plant]]
+name = "leave the scale of the display out of a font's size"
+file = "hollow.lu"
+within = "fn font_size("
+edits = [["times * 64 * h.scale_num / h.scale_den", "times * 64"]]
+family = "window"
+red = ["window.faces.scale.2", "window.faces.scale.3"]
+
+[[plant]]
+name = "keep the cells of a font that is lost"
+file = "hollow.lu"
+within = "fn open_faces("
+edits = [["    h.asked = f\n", ""]]
+family = "window"
+red = ["window.faces.lost"]
+also = ["window.faces.lost.dots"]
+
+[[plant]]
 name = "take a private sequence for the plain one"
 file = "vt/parse.lu"
 within = "fn controlled("
