@@ -1937,6 +1937,6 @@ red = ["window.server.ends.killed", "window.server.ends.crashed", "window.server
 name = "take no notice of a goodbye"
 file = "hollow.lu"
 within = "fn heed("
-edits = [[" || e.kind == horizon.LINK_GOODBYE", ""]]
+edits = [["    } else if e.kind == horizon.LINK_GOODBYE {\n        h.over = true\n", ""]]
 family = "window"
 red = ["window.server.ends.by.itself"]

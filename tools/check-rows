@@ -542,6 +542,11 @@ def variables(at):
     return {"PATH": "/usr/bin:/bin", "HOME": f"{at}/home", "SHELL": "/bin/sh", "LANG": "C.UTF-8", "PS1": "$ "}
 
 
+# The close of a window in which a program still runs: it asks, and Tab and Enter answer End.
+CLOSED = ["close", "pause 300", "type \\t\\n"]
+CLOSING = "\n".join(CLOSED)
+
+
 def ending(server, at, program, steps, shell="/bin/sh", run=()):
     """What a server with a session manager is started with. The program standing for the bar, horizon's close probe, starts hollow by
     the name in its catalogue once the manager says it is ready, and asks for the end as soon as something in hollow's window has made the
@@ -828,7 +833,7 @@ def window(server, keep, editor, ready, quiet, failures):
         files.mkdir()
         cycle = ["key escape", "pause 60", "key tab", "pause 40"]
         steps = ["limit 20000", "wait shell 1", "wait windows 1", "pause 500", taking(files), "pause 1500", *cycle * 40,
-                 "say early", "pause 500", *cycle * 300, "say late", "pause 8000", "close", "wait windows 0"]
+                 "say early", "pause 500", *cycle * 300, "say late", "pause 8000"]
         args, output = ending(server, at, program, steps)
         (files / "again").touch()
         with output.open("w") as log:
@@ -935,7 +940,7 @@ def window(server, keep, editor, ready, quiet, failures):
         steps = ["limit 60000", "wait windows 1", "resize 640 384", "wait title written", "screen 0 0"]
         for name, some in stops.items():
             steps += [*some, "pause 400", f"save {at}/{name}.px"]
-        (at / "steps").write_text(laid([*steps, "close", "wait exit 0", ""]))
+        (at / "steps").write_text(laid([*steps, *CLOSED, "wait exit 0", ""]))
         script = ("until [ \"$(stty size)\" = '24 80' ]; do sleep 0.05; done; i=0; "
                   "while [ $i -lt 100 ]; do i=$((i+1)); [ $((i % 5)) = 0 ] && echo line $i and more || echo line $i; done; printf '\\033]2;written\\007'; read -r x")
         said = scene_of(server, at, at / "home", variables(at), [program, "-e", "/bin/sh", "-c", script])
@@ -989,7 +994,7 @@ def window(server, keep, editor, ready, quiet, failures):
         steps = ["limit 20000", "wait windows 1", "resize 650 429", "wait title a name", "screen 0 0"]
         for name, (some, *_) in shown.items():
             steps += [*some, "pause 400", f"save {at}/{name}.px"]
-        (at / "steps").write_text("\n".join([*steps, "close", "wait exit 0", ""]))
+        (at / "steps").write_text("\n".join([*steps, *CLOSED, "wait exit 0", ""]))
         script = ("until [ \"$(stty size)\" = '24 80' ]; do sleep 0.05; done; stty -echo; echo 01234567890123456789; "
                   "printf '\\033]2;a name\\007'; while read -r x; do eval \"$x\"; done")
         said = scene_of(server, at, at / "home", variables(at), [program, "-e", "/bin/sh", "-c", script])
@@ -1024,9 +1029,9 @@ def window(server, keep, editor, ready, quiet, failures):
         # A new window is told its size, and once it has shown a picture, that it is the active one. That changes nothing that is drawn,
         # so it is answered, but not with a second picture of the same.
         at = place()
-        (at / "steps").write_text("wait windows 1\npause 700\nclose\nwait exit 0\n")
+        (at / "steps").write_text("wait windows 1\npause 700\ntype x\\n\nwait exit 0\n")
         said = scene_of(server, at, at / "home", variables(at), [sys.executable, "-I", ROOT / "tests/window/relay.py", "watch", at / "relay",
-                                                                 program, "-e", "/bin/sh", "-c", "read x"])
+                                                                 program, "-e", "/bin/sh", "-c", "stty -echo; read x"])
         heard = (at / "relay.heard").read_text().split() if (at / "relay.heard").exists() else []
         say("window.first.is.one.picture", (heard.count("picture"), heard.count("answer")) == (1, 2), f"{heard}; {said}")
         shutil.rmtree(at, ignore_errors=True)
@@ -1038,7 +1043,7 @@ def window(server, keep, editor, ready, quiet, failures):
         glyphs = drawer["font"]()
         for name, what, ink in (("with", "still", "d0d0d0"), ("without", "unheard", "606870")):
             at = place()
-            (at / "steps").write_text(f"wait windows 1\npause 500\nscreen 0 0\nsave {at}/first.px\nclose\nwait exit 0\n")
+            (at / "steps").write_text(f"wait windows 1\npause 500\nscreen 0 0\nsave {at}/first.px\n{CLOSING}\nwait exit 0\n")
             said = scene_of(server, at, at / "home", variables(at), [sys.executable, "-I", ROOT / "tests/window/relay.py", what, at / "relay",
                                                                      program, "-e", "/bin/sh", "-c", "read x"])
             # The strip, right of the buttons and left of the round corner, and the first row of cells.
@@ -1081,7 +1086,7 @@ def window(server, keep, editor, ready, quiet, failures):
         steps = ["limit 20000", "wait windows 1", "resize 640 384", "wait title 24 80", "screen 0 0"]
         for name, (_, size, some, *_) in shown.items():
             steps += [*some, f"wait title {size}", "pause 400", f"save {at}/{name}.px"]
-        (at / "steps").write_text(laid([*steps, "close", "wait exit 0", ""]))
+        (at / "steps").write_text(laid([*steps, *CLOSED, "wait exit 0", ""]))
         script = ("until [ \"$(stty size)\" = '24 80' ]; do sleep 0.05; done; i=0; "
                   "while [ $i -lt 30 ]; do i=$((i+1)); echo line $i; done; "
                   "t() { printf '\\033]2;%s\\007' \"$(stty size)\"; }; trap t WINCH; t; while :; do sleep 0.05; done")
@@ -1122,7 +1127,7 @@ def window(server, keep, editor, ready, quiet, failures):
             "limit 20000", "wait windows 1", "resize 640 384", "wait title 24 80 640 384 16;8", "key ctrl+shift+-", "key ctrl+shift+=",
             "wait title 12 40 640 384 32;16", *["key ctrl+shift+="] * 24, "wait title 1 3 576 384 384;192", "pause 300", "resize 100 100",
             "wait size 192 384", "wait title 1 1 192 384 384;192", "resize 640 384", "key ctrl+shift+-", "wait title 1 3 552 368 368;184",
-            "key ctrl+shift+0", "wait title 24 80 640 384 16;8", "close", "wait exit 0", ""]))
+            "key ctrl+shift+0", "wait title 24 80 640 384 16;8", *CLOSED, "wait exit 0", ""]))
         said = scene_of(server, at, at / "home", variables(at), [program, "-e", sys.executable, "-I", "-c", TELLS_SIZE])
         say("window.size.told", said.startswith("exit 0 "), said)
         shutil.rmtree(at, ignore_errors=True)
@@ -1153,7 +1158,7 @@ def window(server, keep, editor, ready, quiet, failures):
             "wait title 21 80 640 378 18;8", "key ctrl+shift+-", "wait title 22 80 640 374 17;8", "key ctrl+shift+0",
             "wait title 21 80 640 378 18;8", "resize 60 50", "wait title 2 7 56 36 18;8", *["key ctrl+shift+="] * 30,
             "wait title 1 2 46 50 50;23", "pause 300", "resize 10 10", "wait size 23 50", "wait title 1 1 23 50 50;23",
-            "resize 640 384", "key ctrl+shift+0", "wait title 21 80 640 378 18;8", "close", "wait exit 0", ""]))
+            "resize 640 384", "key ctrl+shift+0", "wait title 21 80 640 378 18;8", *CLOSED, "wait exit 0", ""]))
         said = scene_of(server, at, at / "home", variables(at), [faced, "-e", sys.executable, "-I", "-c", TELLS_SIZE])
         say("window.faces.told", said.startswith("exit 0 ") and DOTS not in said, said)
         shutil.rmtree(at, ignore_errors=True)
@@ -1164,7 +1169,7 @@ def window(server, keep, editor, ready, quiet, failures):
                                            ("3/2", "1282 789", "27 98 1274 756 28;13", "25 91 1274 750 30;14")):
             at = place()
             (at / "steps").write_text(laid(["limit 20000", "wait windows 1", f"resize {size}", f"wait title {usual}", "key ctrl+shift+=",
-                                            f"wait title {larger}", "close", "wait exit 0", ""]))
+                                            f"wait title {larger}", *CLOSED, "wait exit 0", ""]))
             said = scene_of(server, at, at / "home", variables(at), [faced, "-e", sys.executable, "-I", "-c", TELLS_SIZE], ("--scale", scale))
             say(f"window.faces.scale.{scale[0]}", said.startswith("exit 0 "), said)
             shutil.rmtree(at, ignore_errors=True)
@@ -1173,7 +1178,7 @@ def window(server, keep, editor, ready, quiet, failures):
         (at / "steps").write_text(laid([
             "limit 20000", "wait windows 1", "resize 640 384", "wait title 21 80", "screen 0 0", "pause 400", f"save {at}/usual.px",
             "key ctrl+shift+=", "wait title 19 71", "pause 400", f"save {at}/larger.px", "key ctrl+shift+0", "wait title 21 80", "pause 400",
-            f"save {at}/again.px", "close", "wait exit 0", ""]))
+            f"save {at}/again.px", *CLOSED, "wait exit 0", ""]))
         script = ("t() { printf '\\033]2;%s\\007' \"$(stty size)\"; }; trap t WINCH; "
                   "until [ \"$(stty size)\" = '21 80' ]; do sleep 0.05; done; "
                   "printf '\\033[?25lAg \\033[1mBold\\033[m \\033[3mslant\\033[m \\033[4mline\\033[m \u2500\u2510'; t; while :; do sleep 0.05; done")
@@ -1189,7 +1194,7 @@ def window(server, keep, editor, ready, quiet, failures):
         at = place()
         (at / "steps").write_text(laid([
             "limit 20000", "wait windows 1", "resize 640 384", "wait title 21 80 640 378 18;8", "type b", "wait title 24 80 640 384 16;8",
-            "screen 0 0", "pause 400", f"save {at}/dots.px", "key ctrl+shift+=", "wait title 12 40 640 384 32;16", "close", "wait exit 0", ""]))
+            "screen 0 0", "pause 400", f"save {at}/dots.px", "key ctrl+shift+=", "wait title 12 40 640 384 32;16", *CLOSED, "wait exit 0", ""]))
         bold = TELLS_SIZE.replace("    time.sleep(0.02)", "    if select.select([0], [], [], 0.02)[0] and os.read(0, 1) == b'b':\n"
                                   "        os.write(1, b\"\\x1b[?25l\\x1b[1mab\\x1b[m c\")")
         said = scene_of(server, at, at / "home", variables(at), [faced, "-e", sys.executable, "-I", "-c", bold])
@@ -1212,15 +1217,16 @@ def window(server, keep, editor, ready, quiet, failures):
         (at / "bin" / "hollow").symlink_to(program)
         shell = at / "bin" / "shell"
         shell.write_text("#!/bin/sh\necho $$ $PPID $(pwd) $(ls /dev/fd | wc -l) >> ../shells\n"
-                         "printf '\\033]2;shells %d\\007' $(wc -l < ../shells)\nread -r x\n")
+                         "printf '\\033]2;shells %d\\007' $(wc -l < ../shells)\n"
+                         "if [ \"$1\" = first ]; then while [ ! -e ../gone ]; do sleep 0.05; done; else read -r x; fi\n")
         shell.chmod(0o755)
         steps = ["limit 20000", "wait windows 1", "wait title shells 1", "down ctrl", "down shift", "down n", "pause 1500", "up n", "up shift",
                  "up ctrl", "wait windows 2", "wait title shells 2", "pause 300", "wait windows 2", "say held", "pause 1500", "close",
-                 "wait windows 1", "pause 700", "say ended", "pause 1500", "key ctrl+shift+n", "wait windows 2", "wait title shells 3", "close 1", "wait exit 0", "pause 700",
+                 "wait windows 1", "pause 700", "say ended", "pause 1500", "key ctrl+shift+n", "wait windows 2", "wait title shells 3", "say first.ends", "wait exit 0", "pause 700",
                  "wait windows 1", "say alone", "pause 1500", "close", "wait windows 0", ""]
         (at / "steps").write_text(laid(steps))
         host = subprocess.Popen([str(server), "--scenario", str(at / "steps"), str(at / "server"), "--", "hollow", "--history", "3", "-e",
-                                 "/bin/sh", str(shell)], cwd=at / "home", stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                 "/bin/sh", str(shell), "first"], cwd=at / "home", stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                 env={**variables(at), "PATH": f"{at}/bin:/usr/bin:/bin", "SHELL": str(shell)})
         clock = threading.Timer(90, host.kill)
         clock.start()
@@ -1235,6 +1241,9 @@ def window(server, keep, editor, ready, quiet, failures):
         for line in host.stdout:
             said.append(line)
             now = shells()
+            # The first window's program is told to end, and with it that window.
+            if line == "first.ends\n":
+                (at / "gone").touch()
             if line == "held\n" and len(now) > 1:
                 pids = [int(x) for x in (now[0][1], now[1][1])]
                 seen["held"] = len(now), [os.getsid(x) for x in pids], state(now[1][1]), now
@@ -1290,7 +1299,7 @@ def window(server, keep, editor, ready, quiet, failures):
                  ["wait title sh", "type x\\n", "wait title 2.txt", "type x\\n", "wait title sh"])):
             shutil.rmtree(at / "server", ignore_errors=True)
             (at / "server").mkdir(mode=0o700)
-            (at / "steps").write_text(laid(["limit 5000", "wait windows 1", *steps, "close", "wait exit 0", ""]))
+            (at / "steps").write_text(laid(["limit 5000", "wait windows 1", *steps, *CLOSED, "wait exit 0", ""]))
             said = scene_of(server, at, at / "home", variables(at), [program, *args])
             say(f"window.title.{name}", said.startswith("exit 0 "), said)
         shutil.rmtree(at, ignore_errors=True)
@@ -1301,7 +1310,7 @@ def window(server, keep, editor, ready, quiet, failures):
         at = place()
         shutil.copy(program, at / "hollow")
         (at / "steps").write_text("limit 20000\nwait title gone\nkey ctrl+shift+n\nkey ctrl+shift+n\npause 300\nsay held\n"
-                                "down ctrl\ndown shift\ndown n\npause 1500\nup n\nup shift\nup ctrl\npause 300\nwait windows 1\nclose\nwait exit 0\n")
+                                "down ctrl\ndown shift\ndown n\npause 1500\nup n\nup shift\nup ctrl\npause 300\nwait windows 1\n" + CLOSING + "\nwait exit 0\n")
         script = "rm ../hollow; printf '\\033]2;gone\\007'; read -r x"
         said = scene_of(server, at, at / "home", variables(at), [at / "hollow", "-e", "/bin/sh", "-c", script])
         # Two presses, and then the one that lasts.
@@ -1317,7 +1326,7 @@ def window(server, keep, editor, ready, quiet, failures):
         at = place()
         (at / "steps").write_text(laid([
             "limit 20000", "wait windows 1", "wait title ready", "down ctrl", "down shift", "key f", "key =", "up shift", "up ctrl", "type ab",
-            "down escape", "pause 200", "up escape", "type z", "pause 500", "close", "wait exit 0", ""]))
+            "down escape", "pause 200", "up escape", "type z", "pause 500", *CLOSED, "wait exit 0", ""]))
         script = "stty raw -echo; printf '\\033[>11u\\033]2;ready\\007'; exec cat > ../heard"
         said = scene_of(server, at, at / "home", variables(at), [program, "-e", "/bin/sh", "-c", script])
         heard = (at / "heard").read_bytes() if (at / "heard").exists() else b""
@@ -1336,7 +1345,7 @@ def window(server, keep, editor, ready, quiet, failures):
             said = scene_of(server, at, at / "home", variables(at), [*first, program, "-e", "/bin/sh", "-c", inside])
             return (at / "heard").read_bytes() if (at / "heard").exists() else b"", said, at
 
-        copy, paste, end = "key ctrl+shift+c", "key ctrl+shift+v", ["pause 700", "close", "wait exit 0"]
+        copy, paste, end = "key ctrl+shift+c", "key ctrl+shift+v", ["pause 700", *CLOSED, "wait exit 0"]
         begun, over = b"\x1b[200~", b"\x1b[201~"
 
         def judge(name, steps, want, **how):
@@ -1358,7 +1367,7 @@ def window(server, keep, editor, ready, quiet, failures):
             some = [f"{n} höllow wölf € 🐺 and so on" for n in range(1, 24001)]
             script = "i=0; while [ $i -lt 24000 ]; do i=$((i+1)); echo \"$i höllow wölf € 🐺 and so on\"; done | sed 's/$/\\r/'; printf '\\033]2;full\\007'; read -r x"
             judge("window.copy.long", ["wait title full", "pause 300", "key shift+home", "point 1 8", "click left", "click left", "pause 500", "key shift+end",
-                                       "point 639 360", "down shift", "click left", "up shift", copy, "close", "wait windows 0", "wait exit 0",
+                                       "point 639 360", "down shift", "click left", "up shift", copy, *CLOSED, "wait windows 0", "wait exit 0",
                                        "wait clipboard " + "\\n".join(some)], b"", script=script, relay="slow")
         if asked("window.copy.memory"):
             # 1.6 million bytes. Reading the rows takes about a hundred times that, which must not all be there at once. Linux says what
@@ -1610,7 +1619,7 @@ def window(server, keep, editor, ready, quiet, failures):
             f"{early} KiB, 6 s later {late} KiB; exit {host.returncode} {said}")
         shutil.rmtree(at, ignore_errors=True)
 
-    steps = "wait windows 1\npause 9000\nwait picture\nclose\nwait exit 0\n"
+    steps = f"wait windows 1\npause 9000\nwait picture\n{CLOSING}\nwait exit 0\n"
     if asked("window.memory.short.history"):
         # What a history sets aside before there is one. Some systems give memory only when it is used and some at once, so what
         # counts is what the process asked for, used or not: against a hollow that keeps nothing. A hundred lines are kept. It is
@@ -1652,7 +1661,7 @@ def window(server, keep, editor, ready, quiet, failures):
         memory("window.faces.memory", "i=0; while :; do i=$((i+1)); printf '%s \\033[1mbold\\033[3mboth\\033[22mslant\\033[m of many\\n' $i; done",
                ["limit 20000", "wait windows 1", "resize 640 384",
                 *([*["key ctrl+shift+=", "pause 40"] * 10, *["key ctrl+shift+-", "pause 40"] * 10] * 14),
-                "wait picture", "close", "wait exit 0", ""], 512, "--history", "1", after=4, program=faced)
+                "wait picture", *CLOSED, "wait exit 0", ""], 512, "--history", "1", after=4, program=faced)
     if asked("window.size.same.memory"):
         # Back and forth between two sizes, the larger with a picture of 34 MB: above 32 MB the C library of Linux asks the system for each
         # block anew and gives it back at once. Each has been there before the count begins. A picture that keeps its memory touches no page
@@ -1663,7 +1672,7 @@ def window(server, keep, editor, ready, quiet, failures):
         at = place()
         larger, smaller = ["resize 3000 2860", "wait size 3000 2860", "pause 300"], ["resize 2000 1500", "wait size 2000 1500", "pause 300"]
         (at / "steps").write_text(laid(["limit 20000", "wait windows 1", "wait title written", *(larger + smaller) * 3, "say begun", "pause 500",
-                                        *(larger + smaller) * 5, "say done", "pause 500", "close", "wait exit 0", ""]))
+                                        *(larger + smaller) * 5, "say done", "pause 500", *CLOSED, "wait exit 0", ""]))
         host = subprocess.Popen([str(server), "--scenario", str(at / "steps"), str(at / "server"), "--", str(program), "-e", "/bin/sh", "-c",
                                  "echo $PPID > ../outside; printf 'text\\033]2;written\\007'; read -r x"], cwd=at / "home",
                                 env=variables(at), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
@@ -1692,7 +1701,7 @@ def window(server, keep, editor, ready, quiet, failures):
         took = [y for w, h in sizes for y in (f"resize {w} {h}", f"wait size {w} {h}", "pause 300")]
         (at / "steps").write_text(laid(["limit 20000", "wait windows 1", "wait title written", *took, "type y",
                                         "wait picture", "pause 5300", "say before", "pause 500",
-                                        "type x\\n", "wait picture", "pause 500", "say after", "pause 500", "close", "wait exit 0", ""]))
+                                        "type x\\n", "wait picture", "pause 500", "say after", "pause 500", *CLOSED, "wait exit 0", ""]))
         host = subprocess.Popen([str(server), "--scenario", str(at / "steps"), str(at / "server"), "--", str(program), "-e", "/bin/sh", "-c",
                                  "echo $PPID > ../outside; printf 'text\\033]2;written\\007'; read -r x; read -r x"], cwd=at / "home",
                                 env=variables(at), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
@@ -1723,7 +1732,7 @@ def window(server, keep, editor, ready, quiet, failures):
         # and that one must arrive once it reads again. A window begins with one picture and has room for two, which some systems count
         # when it is first used. So a few characters come first, each a picture of its own, and both are in use at the first reading.
         at = place()
-        (at / "steps").write_text("limit 60000\nwait windows 1\nwait title the last\nclose\nwait exit 0\n")
+        (at / "steps").write_text(f"limit 60000\nwait windows 1\nwait title the last\n{CLOSING}\nwait exit 0\n")
         script = ("t=0123456789; t=$t$t$t$t$t; t=$t$t$t$t; t=$t$t$t$t; for x in a b c; do printf $x; sleep 0.1; done; echo $PPID > ../outside; "
                   "until [ -e ../stopped ]; do sleep 0.1; done; i=0; "
                   "while [ $i -lt 20000 ]; do i=$((i+1)); printf '\\033]2;%s %s\\007' $i $t; done; "
@@ -1761,7 +1770,7 @@ def window(server, keep, editor, ready, quiet, failures):
                 f"echo \"read=$(cat {at}/read 2> /dev/null | grep -c read)\"; echo \"fd=[$HORIZON_FD]\"\n"
                 f"echo \"term=$TERM $COLORTERM $TERM_PROGRAM\"; }} > {at}/told\nprintf '\\033]2;told\\007'\n")
             (at / "steps").write_text(laid(["limit 20000", "wait windows 1", *(x.replace("AT/", f"{at}/") for x in steps),
-                                            f"type . {at}/ask\\n", "wait title told", "close", "wait exit 0", ""]))
+                                            f"type . {at}/ask\\n", "wait title told", *CLOSED, "wait exit 0", ""]))
             env = {**variables(at), "HOME": f"{at}/{home}", "PWD": f"{at}/elsewhere", "OLDPWD": "/nowhere"}
             said = scene_of(server, at, at / "elsewhere", env, [program, *options])
             facts = dict(x.split("=", 1) for x in (at / "told").read_text().splitlines()) if (at / "told").exists() else {}
@@ -1991,7 +2000,7 @@ def idle(server, editor, ready, quiet, failures):
         files.mkdir()
         args, output = ending(server, at, program, ["limit 20000", "wait shell 1", "wait windows 1", "wait picture", "pause 500",
                                                     in_window(f"touch {files}/app-ready; exec cat > {files}/got"), "pause 3000",
-                                                    "say idle", "pause 66000", "say over", "key escape", "pause 1000", "close",
+                                                    "say idle", "pause 66000", "say over", "key escape", "pause 1000", *CLOSED,
                                                     "wait windows 0"])
         count, span, code = -1, 0, None
         with output.open("w") as log:
@@ -2020,7 +2029,7 @@ def idle(server, editor, ready, quiet, failures):
         at = place()
         # A program that hangs is quiet too, so the window must still answer afterwards.
         steps = ["limit 20000", *before, "say idle", "pause 66000", "say over", f"save {at}/over.px", *after, "resize 656 400", "wait size 656 400",
-                 "close", "wait exit 0", ""]
+                 *CLOSED, "wait exit 0", ""]
         (at / "steps").write_text(laid(steps))
         host = subprocess.Popen([str(server), "--scenario", str(at / "steps"), str(at / "server"), "--", str(shown), "-e",
                                  "/bin/sh", "-c", "echo $PPID > ../outside; " + script], cwd=at / "home", env=variables(at),

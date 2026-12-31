@@ -14,8 +14,9 @@
 //! it is bounded. The exit status is 0 when the window was closed, by the program's end, by the
 //! user or by the end of the session, and 1 when something went wrong, which standard error says.
 //!
-//! Before the session ends the server asks each window to close. A window whose shell waits at its prompt closes at once.
-//! One in which a job is in front, or a program that is no shell, asks first, on a line of its own.
+//! The server asks a window to close when the user closes it, and each window before the session ends. A window whose shell
+//! waits at its prompt closes at once. One in which a job is in front, or a program that is no shell, asks first, on a line
+//! of its own.
 
 use ask
 use child
@@ -1141,8 +1142,10 @@ fn show_question(mut h: Hollow) {
     note(mut h)
 }
 
-// The session is to end, and this window with it. A window without a job in front goes at once.
+// The user closes the window, or the session is to end and this window with it: then `turn` names the attempt, and is 0
+// otherwise. A window without anything running goes at once. A second close while the question is up is no answer to it.
 fn close_wanted(mut h: Hollow, turn: u64) {
+    if h.q.open && turn == 0 { return }
     let group = if h.started then child.running(h.c, h.shell) else 0
     if group == 0 {
         h.over = true
@@ -1170,8 +1173,11 @@ fn answer(mut h: Hollow, what: int) {
     } else if what == ask.END {
         h.over = true
     } else if what == ask.CANCEL {
-        let root = horizon.root_closing(h.k.client)
-        let _kept = horizon.closing_cancel_window(mut h.k.client, root, h.q.turn, h.window)
+        // The session is told that this window stays. A window that was only closed tells nobody.
+        if h.q.turn != 0 {
+            let root = horizon.root_closing(h.k.client)
+            let _kept = horizon.closing_cancel_window(mut h.k.client, root, h.q.turn, h.window)
+        }
         ask.close(mut h.q)
         vt.uncover(mut h.t)
         note(mut h)
@@ -1457,7 +1463,9 @@ fn heed(mut h: Hollow, e: horizon.Event) {
     } else if e.kind == horizon.CLOSING_CLOSE_WANTED {
         let m = horizon.as_closing_close_wanted(e) else return
         if m.window.id == h.window.id { close_wanted(mut h, m.turn) }
-    } else if e.kind == horizon.WINDOW_CLOSE_WANTED || e.kind == horizon.LINK_GOODBYE {
+    } else if e.kind == horizon.WINDOW_CLOSE_WANTED {
+        close_wanted(mut h, 0)
+    } else if e.kind == horizon.LINK_GOODBYE {
         h.over = true
     } else if e.kind == horizon.LINK_FAULT {
         let m = horizon.as_link_fault(e) else return
