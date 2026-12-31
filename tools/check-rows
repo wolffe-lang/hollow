@@ -715,6 +715,112 @@ def window(server, keep, editor, ready, quiet, failures):
             or ("" if read("got3") == "" else f"the next program of the first window got {read('got3')!r}")
             or ("" if read("got2") == "two\n" else f"the second window's program got {read('got2')!r}"))
 
+    # The ordinary close of one window, Super+Q or the red button: the same line, and the same rows.
+    def close_row(name, body, check, run=()):
+        if not asked(name):
+            return
+        at = place()
+        files = at / "files"
+        files.mkdir()
+        (files / "editor").write_text(f"#!/bin/sh\nprintf '\\033]2;in\\007'; exec cat > {files}/got\n")
+        (files / "editor").chmod(0o700)
+        (at / "steps").write_text(laid(["limit 12000", "wait windows 1", "wait picture", "pause 500", *body(files), ""]))
+        got = scene_of(server, at, at / "home", variables(at), [program, *[x.format(f=files) for x in run]])
+        read = lambda x: (files / x).read_text(errors="replace") if (files / x).exists() else None
+        try:
+            wrong = check(got.startswith("exit 0 "), "stayed\n" in got, read, files)
+        except (OSError, ValueError) as e:
+            wrong = str(e)
+        say(name, not wrong, f"{wrong}; {got[-400:]}" if wrong else "")
+        shutil.rmtree(at, ignore_errors=True)
+
+    # A job that says in the title that it is there, and then takes what is typed into a file of its own.
+    there = 'printf "\\033]2;in\\007"'
+    kept = lambda f, out="got": [in_window(f"{there}; exec cat > {f}/{out}"), "wait title in"]
+    ends = ["wait windows 0", "wait exit 0"]
+    stays = ["type after\\n", "pause 500", "wait windows 1", "say stayed"]
+
+    def stayed_open(ok, stayed, read, out="got", want="after\n"):
+        if not ok or not stayed:
+            return "the window did not stay"
+        return "" if read(out) == want else f"the program got {read(out)!r}"
+
+    closed = lambda ok, stayed, read, f: "" if ok else "the window did not close"
+    cancels = lambda ok, stayed, read, f: stayed_open(ok, stayed, read)
+
+    close_row("window.close.idle.closes.at.once", lambda f: ["close", *ends], closed)
+    close_row("window.close.escape.cancels",
+              lambda f: [*kept(f), "close", "pause 500", "type typed while the line is up", "key ctrl+d", "key escape", "pause 500", *stays], cancels)
+    close_row("window.close.enter.cancels", lambda f: [*kept(f), "close", "pause 500", "type \\n", "pause 500", *stays], cancels)
+    close_row("window.close.left.enter.cancels",
+              lambda f: [*kept(f), "close", "pause 500", "key right", "key left", "type \\n", "pause 500", *stays], cancels)
+    for name, keys_ in (("window.close.tab.enter.ends", "type \\t\\n"), ("window.close.right.enter.ends", "key right\ntype \\n")):
+        close_row(name, lambda f: [in_window(f'trap "echo hup > {f}/hup; exit" HUP; {there}; while :; do sleep 0.05; done'),
+                                   "wait title in", "close", "pause 500", keys_, *ends],
+                  lambda ok, stayed, read, f: closed(ok, stayed, read, f)
+                  or ("" if until(lambda: (f / "hup").exists(), 2) else "the program did not hear the hang-up"))
+    close_row("window.close.program.ends.by.itself",
+              lambda f: [in_window(f"{there}; exec sleep 3"), "wait title in", "close", "pause 500", "wait windows 1", *ends], closed)
+    close_row("window.close.output.goes.on",
+              lambda f: [in_window(f'{there}; sleep 2; printf "\\033]2;moved\\007"; exec cat > {f}/got'), "wait title in", "close",
+                         "pause 500", f"save {f}/line.px", "wait title moved", "pause 500", f"save {f}/later.px", "key escape",
+                         "pause 500", *stays],
+              lambda ok, stayed, read, f: cancels(ok, stayed, read, f)
+              or ("" if lower(f / "line.px") == lower(f / "later.px") else "the line did not stay"))
+    close_row("window.close.line.is.drawn.and.goes",
+              lambda f: [*kept(f), "pause 500", f"save {f}/before.px", "close", "pause 700", f"save {f}/line.px", "key escape",
+                         "pause 700", f"save {f}/gone.px", *stays],
+              lambda ok, stayed, read, f: cancels(ok, stayed, read, f)
+              or ("" if lower(f / "line.px") != lower(f / "before.px") else "no line was drawn")
+              or ("" if lower(f / "gone.px") == lower(f / "before.px") else "the window does not look as before"))
+    # A second close while the line is there does not stand for End.
+    close_row("window.close.again.keeps.the.line",
+              lambda f: [*kept(f), "close", "pause 500", "close", "pause 500", "wait windows 1", "key escape", "pause 500", *stays], cancels)
+    close_row("window.close.given.editor.asks",
+              lambda f: ["wait title in", "close", "pause 500", "key escape", "pause 500", *stays], cancels, run=["-e", "{f}/editor"])
+    close_row("window.close.given.shell.at.its.prompt.closes", lambda f: ["close", *ends], closed, run=["-e", "/bin/sh"])
+    close_row("window.close.given.shell.with.a.job.asks",
+              lambda f: [*kept(f), "close", "pause 500", "key escape", "pause 500", *stays], cancels, run=["-e", "/bin/sh"])
+    # Two windows. Each is closed and asks for itself: the second is ended, then the first is kept.
+    close_row("window.close.each.window.asks.for.itself",
+              lambda f: [*kept(f, "got1"), "key ctrl+shift+n", "wait windows 2", "wait picture", "pause 700",
+                         in_window(f"printf \"\\033]2;two\\007\"; exec cat > {f}/got2"), "wait title two", "close 2", "pause 500",
+                         "type \\t\\n", "wait windows 1", "pause 500", "close 1", "pause 500", "key escape", "pause 500", *stays],
+              lambda ok, stayed, read, f: stayed_open(ok, stayed, read, "got1") or ("" if read("got2") == "" else f"got2 {read('got2')!r}"))
+
+    if asked("window.close.memory"):
+        at = place()
+        files = at / "files"
+        files.mkdir()
+        cycle = ["close", "pause 60", "key escape", "pause 40"]
+        (at / "steps").write_text(laid(["limit 20000", "wait windows 1", "pause 500", *kept(files), *cycle * 40, "say early",
+                                        "pause 500", *cycle * 300, "say late", "pause 8000", "wait windows 1", "close", "pause 300",
+                                        "type \\t\\n", "wait exit 0", ""]))
+        output = at / "output"
+        with output.open("w") as log:
+            host = subprocess.Popen([str(server), "--scenario", str(at / "steps"), str(at / "server"), "--", "/bin/sh", "-c",
+                                     f"echo $$ > {files}/hollow.pid; exec {shlex.quote(str(program))}"],
+                                    cwd=at / "home", env=variables(at), stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
+            sizes = []
+            for mark in ("early", "late"):
+                until(lambda: f"\n{mark}\n" in output.read_text(errors="replace") or host.poll() is not None, 90)
+                pid = files / "hollow.pid"
+                sizes.append(resident(int(pid.read_text())) if pid.exists() and host.poll() is None else 0)
+            farewell(host, 60)
+        early, late = sizes
+        say("window.close.memory", host.returncode == 0 and 0 < late < early + 256,
+            f"{early} KiB after 40 lines, {late} KiB after 340; exit {host.returncode} {output.read_text(errors='replace')[-400:]}")
+        shutil.rmtree(at, ignore_errors=True)
+
+    # Both ways at once. The line that is up stands for whichever came last that wants an answer.
+    end_row("window.end.close.leaves.the.session.line",
+            lambda f: [taking(f), "pause 1500", "close", "pause 500", "wait windows 1", "key escape", "pause 1000", "say stayed"],
+            lambda code, said, read, f: stayed(code, said) or ("" if read("cancelled") is not None else "nothing was cancelled"))
+    end_row("window.end.takes.over.the.close.line",
+            lambda f: [in_window(f'printf "\\033]2;in\\007"; sleep 2; touch {f}/app-ready; exec cat > {f}/got'), "wait title in",
+                       "close", "pause 3500", "key escape", "pause 1000", "say stayed"],
+            lambda code, said, read, f: stayed(code, said) or ("" if read("cancelled") is not None else "nothing was cancelled"))
+
     # The line closed many times over. Each Cancel is answered by the bar asking again at once.
     if asked("window.end.memory"):
         at = place()
@@ -1862,6 +1968,8 @@ def idle(server, editor, ready, quiet, failures):
         "idle.faces": (r"printf 'a\033[1mb\033[3mc\033[22md\033[m \033[4me\033[m'; read -r x",
                        [*first, "pause 500", "key ctrl+shift+=", "wait picture", "key ctrl+shift+=", "pause 500"], ["key ctrl+shift+0", "wait picture"]),
         "idle.faces.counter": ("i=0; while :; do i=$((i+1)); echo line $i; sleep 1; done", first, []),
+        # The line of a closed window is there, and the program behind it says nothing.
+        "idle.asking.close": ("read -r x", [*first, "close", "pause 1000"], ["key escape"]),
         # Not idle: a line a second. Without it a count that is always 0 would make every row green.
         "idle.counter": ("i=0; while :; do i=$((i+1)); echo line $i; sleep 1; done", first, []),
     }
