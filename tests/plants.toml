@@ -519,6 +519,14 @@ red = ["window.memory.stays"]
 also = ["window.memory.history", "window.memory.of.writes", "window.titles.wait.for.the.server", "window.copy.memory*", "window.faces.memory"]
 
 [[plant]]
+name = "keep the memory of every turn while the question is closed and asked"
+file = "hollow.lu"
+within = "fn show("
+edits = [["region one { turn(mut h) }", "turn(mut h)"]]
+family = "question"
+red = ["question.close.memory", "question.end.memory"]
+
+[[plant]]
 name = "forget the second half of a wide character"
 file = "look/look.lu"
 within = "pub fn changes("
@@ -2020,6 +2028,54 @@ within = "fn answer("
 edits = [["    } else if what == ask.END {\n        h.over = true\n", "    } else if what == ask.END {\n        h.over = h.over\n"]]
 family = "question"
 red = ["question.end.tab.enter.ends"]
+also = [
+    "question.close.click.on.end.ends",
+    "question.close.each.window.asks.for.itself",
+    "question.close.memory",
+    "question.close.right.enter.ends",
+    "question.close.tab.enter.ends",
+    "question.end.click.on.end.ends",
+    "question.end.each.window.asks.for.itself",
+    "question.end.right.enter.ends",
+]
+
+[[plant]]
+name = "let End do nothing, for the rows that close a window by that answer"
+file = "hollow.lu"
+within = "fn answer("
+edits = [["    } else if what == ask.END {\n        h.over = true\n", "    } else if what == ask.END {\n        h.over = h.over\n"]]
+family = "window"
+red = ["window.title.of.program"]
+also = [
+    "window.copy.long",
+    "window.copy.memory",
+    "window.copy.nothing",
+    "window.copy.refused",
+    "window.copy.selection",
+    "window.faces.lost",
+    "window.faces.memory",
+    "window.faces.scale.2",
+    "window.faces.scale.3",
+    "window.faces.told",
+    "window.memory.history",
+    "window.memory.of.writes",
+    "window.memory.stays",
+    "window.new.held",
+    "window.new.missing",
+    "window.paste.cut.short",
+    "window.paste.empty",
+    "window.paste.find",
+    "window.paste.long",
+    "window.paste.marked",
+    "window.paste.stopped",
+    "window.paste.typed",
+    "window.size.gives.back",
+    "window.size.nothing.over",
+    "window.size.same.memory",
+    "window.size.told",
+    "window.title.given.back",
+    "window.titles.wait.for.the.server",
+]
 
 [[plant]]
 name = "close at once over a running program when one window is closed"
@@ -2076,6 +2132,15 @@ within = "pub fn offer("
 edits = [["let ink = if has && seen then filled else calm", "let ink = if has && seen && !seen then filled else calm"]]
 family = "ask"
 red = ["ask.line.cancel.has.the.focus"]
+also = [
+    "ask.line.cuts.a.long.name",
+    "ask.line.cuts.the.question.when.no.name.fits",
+    "ask.line.end.has.the.focus",
+    "ask.line.narrow.keeps.both",
+    "ask.line.narrow.keeps.both.on.end",
+    "ask.line.too.narrow.for.both",
+    "ask.line.too.narrow.for.the.question",
+]
 
 [[plant]]
 name = "put no brackets where the accent cannot be seen"
