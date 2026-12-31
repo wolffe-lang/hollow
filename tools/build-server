@@ -4,7 +4,8 @@
     python3 -I tools/build-server [--from REPOSITORY]
 
 It has no screen: a file of steps is the user's hands. The result is .work/server/horizon-headless, built with this
-repository's own pinned compiler. The client files in horizon/ must be the same commit's, byte for byte. The server
+repository's own pinned compiler, and beside it the session manager and the program that stands for the desktop's bar in the
+rows of the session's end. The client files in horizon/ must be the same commit's, byte for byte. The server
 draws with pigment too: it gets the tree that tools/fetch-pigment put here, and must name the same commit of it.
 """
 import argparse
@@ -18,6 +19,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 WOLF = (ROOT / ".wolf-bin" / "bin" / "wolf").resolve()
 HOME = ROOT / ".work" / "server"
+# The display server, and for the rows of the session's end the manager that starts programs and the probe that asks for the end.
+PROGRAMS = {"server/headless.lu": "horizon-headless", "server/session_manager.lu": "horizon-manager",
+            "server/managed_probe.lu": "horizon-close-probe"}
 COPIES = {"app.lu": "gen/client/app.lu", "conn.lu": "client/conn.lu", "memory.lu": "client/memory.lu"}
 
 
@@ -43,11 +47,12 @@ def main():
     subprocess.run([sys.executable, "-I", ROOT / "tools/fetch-pigment", "--check"], check=True)
     shutil.copytree(ROOT / ".deps" / "pigment", tree / ".wolf-bin" / "pigment", ignore=shutil.ignore_patterns(".lu-cache"))
     env = {**os.environ, "WOLF_STD": str(WOLF.parent / "std")}
-    got = subprocess.run([WOLF, "build", "--release", "server/headless.lu", "-o", HOME / "horizon-headless"], cwd=tree, env=env,
-                         capture_output=True, text=True)
-    if got.returncode != 0:
-        print((got.stdout + got.stderr)[-4000:])
-        raise SystemExit("FAIL the server does not build")
+    for source_file, name in PROGRAMS.items():
+        got = subprocess.run([WOLF, "build", "--release", source_file, "-o", HOME / name], cwd=tree, env=env,
+                             capture_output=True, text=True)
+        if got.returncode != 0:
+            print((got.stdout + got.stderr)[-4000:])
+            raise SystemExit(f"FAIL {source_file} does not build")
     print(f"PASS the server at {commit[:12]}: {HOME / 'horizon-headless'}")
 
 
