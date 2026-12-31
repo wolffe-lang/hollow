@@ -297,7 +297,7 @@ def fonts(family, quiet, failures):
 def printed(family):
     """The rows a family's program names itself."""
     text = (ROOT / "tests" / family / "main.lu").read_text()
-    return re.findall(r'^ *(?:check|run|fits|sized|shrinks|under|heads|looks|caret|runs|damage|does|drawn|shell_row)\(\s*"([^"]+)"', text, re.M)
+    return re.findall(r'^ *(?:check|run|fits|sized|shrinks|under|heads|looks|caret|runs|damage|does|drawn|shell_row|clicks|hit|looks)\(\s*"([^"]+)"', text, re.M)
 
 
 def second(home, states, failures):

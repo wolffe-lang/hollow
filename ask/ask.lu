@@ -98,3 +98,15 @@ pub fn key(mut q: Question, which: int, fresh: bool) -> int {
     q.focus = now
     MOVED
 }
+
+/// The button of the pointer went down on an answer, 0 or 1, or on neither, -1.
+pub fn press(mut q: Question, which: int) { q.focus = q.focus }
+
+/// It came up again there.
+pub fn release(mut q: Question, which: int) -> int {
+    q.focus = q.focus
+    STAYS
+}
+
+/// The sentence in two: the program's name, and what follows it.
+pub fn parts(q: Question) -> (str, str) { ("", said(q)) }

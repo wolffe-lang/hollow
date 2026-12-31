@@ -56,24 +56,90 @@ fn feed(mut t: vt.Vt, s: str) {
     vt.feed(mut t, b, b.len)
 }
 
-// The last row of a two-row terminal: its text, and which cells are the other way round. There are no marks where
-// nothing has a style.
+// The blue of the window's frame, and the strip that lies a shade over the terminal's own two colours.
+const ACCENT: int = 0x5294e2
+
+const STRIP: int = 0x272a2e
+
+const WHITE: int = 0xffffff
+
+const TAIL: str = " is still running. End it?"
+
+fn window(rows: int, cols: int) -> vt.Vt {
+    let grey: List[int] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    vt.new(rows, cols, vt.
+        Theme { foreground: 0xd0d0d0, background: 0x101418, cursor: 3, sixteen: grey })
+}
+
+// The text of the last row.
 fn foot(mut t: vt.Vt) -> str {
-    let all = state.lines(mut t, List[byte]()).split("\n")
     var text = ""
-    var marks = ""
-    for l in all {
+    for l in state.lines(mut t, List[byte]()).split("\n") {
         if l.starts_with("|") { text = copy l }
-        if l.starts_with(":") { marks = copy l }
     }
-    "{text}{marks}"
+    text
+}
+
+// How each cell of a row looks: `b` the strip with the normal text, `f` filled with the accent and light text, `r` the
+// other way round, `.` as the window is, and `?` anything else.
+fn tones(mut t: vt.Vt, row: int) -> str {
+    vt.arrange(mut t)
+    var s = ""
+    for c in 0..vt.cols(t) {
+        let cell = vt.seen(t, row, c)
+        let ink = vt.foreground(cell)
+        let paper = vt.background(cell)
+        let turned = vt.attributes(cell) & vt.REVERSE != 0
+        s = s +
+            if !turned && ink == vt.DEFAULT && paper == vt.DIRECT + STRIP {
+                "b"
+            } else if !turned && ink == vt.DIRECT + WHITE && paper == vt.DIRECT + ACCENT {
+                "f"
+            } else if turned {
+                "r"
+            } else if ink == vt.DEFAULT && paper == vt.DEFAULT {
+                "."
+            } else {
+                "?"
+            }
+    }
+    s
+}
+
+fn repeat(s: str, n: int) -> str {
+    var out = ""
+    for _i in 0..n { out = out + s }
+    out
+}
+
+fn looks(name: str, mut t: vt.Vt, asked: str, focus: int, want: str) {
+    vt.offer(mut t, 1, asked, TAIL, ask.FIRST, ask.SECOND, focus, ACCENT)
+    let text = foot(mut t)
+    let how = tones(mut t, 1)
+    let got = "{text} {how}"
+    check(name, got == want, got)
 }
 
 fn drawn(name: str, cols: int, asked: str, focus: int, want: str) {
-    var t = terminal(2, cols)
-    vt.offer(mut t, 1, asked, ask.FIRST, ask.SECOND, focus)
-    let got = foot(mut t)
+    var t = window(2, cols)
+    looks(name, mut t, asked, focus, want)
+}
+
+// Which answer each column of the line belongs to.
+fn hit(name: str, cols: int, focus: int, want: str) {
+    var got = ""
+    for c in 0..cols {
+        let which = vt.offer_at(cols, c, ask.FIRST, ask.SECOND, focus)
+        got = got + if which < 0 { "-" } else { "{which}" }
+    }
     check(name, got == want, got)
+}
+
+fn clicks(name: str, pressed: int, released: int, want: int) {
+    var q = up()
+    ask.press(mut q, pressed)
+    let what = ask.release(mut q, released)
+    check(name, what == want && q.focus == 0, "{what} at {q.focus}")
 }
 
 fn main() -> int {
@@ -100,57 +166,135 @@ fn main() -> int {
     let _there = ask.key(mut again, RIGHT, true)
     ask.open(mut again, 8, 101, "vi")
     let asked = "{again.turn} {again.focus} {ask.said(again)}"
-    check("ask.asked.again.keeps.the.focus", asked == "8 1 vi is still running", asked)
+    check("ask.asked.again.keeps.the.focus", asked == "8 1 vi is still running. End it?", asked)
     ask.close(mut again)
     let closed = !again.open
     ask.open(mut again, 9, 101, "vi")
     check("ask.opens.on.cancel.again", closed && again.focus == 0, "{closed} {again.focus}")
-    check("ask.says.the.name", ask.said(fresh) == "cat is still running", ask.said(fresh))
+    check("ask.says.the.name", ask.said(fresh) == "cat is still running. End it?", ask.said(fresh))
     var unnamed = up()
     ask.rename(mut unnamed, 102, "")
     let without = "{unnamed.group} {ask.said(unnamed)}"
-    check("ask.says.it.without.a.name", without == "102 A program is still running", without)
+    check(
+        "ask.says.it.without.a.name",
+        without == "102 A program is still running. End it?",
+        without,
+    )
+
+    clicks("ask.click.on.cancel", 0, 0, ask.CANCEL)
+    clicks("ask.click.on.end", 1, 1, ask.END)
+    clicks("ask.click.released.on.the.other", 1, 0, ask.STAYS)
+    clicks("ask.click.released.elsewhere", 0, -1, ask.STAYS)
+    clicks("ask.click.pressed.elsewhere", -1, 1, ask.STAYS)
+    var once = up()
+    ask.press(mut once, 1)
+    let _first = ask.release(mut once, -1)
+    let second = ask.release(mut once, 1)
+    check("ask.click.is.spent.by.its.release", second == ask.STAYS, "{second}")
+    var other = up()
+    ask.press(mut other, 1)
+    ask.close(mut other)
+    ask.open(mut other, 9, 101, "vi")
+    let kept = ask.release(mut other, 1)
+    check("ask.click.does.not.outlive.the.question", kept == ask.STAYS, "{kept}")
 
     drawn(
         "ask.line.cancel.has.the.focus",
-        40,
-        "cat is still running",
+        60,
+        "cat",
         0,
-        "| cat is still running     Cancel   End  |:aaaaaaaaaaaaaaaaaaaaaaaaa........aaaaaaa:",
+        "| cat is still running. End it?                Cancel   End  | " +
+            repeat("b", 45) +
+            repeat("f", 8) +
+            repeat("b", 7),
     )
     drawn(
         "ask.line.end.has.the.focus",
-        40,
-        "cat is still running",
+        60,
+        "cat",
         1,
-        "| cat is still running     Cancel   End  |:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.....a:",
+        "| cat is still running. End it?                Cancel   End  | " +
+            repeat("b", 54) +
+            repeat("f", 5) +
+            "b",
     )
     drawn(
         "ask.line.cuts.a.long.name",
-        32,
-        "a-program-with-a-long-name is still running",
+        56,
+        "a-very-long-program-name",
         0,
-        "| a-program-with\u{2026}  Cancel   End  |:aaaaaaaaaaaaaaaaa........aaaaaaa:",
+        "| a-very-long-\u{2026} is still running. End it?  Cancel   End  | " +
+            repeat("b", 41) +
+            repeat("f", 8) +
+            repeat("b", 7),
+    )
+    drawn(
+        "ask.line.cuts.the.question.when.no.name.fits",
+        30,
+        "cat",
+        0,
+        "| cat is still\u{2026}  Cancel   End  | " +
+            repeat("b", 15) +
+            repeat("f", 8) +
+            repeat("b", 7),
     )
     drawn(
         "ask.line.too.narrow.for.the.question",
         16,
-        "cat is still running",
+        "cat",
         0,
-        "|  Cancel   End  |:a........aaaaaaa:",
+        "|  Cancel   End  | b" + repeat("f", 8) + repeat("b", 7),
     )
+    drawn("ask.line.narrow.keeps.both", 12, "cat", 0, "|  Cancel End| bb" + repeat("f", 6) + "bbbb")
     drawn(
-        "ask.line.too.narrow.for.both",
+        "ask.line.narrow.keeps.both.on.end",
         12,
-        "cat is still running",
+        "cat",
         1,
-        "|  End       |:a.....aaaaaa:",
+        "|  Cancel End| " + repeat("b", 9) + "fff",
+    )
+    drawn("ask.line.too.narrow.for.both", 8, "cat", 1, "|End     | fff" + repeat("b", 5))
+    // A program may give the window colours from which the accent does not stand out: then the one with the focus is
+    // turned and put in brackets.
+    var blue = window(2, 60)
+    feed(mut blue, "\x1b]11;#5294e2\x07\x1b]10;#5294e2\x07")
+    looks(
+        "ask.line.without.an.accent.to.see",
+        mut blue,
+        "cat",
+        0,
+        "| cat is still running. End it?               [Cancel]  End  | " +
+            repeat("?", 45) +
+            repeat("r", 8) +
+            repeat("?", 7),
+    )
+
+    hit(
+        "ask.line.is.hit.on.its.buttons",
+        40,
+        0,
+        repeat("-", 25) + repeat("0", 8) + "-" + repeat("1", 5) + "-",
+    )
+    hit("ask.line.narrow.is.hit.on.its.buttons", 12, 0, "--000000-111")
+    hit("ask.line.with.one.button.is.hit.there", 8, 1, "111-----")
+
+    var above = window(3, 40)
+    feed(mut above, "one")
+    vt.offer(mut above, 2, "cat", TAIL, ask.FIRST, ask.SECOND, 0, ACCENT)
+    let gone = look.caret(above, true)
+    check("ask.line.hides.the.cursor", gone.form == look.NONE && vt.offering(above), "{gone.form}")
+    vt.uncover(mut above)
+    let again = look.caret(above, true)
+    check(
+        "ask.line.gives.the.cursor.back",
+        again.form == look.BLOCK && !vt.offering(above),
+        "{again.form}",
     )
 
     var under = terminal(2, 40)
     feed(mut under, "one\r\ntwo")
     let before = foot(mut under)
-    vt.offer(mut under, 1, "cat is still running", ask.FIRST, ask.SECOND, 0)
+    vt.offer(mut under, 1, "cat", TAIL, ask.FIRST, ask.SECOND, 0, ACCENT)
     let hidden = look.caret(under, true)
     check("ask.line.has.no.cursor", hidden.form == look.NONE, "{hidden.form}")
     check("ask.line.is.not.a.find.line", vt.offered(under, 1) && vt.covered(under, 1), "")

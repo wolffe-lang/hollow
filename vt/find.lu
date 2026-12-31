@@ -445,7 +445,17 @@ pub fn announce(mut t: Vt, row: int, said: str) {
 
 /// Lay a question over a row of the view: what is asked at the left, and at the right two answers, of which the one with
 /// the focus, 0 or 1, is drawn the other way round. A line too narrow for both shows the one with the focus.
-pub fn offer(mut t: Vt, row: int, asked: str, first: str, second: str, focus: int) {
+pub fn offer(
+    mut t: Vt,
+    row: int,
+    name: str,
+    tail: str,
+    first: str,
+    second: str,
+    focus: int,
+    accent: int,
+) {
+    let asked = name + tail
     cover(mut t, row, "", "")
     t.offers = true
     if t.cols > 1 { t.cover[1] = copy t.cover[0] }
@@ -472,6 +482,12 @@ pub fn offer(mut t: Vt, row: int, asked: str, first: str, second: str, focus: in
     if room < 1 { return }
     let _question = put_line(mut t, asked, 1 + room, false, bar, true)
 }
+
+/// Which of the two answers is at a column of a line so wide: 0, 1, or -1.
+pub fn offer_at(cols: int, col: int, first: str, second: str, focus: int) -> int { -1 }
+
+/// Whether a question lies over some row of the view.
+pub fn offering(t: Vt) -> bool { false }
 
 /// Whether a question covers a row of the view. The program's cursor is not drawn on it.
 pub fn offered(t: Vt, row: int) -> bool {
