@@ -1685,7 +1685,7 @@ red = ["window.handed.connection"]
 name = "end when the desktop's look changes"
 file = "hollow.lu"
 within = "fn heed("
-edits = [["} else if e.kind == horizon.BROKEN {", "} else if e.kind == horizon.BROKEN || e.kind == horizon.DESK_LOOK && h.started {"]]
+edits = [["        let m = horizon.as_desk_look(e) else return\n", "        let m = horizon.as_desk_look(e) else return\n        if h.started { h.over = true }\n"]]
 family = "window"
 red = ["window.look"]
 
