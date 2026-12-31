@@ -941,6 +941,17 @@ fn step_on(mut h: Hollow) {
 fn button(mut h: Hollow, m: horizon.PointerButton) {
     if m.down { say_no_more(mut h) }
     if m.button != horizon.BUTTON_LEFT { return }
+    if h.q.open {
+        let which = answer_under(h)
+        if m.down {
+            ask.press(mut h.q, which)
+            if which >= 0 { return }
+        } else {
+            // What was selected meanwhile is let go of below.
+            let what = ask.release(mut h.q, which)
+            answer(mut h, what)
+        }
+    }
     if !m.down {
         h.selects = false
         h.step = -1
@@ -1166,6 +1177,14 @@ fn close_wanted(mut h: Hollow, turn: u64) {
     h.step = -1
     ask.open(mut h.q, turn, group, called_now(h, group))
     show_question(mut h)
+}
+
+// Which answer of the question the pointer is over, or -1.
+fn answer_under(h: Hollow) -> int {
+    if h.mouse_x < h.fit.left || h.mouse_y < h.fit.top { return -1 }
+    if (h.mouse_y - h.fit.top) / cell_high(h) != h.fit.rows - 1 { return -1 }
+    let col = (h.mouse_x - h.fit.left) / cell_wide(h)
+    vt.offer_at(h.fit.cols, col, ask.FIRST, ask.SECOND, h.q.focus)
 }
 
 // A program that was given with -e is known by its name where the system does not say what a process is called.

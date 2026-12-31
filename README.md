@@ -65,7 +65,7 @@ A window closes at once when its shell waits at its prompt. A window in which a 
 foot: a shell's job, or a program given with `-e` that is not a shell, such as an editor. It asks when you close the window,
 and when the desktop's session is about to end. The line names the program where the system says what it is, and asks whether to end it. **Cancel**, which has the focus,
 keeps the window and with it the session; **End** closes the window and hangs up the program. Left, Right and Tab move, Enter
-chooses, and Escape is Cancel.
+chooses, and Escape is Cancel. A click on either chooses it too: the button of the pointer has to go down and come up on it.
 While the line is there the program gets no keys and goes on writing, and if it ends by itself the window closes. With
 several windows each asks for itself.
 
