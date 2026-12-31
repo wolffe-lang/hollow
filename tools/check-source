@@ -6,7 +6,7 @@
     - LICENSE and LICENSE-TRAINING-DATA are the organization's, byte for byte, and the notices of others are theirs.
     - The files in unicode/, horizon/ and tests/lair/ are the ones the PIN beside them names, unchanged.
     - hollow's own files contain no `unsafe`, `extern` or `import c`.
-    - vt/, keys/, pace/ and look/ use only each other and the character tables. paint/ also uses the drawing libraries
+    - vt/, keys/, ask/, pace/ and look/ use only each other and the character tables. paint/ also uses the drawing libraries
       and the fontfiles/ reader; no clock or environment. Only paint/, bench/ and tests/ use the drawing libraries.
     - Every public item of hollow's own modules has a `///` comment.
     - Every file of our own is formatted as `wolf fmt` would.
@@ -28,7 +28,7 @@ NOTICES = {
     "notices/spleen.txt": "f33fe8679d5b2abecc4f1313ce6c6bfa58262964de5f7bca146596a7318047af",
 }
 COPIED = ("unicode", "horizon", "tests/lair")
-PURE = {"vt": {"unicode"}, "keys": set(), "pace": set(), "look": {"vt"},
+PURE = {"vt": {"unicode"}, "keys": set(), "ask": set(), "pace": set(), "look": {"vt"},
         "paint": {"fontfiles", "glyph", "look", "pigment", "vt"},
         "fontfiles": {"std.fs", "std.x.crypto.sha2"}}
 

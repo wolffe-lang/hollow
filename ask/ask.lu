@@ -1,0 +1,65 @@
+//! ask: the question before the session's end closes a window in which a program still runs. It reads no clock and knows
+//! nothing about the window or the terminal: keys come in, and what to do comes out.
+
+/// Nothing to do.
+pub const STAYS: int = 0
+
+/// The other answer has the focus: draw the line again.
+pub const MOVED: int = 1
+
+/// Keep the program: the session stays.
+pub const CANCEL: int = 2
+
+/// Close the window, and the program with it.
+pub const END: int = 3
+
+/// The answers, as the line writes them.
+pub const FIRST: str = "Cancel"
+
+/// The second answer.
+pub const SECOND: str = "End"
+
+// On the keyboard page of the USB HID Usage Tables.
+const ENTER: int = 40
+
+const ESCAPE: int = 41
+
+const TAB: int = 43
+
+const RIGHT: int = 79
+
+const LEFT: int = 80
+
+const PAD_ENTER: int = 88
+
+/// The question, while it is up. `group` is the process group that was asked about, and `turn` the attempt to end the
+/// session, which the answer names.
+pub struct Question {
+    pub open: bool,
+    pub focus: int,
+    pub turn: u64,
+    pub group: int,
+    // What the program is called, or nothing. It is kept here from one turn to the next.
+    name: List[byte],
+}
+
+/// No question.
+pub fn none() -> Question {
+    Question { open: false, focus: 0, turn: 0, group: 0, name: List[byte]() }
+}
+
+/// Ask about the program of this group. The focus is on Cancel, except when the question is up already, where it stays.
+pub fn open(mut q: Question, turn: u64, group: int, name: str) {}
+
+/// Another program is in front than the one that was asked about.
+pub fn rename(mut q: Question, group: int, name: str) {}
+
+/// The question is gone.
+pub fn close(mut q: Question) {}
+
+/// What the line says.
+pub fn said(q: Question) -> str { "" }
+
+/// A key while the question is up, by its number on the keyboard page. Only a fresh press answers, so that a key that is
+/// held answers one question and no more.
+pub fn key(mut q: Question, which: int, fresh: bool) -> int { STAYS }

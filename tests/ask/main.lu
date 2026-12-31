@@ -1,0 +1,154 @@
+//! The question before the session's end: what its keys do, what it says and how the line is drawn. No window is needed.
+
+use ask
+use look
+use state
+use vt
+
+const RETURN: int = 40
+
+const KEYPAD_RETURN: int = 88
+
+const ESCAPE: int = 41
+
+const TAB: int = 43
+
+const RIGHT: int = 79
+
+const LEFT: int = 80
+
+const UP: int = 82
+
+fn check(name: str, ok: bool, got: str) {
+    if ok { print("PASS {name}") } else { print("FAIL {name} (got {got})") }
+}
+
+fn up() -> ask.Question {
+    var q = ask.none()
+    ask.open(mut q, 7, 100, "cat")
+    q
+}
+
+// What the keys do one after another, and where the focus is then.
+fn after(mut q: ask.Question, keys: List[int]) -> str {
+    var s = ""
+    for k in keys { s = s + "{ask.key(mut q, k, true)} " }
+    s + "at {q.focus}"
+}
+
+fn does(name: str, keys: List[int], want: str) {
+    var q = up()
+    let got = after(mut q, keys)
+    check(name, got == want, got)
+}
+
+fn terminal(rows: int, cols: int) -> vt.Vt {
+    let grey: List[int] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    vt.new(rows, cols, vt.Theme { foreground: 1, background: 2, cursor: 3, sixteen: grey })
+}
+
+fn feed(mut t: vt.Vt, s: str) {
+    var b = List[byte]()
+    for x in s.bytes() { (mut b).push(x) }
+    vt.feed(mut t, b, b.len)
+}
+
+// The last row of a two-row terminal: its text, and which cells are the other way round. There are no marks where
+// nothing has a style.
+fn foot(mut t: vt.Vt) -> str {
+    let all = state.lines(mut t, List[byte]()).split("\n")
+    var text = ""
+    var marks = ""
+    for l in all {
+        if l.starts_with("|") { text = copy l }
+        if l.starts_with(":") { marks = copy l }
+    }
+    "{text}{marks}"
+}
+
+fn drawn(name: str, cols: int, asked: str, focus: int, want: str) {
+    var t = terminal(2, cols)
+    vt.offer(mut t, 1, asked, ask.FIRST, ask.SECOND, focus)
+    let got = foot(mut t)
+    check(name, got == want, got)
+}
+
+fn main() -> int {
+    let fresh = up()
+    check("ask.opens.on.cancel", fresh.open && fresh.focus == 0, "{fresh.open} {fresh.focus}")
+    does("ask.right.goes.to.end", [RIGHT], "1 at 1")
+    does("ask.right.stays.at.end", [RIGHT, RIGHT], "1 0 at 1")
+    does("ask.left.goes.back", [RIGHT, LEFT], "1 1 at 0")
+    does("ask.left.stays.at.cancel", [LEFT], "0 at 0")
+    does("ask.tab.goes.round", [TAB, TAB], "1 1 at 0")
+    does("ask.enter.on.cancel", [RETURN], "2 at 0")
+    does("ask.enter.on.end", [RIGHT, RETURN], "1 3 at 1")
+    does("ask.keypad.enter", [TAB, KEYPAD_RETURN], "1 3 at 1")
+    does("ask.escape.is.cancel", [ESCAPE], "2 at 0")
+    does("ask.escape.on.end.is.cancel", [RIGHT, ESCAPE], "1 2 at 1")
+    does("ask.other.keys.do.nothing", [UP, 4, 44], "0 0 0 at 0")
+    var held = up()
+    let _moved = ask.key(mut held, RIGHT, true)
+    let repeated = "{ask.key(mut held, RETURN, false)} {ask.key(mut held, ESCAPE, false)}"
+    check("ask.a.held.key.answers.nothing", repeated == "0 0", repeated)
+    var again = up()
+    let _there = ask.key(mut again, RIGHT, true)
+    ask.open(mut again, 8, 101, "vi")
+    let asked = "{again.turn} {again.focus} {ask.said(again)}"
+    check("ask.asked.again.keeps.the.focus", asked == "8 1 vi is still running", asked)
+    ask.close(mut again)
+    let closed = !again.open
+    ask.open(mut again, 9, 101, "vi")
+    check("ask.opens.on.cancel.again", closed && again.focus == 0, "{closed} {again.focus}")
+    check("ask.says.the.name", ask.said(fresh) == "cat is still running", ask.said(fresh))
+    var unnamed = up()
+    ask.rename(mut unnamed, 102, "")
+    let without = "{unnamed.group} {ask.said(unnamed)}"
+    check("ask.says.it.without.a.name", without == "102 A program is still running", without)
+
+    drawn(
+        "ask.line.cancel.has.the.focus",
+        40,
+        "cat is still running",
+        0,
+        "| cat is still running     Cancel   End  |:aaaaaaaaaaaaaaaaaaaaaaaaa........aaaaaaa:",
+    )
+    drawn(
+        "ask.line.end.has.the.focus",
+        40,
+        "cat is still running",
+        1,
+        "| cat is still running     Cancel   End  |:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.....a:",
+    )
+    drawn(
+        "ask.line.cuts.a.long.name",
+        32,
+        "a-program-with-a-long-name is still running",
+        0,
+        "| a-program-with\u{2026}  Cancel   End  |:aaaaaaaaaaaaaaaaa........aaaaaaa:",
+    )
+    drawn(
+        "ask.line.too.narrow.for.the.question",
+        16,
+        "cat is still running",
+        0,
+        "|  Cancel   End  |:a........aaaaaaa:",
+    )
+    drawn("ask.line.too.narrow.for.both", 12, "cat is still running", 1, "|  End       |:a.....aaaaaa:")
+
+    var under = terminal(2, 40)
+    feed(mut under, "one\r\ntwo")
+    let before = foot(mut under)
+    vt.offer(mut under, 1, "cat is still running", ask.FIRST, ask.SECOND, 0)
+    let hidden = look.caret(under, true)
+    check("ask.line.has.no.cursor", hidden.form == look.NONE, "{hidden.form}")
+    check("ask.line.is.not.a.find.line", vt.offered(under, 1) && vt.covered(under, 1), "")
+    vt.uncover(mut under)
+    let shown = look.caret(under, true)
+    let back = foot(mut under)
+    check("ask.line.leaves.what.was.there", back == before && shown.form == look.BLOCK, back)
+    vt.cover(mut under, 1, "x", "")
+    check("ask.find.line.is.no.question", !vt.offered(under, 1), "")
+    print("DONE ask")
+    0
+}

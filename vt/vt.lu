@@ -48,6 +48,7 @@ pub struct Vt {
     // The line that lies over a row of the view, or -1.
     cover: List[Cell],
     cover_row: int,
+    offers: bool,
     dirty: List[bool],
     redraw: bool,
     // The cursor. `waiting`: the last column was just written, and the next
@@ -180,6 +181,7 @@ pub fn new(rows: int, cols: int, theme: Theme) -> Vt {
         search: no_search(),
         cover: List[Cell](),
         cover_row: -1,
+        offers: false,
         dirty: many(rows, true),
         redraw: true,
         row: 0,

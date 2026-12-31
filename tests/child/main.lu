@@ -90,7 +90,92 @@ fn run(name: str, script: str, want: str) -> () ! {not_found, denied, io} {
     child.end(take c)
 }
 
+// Waits until the job in front is there, or is gone, and answers its group.
+fn job_becomes(mut c: child.Child, there: bool) -> int {
+    let start = time.monotonic_ns()
+    var buf = List[byte]()
+    while (time.monotonic_ns() - start) / 1000000 < MOST {
+        let _n = fs.read_into(mut c.master, mut buf, 4096) else |_| 0
+        let group = child.job(c)
+        if (group != 0) == there { return group }
+        time.sleep(time.millis(5))
+    }
+    if there then 0 else -1
+}
+
+// A shell that is used by hand gives each job a group of its own.
+fn jobs() -> () ! {not_found, denied, io} {
+    let vars: List[str] = ["PATH=/usr/bin:/bin", "HOME=/", "TERM=dumb", "PS1=ready> "]
+    var c = child.start(["/bin/sh", "-i"], vars, 24, 80, 8, 16)?
+    let _prompt = hear(mut c, "ready> ")
+    let idle = child.job(c)
+    check("child.job.none.at.the.prompt", idle == 0, "{idle}")
+    send(mut c, "cat\n")
+    let group = job_becomes(mut c, true)
+    check("child.job.in.front", group > 0, "{group}")
+    // Only where the system says it in a file.
+    let want = if fs.is_file("/proc/self/comm") then "cat" else ""
+    var name = child.job_name(group)
+    let start = time.monotonic_ns()
+    // Between the fork and the exec it is still called as the shell is.
+    while name != want && (time.monotonic_ns() - start) / 1000000 < MOST {
+        time.sleep(time.millis(5))
+        name = child.job_name(group)
+    }
+    check("child.job.has.its.name", group > 0 && name == want, name)
+    send(mut c, "\x04")
+    let after = job_becomes(mut c, false)
+    check("child.job.gone.when.it.ends", after == 0, "{after}")
+    send(mut c, "sleep 3 &\n")
+    let _again = hear(mut c, "ready> ")
+    time.sleep(time.millis(200))
+    let behind = child.job(c)
+    check("child.job.none.behind", behind == 0, "{behind}")
+    child.end(take c)
+}
+
+fn shell_row(name: str, argv: List[str], want: bool) {
+    let listed = "# /etc/shells\n/bin/sh\n/bin/bash\n\n  /usr/bin/fish \n"
+    let got = child.is_shell(argv, listed, "/opt/pelt/bin/pelt")
+    check(name, got == want, "{got}")
+}
+
+// Which programs given with -e are a shell that will wait at a prompt. Anything else runs until it ends.
+fn shells() {
+    shell_row("child.is.shell.listed", ["/bin/sh"], true)
+    shell_row("child.is.shell.listed.with.blanks", ["/usr/bin/fish"], true)
+    shell_row("child.is.shell.the.users.own", ["/opt/pelt/bin/pelt"], true)
+    shell_row("child.is.shell.by.name", ["bash"], true)
+    shell_row("child.is.shell.the.users.own.by.name", ["pelt"], true)
+    shell_row("child.is.shell.with.options", ["/bin/bash", "-i", "-l", "--norc"], true)
+    shell_row("child.not.shell.unlisted", ["/usr/bin/vim"], false)
+    shell_row("child.not.shell.same.name.elsewhere", ["/tmp/x/sh"], false)
+    shell_row("child.not.shell.comment", ["# /etc/shells"], false)
+    shell_row("child.not.shell.with.a.command", ["/bin/sh", "-c", "sleep 5"], false)
+    shell_row("child.not.shell.with.a.command.joined", ["/bin/bash", "-lc", "make"], false)
+    shell_row("child.not.shell.with.a.script", ["/bin/sh", "build.sh"], false)
+}
+
+// What counts as running: a job in front, and without one the program itself unless it is a shell.
+fn runs() -> () ! {not_found, denied, io} {
+    let vars: List[str] = ["PATH=/usr/bin:/bin", "HOME=/", "TERM=dumb", "PS1=ready> "]
+    var c = child.start(["/bin/sh", "-i"], vars, 24, 80, 8, 16)?
+    let _prompt = hear(mut c, "ready> ")
+    let shell = child.running(c, true)
+    check("child.running.shell.at.its.prompt", shell == 0, "{shell}")
+    let other = child.running(c, false)
+    check("child.running.any.other.program", other > 0 && child.leads(c, other), "{other}")
+    send(mut c, "cat\n")
+    let group = job_becomes(mut c, true)
+    let job = child.running(c, true)
+    check("child.running.a.job", job > 0 && job == group && !child.leads(c, job), "{job} {group}")
+    child.end(take c)
+}
+
 fn main() -> !int {
+    shells()
+    jobs()?
+    runs()?
     run("child.size", "stty size", "31 97\r\n")?
     run("child.size.of.another", "stty size; stty size < /dev/tty", "31 97\r\n31 97\r\n")?
     run("child.terminal.is.its.own", "echo hi > /dev/tty", "hi\r\n")?

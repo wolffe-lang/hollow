@@ -424,14 +424,15 @@ pub fn rows_marked(t: Vt) -> (int, int) {
 pub fn cover(mut t: Vt, row: int, text: str, said: str) {
     (mut t.cover).reset()
     t.cover_row = row
+    t.offers = false
     t.redraw = true
     let style: int = REVERSE * ATTR_AT
     for i in 0..t.cols { (mut t.cover).push(Cell { text: style + EMPTY, ink: 0 }) }
     // A blank, the text, the cursor, a blank, what is said, a blank.
-    let end = put_line(mut t, said, t.cols, true)
+    let end = put_line(mut t, said, t.cols, true, style)
     let room = (if end < t.cols then end - 1 else t.cols) - 2
     if room < 1 { return }
-    let behind = put_line(mut t, text, 1 + room, false)
+    let behind = put_line(mut t, text, 1 + room, false, style)
     t.cover[behind] = Cell { text: EMPTY, ink: 0 }
 }
 
@@ -439,12 +440,19 @@ pub fn cover(mut t: Vt, row: int, text: str, said: str) {
 pub fn announce(mut t: Vt, row: int, said: str) {
     cover(mut t, row, "", "")
     if t.cols > 1 { t.cover[1] = copy t.cover[0] }
-    let _end = put_line(mut t, said, t.cols, false)
+    let _end = put_line(mut t, said, t.cols, false, REVERSE * ATTR_AT)
 }
 
+/// Lay a question over a row of the view: what is asked at the left, and at the right two answers, of which the one with
+/// the focus, 0 or 1, is drawn the other way round. A line too narrow for both shows the one with the focus.
+pub fn offer(mut t: Vt, row: int, asked: str, first: str, second: str, focus: int) { uncover(mut t) }
+
+/// Whether a question covers a row of the view. The program's cursor is not drawn on it.
+pub fn offered(t: Vt, row: int) -> bool { false }
+
 // Put a text into the line, before the column `to` at the right, or from the second column on.
-// Answers where it begins or, at the left, where it ends.
-fn put_line(mut t: Vt, s: str, to: int, right: bool) -> int {
+// Answers where it begins or, at the left, where it ends. `style` is that of the cells.
+fn put_line(mut t: Vt, s: str, to: int, right: bool, style: int) -> int {
     let b = s.bytes()
     // A character takes no more columns than bytes.
     var line = new(1, b.len + 1, t.theme)
@@ -463,7 +471,7 @@ fn put_line(mut t: Vt, s: str, to: int, right: bool) -> int {
             text & CODE_ALL + CLUSTER
         }
         t.cover[first + i - from] = Cell {
-            text: REVERSE * ATTR_AT + width(line.cells[i]) * WIDTH_AT + number,
+            text: style + width(line.cells[i]) * WIDTH_AT + number,
             ink: 0,
         }
     }
@@ -474,6 +482,7 @@ fn put_line(mut t: Vt, s: str, to: int, right: bool) -> int {
 pub fn uncover(mut t: Vt) {
     if t.cover_row >= 0 { t.redraw = true }
     t.cover_row = -1
+    t.offers = false
 }
 
 /// Whether the line covers a row of the view.

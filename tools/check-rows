@@ -14,6 +14,7 @@ The family `vt` runs once for each file in tests/cases, and must print one line 
 Natively each case is cut in two at every place, on the slower engines at three. Every line of tests/cases/SET
 must be named by a case.
 The family `keys` prints one line for every line of tests/keys/table.txt, and 13 of its own.
+The family `ask` is the question before the session's end: its keys, its words and its line.
 The family `child` forks, and the family `pool` maps a file, so they run natively only. The family `session` plays tests/session/editor.txt against
 the editor given with --editor, in a scratch home, and compares every state with tests/session/editor.golden and
 the saved file with tests/session/saved. The bytes the editor wrote then go through the games' terminal model,
@@ -41,6 +42,7 @@ import json
 import os
 import re
 import runpy
+import shlex
 import shutil
 import signal
 import socket
@@ -58,7 +60,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / ".wolf-bin" / "bin"
 WORK = ROOT / ".work" / "rows"
-MODULES = ("vt", "unicode", "keys", "child", "pace", "horizon", "look", "paint", "fontfiles")
+MODULES = ("vt", "unicode", "keys", "ask", "child", "pace", "horizon", "look", "paint", "fontfiles")
 SHARED = ("state", "typed", "lair")
 ENGINES = ("native", "checked", "lupin")
 SECONDS = 300
@@ -295,7 +297,7 @@ def fonts(family, quiet, failures):
 def printed(family):
     """The rows a family's program names itself."""
     text = (ROOT / "tests" / family / "main.lu").read_text()
-    return re.findall(r'^ *(?:check|run|fits|sized|shrinks|under|heads|looks|caret|runs|damage)\(\s*"([^"]+)"', text, re.M)
+    return re.findall(r'^ *(?:check|run|fits|sized|shrinks|under|heads|looks|caret|runs|damage|does|drawn|shell_row)\(\s*"([^"]+)"', text, re.M)
 
 
 def second(home, states, failures):
@@ -540,6 +542,38 @@ def variables(at):
     return {"PATH": "/usr/bin:/bin", "HOME": f"{at}/home", "SHELL": "/bin/sh", "LANG": "C.UTF-8", "PS1": "$ "}
 
 
+def ending(server, at, program, steps, shell="/bin/sh", run=()):
+    """What a server with a session manager is started with. The program standing for the bar, horizon's close probe, starts hollow by
+    the name in its catalogue once the manager says it is ready, and asks for the end as soon as something in hollow's window has made the
+    file app-ready. Answers the arguments, and where the server's and the manager's words go."""
+    probe, manager = server.with_name("horizon-close-probe"), server.with_name("horizon-manager")
+    for name in ("apps", "programs", "files"):
+        (at / name).mkdir(exist_ok=True)
+    (at / "apps" / "hollow.aurora-app").write_text("aurora-app 1\nunit = hollow\nname = Hollow\n")
+    files, output = at / "files", at / "output"
+
+    def script(path, text):
+        path.write_text("#!/bin/sh\n" + text + "\n")
+        path.chmod(0o700)
+
+    script(at / "manager", f"exec {shlex.join([str(manager), '--catalogue', str(at / 'apps'), '--programs', str(at / 'programs')])}")
+    # Another window, opened from the first, has no connection made for it and looks for the server by this name.
+    script(at / "programs" / "hollow", f"export PS1='$ ' SHELL={shell} HORIZON_SOCKET={shlex.quote(str(at / 'server' / 'display-1'))}\n"
+           f"echo $$ > {shlex.quote(str(files / 'hollow.pid'))}\nexec {shlex.join([str(program), *run])}")
+    # The bar is started only once the manager is ready: a start asked for before that is refused.
+    script(at / "bar", f'until grep -qs "horizon-manager: ready" {shlex.quote(str(output))}; do sleep 0.05; done\n'
+           f"exec {shlex.join([str(probe), 'panel', str(files), 'plain'])}")
+    (files / "start").touch()
+    (at / "steps").write_text(laid(steps))
+    args = [server, "--scenario", at / "steps", "--manager", at / "manager", "--shell", at / "bar", at / "server"]
+    return [str(a) for a in args], output
+
+
+def in_window(script):
+    """A step that runs this in hollow's shell, as one job in front."""
+    return "type " + f"sh -c '{script}'".replace("\\", "\\\\") + "\\n"
+
+
 def window(server, keep, editor, ready, quiet, failures):
     """hollow itself, against the display server without a screen; answers how many rows there were."""
     program = ready or shipped()
@@ -568,6 +602,142 @@ def window(server, keep, editor, ready, quiet, failures):
             say(row["name"], got.returncode == 0 and row.get("says", "") in got.stderr, f"exit {got.returncode} {got.stdout} {got.stderr}")
         except subprocess.TimeoutExpired:
             say(row["name"], False, "no end after 60 s")
+        shutil.rmtree(at, ignore_errors=True)
+
+    # The end of the session. The program in front is asked about, and the rows look at what the bar was told, at what
+    # reached the program, and at whether the server ended.
+    def end_row(name, body, check, run=None, again=False):
+        if not asked(name):
+            return
+        at = place()
+        files = at / "files"
+        files.mkdir()
+        # Stands for an editor: a program that is no shell and holds what was typed into it.
+        (files / "editor").write_text(f"#!/bin/sh\ntouch {files}/app-ready; exec cat > {files}/got\n")
+        (files / "editor").chmod(0o700)
+        steps = ["limit 12000", "wait shell 1", "wait windows 1", "wait picture", "pause 500", *body(files)]
+        args, output = ending(server, at, program, steps, run=[x.format(f=files) for x in run or ()])
+        if again:
+            (files / "again").touch()
+        with output.open("w") as log:
+            try:
+                code = subprocess.run(args, cwd=at / "home", env=variables(at), stdin=subprocess.DEVNULL, stdout=log,
+                                      stderr=subprocess.STDOUT, timeout=120).returncode
+            except subprocess.TimeoutExpired:
+                code = "none after 120 s"
+        said = output.read_text(errors="replace")
+        read = lambda x: (files / x).read_text(errors="replace") if (files / x).exists() else None
+        try:
+            wrong = check(code, said, read, files)
+        except (OSError, ValueError) as e:
+            wrong = str(e)
+        if wrong:
+            log_of_hollow = at / "home/.local/state/aurora/programs/hollow.log"
+            more = log_of_hollow.read_text(errors="replace") if log_of_hollow.exists() else ""
+            wrong = f"{wrong}; exit {code}; {said[-400:]} {more[-200:]}"
+        say(name, not wrong, wrong)
+        shutil.rmtree(at, ignore_errors=True)
+
+    # A job that says it is there, and then takes what is typed into a file of its own.
+    taking = lambda f, out="got": in_window(f"touch {f}/app-ready; exec cat > {f}/{out}")
+    # The session must be over; a row that expects it to stay ends its steps itself, long before the server would.
+    over = ["say ending", "pause 6000", "say not-ended"]
+
+    def ended(code, said):
+        return "" if code == 0 and "not-ended" not in said else "the session did not end"
+
+    def stayed(code, said):
+        return "" if code == 0 and "\nstayed\n" in said else "the session did not stay"
+
+    # The half of a saved screen under the title, where the line is.
+    def lower(path):
+        lines = path.read_text().split("\n")
+        return lines[len(lines) // 2:]
+
+    end_row("window.end.idle.closes.at.once",
+            lambda f: [f"type touch {f}/app-ready\\n", *over],
+            lambda code, said, read, f: ended(code, said) or ("" if read("waiting-1") is not None else "the bar was told of nothing"))
+    end_row("window.end.escape.cancels",
+            lambda f: [taking(f), "pause 1500", "type typed while the line is up", "key ctrl+d", "key escape", "pause 1000",
+                       "type after\\n", "pause 500", "say stayed"],
+            lambda code, said, read, f: stayed(code, said) or ("" if read("cancelled") is not None else "nothing was cancelled")
+            or ("" if read("got") == "after\n" else f"the program got {read('got')!r}"))
+    end_row("window.end.enter.cancels",
+            lambda f: [taking(f), "pause 1500", "type \\n", "pause 1000", "type after\\n", "pause 500", "say stayed"],
+            lambda code, said, read, f: stayed(code, said) or ("" if read("cancelled") is not None else "nothing was cancelled")
+            or ("" if read("got") == "after\n" else f"the program got {read('got')!r}"))
+    hung = lambda f: in_window(f"trap \"echo hup > {f}/hup; exit\" HUP; touch {f}/app-ready; while :; do sleep 0.05; done")
+    for name, keys_ in (("window.end.tab.enter.ends", "type \\t\\n"), ("window.end.right.enter.ends", "key right\ntype \\n")):
+        end_row(name, lambda f: [hung(f), "pause 1500", keys_, *over],
+                lambda code, said, read, f: ended(code, said) or
+                ("" if until(lambda: (f / "hup").exists(), 2) else "the program did not hear the hang-up"))
+    end_row("window.end.left.enter.cancels",
+            lambda f: [taking(f), "pause 1500", "key right", "key left", "type \\n", "pause 1000", "say stayed"],
+            lambda code, said, read, f: stayed(code, said) or ("" if read("cancelled") is not None else "nothing was cancelled"))
+    end_row("window.end.program.ends.by.itself",
+            lambda f: [in_window(f"touch {f}/app-ready; exec sleep 3"), *over],
+            lambda code, said, read, f: ended(code, said) or ("" if read("cancelled") is None else "it was cancelled"))
+    end_row("window.end.output.goes.on",
+            lambda f: [in_window(f'touch {f}/app-ready; sleep 3; printf "\\033]2;moved\\007"; exec cat > {f}/got'), "pause 1500",
+                       f"save {f}/line.px", "wait title moved", "pause 500", f"save {f}/later.px", "key escape", "pause 500",
+                       "say stayed"],
+            lambda code, said, read, f: stayed(code, said) or ("" if read("cancelled") is not None else "nothing was cancelled")
+            or ("" if lower(f / "line.px") == lower(f / "later.px") else "the line did not stay"))
+    # Longer than the server waits for a program that says nothing.
+    end_row("window.end.line.stays.past.the.server.s.patience",
+            lambda f: [taking(f), "pause 6000", "key escape", "pause 500", "say stayed"],
+            lambda code, said, read, f: stayed(code, said) or ("" if read("cancelled") is not None else "nothing was cancelled"))
+    end_row("window.end.line.is.drawn.and.goes",
+            lambda f: [taking(f), "pause 1500", f"save {f}/line.px", "key escape", "pause 1000",
+                       f"save {f}/gone.px", "say stayed"],
+            lambda code, said, read, f: stayed(code, said) or
+            ("" if lower(f / "line.px") != lower(f / "gone.px") else "the foot of the window looks the same with the line and without"))
+    end_row("window.end.given.editor.asks",
+            lambda f: ["pause 1500", "key escape", "pause 1000", "type after\\n", "pause 500", "say stayed"],
+            lambda code, said, read, f: stayed(code, said) or ("" if read("cancelled") is not None else "nothing was cancelled")
+            or ("" if read("got") == "after\n" else f"the program got {read('got')!r}"), run=["-e", "{f}/editor"])
+    end_row("window.end.given.shell.at.its.prompt.closes",
+            lambda f: [f"type touch {f}/app-ready\\n", *over],
+            lambda code, said, read, f: ended(code, said), run=["-e", "/bin/sh"])
+    end_row("window.end.given.shell.with.a.job.asks",
+            lambda f: [taking(f), "pause 1500", "key escape", "pause 1000", "say stayed"],
+            lambda code, said, read, f: stayed(code, said) or ("" if read("cancelled") is not None else "nothing was cancelled"),
+            run=["-e", "/bin/sh"])
+    # A second window from the first. They are asked in the order in which they were opened, and each for itself: the
+    # first is kept and then closed, the second keeps the session.
+    end_row("window.end.each.window.asks.for.itself",
+            lambda f: [in_window(f"exec cat > {f}/got1"), "pause 500", "key ctrl+shift+n", "wait windows 2", "wait picture", "pause 700",
+                       taking(f, "got2"), "pause 1500", "key escape", "pause 700", "type one\\n", "pause 300", "key ctrl+d",
+                       "pause 500", in_window(f"touch {f}/again; sleep 0.5; rm {f}/again; exec cat > {f}/got3"), "pause 1500", "type \\t\\n",
+                       "wait windows 1", "pause 1000", "key escape", "pause 500", "type two\\n", "pause 500", "say stayed"],
+            lambda code, said, read, f: stayed(code, said)
+            or ("" if read("got1") == "one\n" else f"the first program got {read('got1')!r}")
+            or ("" if read("got3") == "" else f"the next program of the first window got {read('got3')!r}")
+            or ("" if read("got2") == "two\n" else f"the second window's program got {read('got2')!r}"))
+
+    # The line closed many times over. Each Cancel is answered by the bar asking again at once.
+    if asked("window.end.memory"):
+        at = place()
+        files = at / "files"
+        files.mkdir()
+        cycle = ["key escape", "pause 60", "key tab", "pause 40"]
+        steps = ["limit 20000", "wait shell 1", "wait windows 1", "pause 500", taking(files), "pause 1500", *cycle * 40,
+                 "say early", "pause 500", *cycle * 300, "say late", "pause 8000", "close", "wait windows 0"]
+        args, output = ending(server, at, program, steps)
+        (files / "again").touch()
+        with output.open("w") as log:
+            host = subprocess.Popen(args, cwd=at / "home", env=variables(at), stdin=subprocess.DEVNULL, stdout=log,
+                                    stderr=subprocess.STDOUT)
+            sizes = []
+            for mark in ("early", "late"):
+                until(lambda: f"\n{mark}\n" in output.read_text(errors="replace") or host.poll() is not None, 60)
+                pid = (files / "hollow.pid")
+                sizes.append(resident(int(pid.read_text())) if pid.exists() and host.poll() is None else 0)
+            times = len(list(files.glob("waiting-*")))
+            farewell(host, 40)
+        early, late = sizes
+        say("window.end.memory", times >= 300 and 0 < late < early + 256,
+            f"{early} KiB after 40 lines, {late} KiB after {times}; {output.read_text(errors='replace')[-400:]}")
         shutil.rmtree(at, ignore_errors=True)
 
     # The pixels. The server compares none, so its memory is read here: a second name for the pool's file is made before
@@ -1696,6 +1866,9 @@ def idle(server, editor, ready, quiet, failures):
         "idle.counter": ("i=0; while :; do i=$((i+1)); echo line $i; sleep 1; done", first, []),
     }
     rows = {x: y for x, y in rows.items() if asked(x)}
+    # The line before the session's end stands, and the program behind it has nothing to say.
+    if asked("idle.asking"):
+        rows["idle.asking"] = None
     if editor and asked("idle.editor"):
         rows["idle.editor"] = (f"cp '{ROOT}/tests/session/notes.txt' .; exec '{editor.resolve()}' notes.txt",
                                ["wait windows 1", "pause 3000"], [])
@@ -1704,7 +1877,36 @@ def idle(server, editor, ready, quiet, failures):
 
     faced = installed(WORK / "installed") if any(x.startswith("idle.faces") for x in rows) else None
 
+    def asking():
+        at = place()
+        files = at / "files"
+        files.mkdir()
+        args, output = ending(server, at, program, ["limit 20000", "wait shell 1", "wait windows 1", "wait picture", "pause 500",
+                                                    in_window(f"touch {files}/app-ready; exec cat > {files}/got"), "pause 3000",
+                                                    "say idle", "pause 66000", "say over", "key escape", "pause 1000", "close",
+                                                    "wait windows 0"])
+        count, span, code = -1, 0, None
+        with output.open("w") as log:
+            host = subprocess.Popen(args, cwd=at / "home", env=variables(at), stdin=subprocess.DEVNULL, stdout=log,
+                                    stderr=subprocess.STDOUT)
+            if until(lambda: "\nidle\n" in output.read_text(errors="replace") or host.poll() is not None, 60, 0.1) and host.poll() is None:
+                time.sleep(2)
+                pid = int((files / "hollow.pid").read_text())
+                began, start = switches(pid), time.monotonic()
+                time.sleep(60)
+                ended, span = switches(pid), time.monotonic() - start
+                count = ended - began if 0 < began <= ended else -1
+            farewell(host, 30)
+            code = host.returncode
+        got = f"{count} switches in {span:.1f} s; exit {code} {output.read_text(errors='replace')[-500:]}"
+        # A line that was never there would be quiet too: its Escape must reach the bar.
+        answered = code == 0 and (files / "cancelled").exists() and 60 <= span < 63
+        shutil.rmtree(at, ignore_errors=True)
+        return count, got, answered
+
     def watch(name):
+        if name == "idle.asking":
+            return asking()
         script, before, after = rows[name]
         shown = faced if name.startswith("idle.faces") else program
         at = place()
@@ -1883,6 +2085,8 @@ def main():
         cut = named.index("hostile.kept")
         parts = {("screen",): named[:cut], ("kept",): named[cut:]}
         checked += pieces("hostile", engines, parts, {(*x, "full"): y for x, y in parts.items()}, a.quiet, failures)
+    if a.family in (None, "ask"):
+        checked += whole("ask", engines, printed("ask"), a.quiet, failures)
     if a.family in (None, "pace"):
         checked += whole("pace", engines, printed("pace"), a.quiet, failures)
     if a.family in (None, "look"):

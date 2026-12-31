@@ -225,6 +225,22 @@ pub fn ended(c: Child) -> bool {
     }
 }
 
+/// The process group in front on this terminal, if it is not the program's own: a job that a shell was given and waits for.
+/// 0 when the program itself is in front, and when that cannot be told.
+pub fn job(c: Child) -> int { 0 }
+
+/// What the process that leads this group is called, or nothing where the system has no cheap way to say.
+pub fn job_name(group: int) -> str { "" }
+
+/// Whether this command line is a shell that will wait at a prompt.
+pub fn is_shell(argv: List[str], listed: str, users: str) -> bool { false }
+
+/// The process group that is running something on this terminal, or 0.
+pub fn running(c: Child, shell: bool) -> int { 0 }
+
+/// Whether this group is the program's own.
+pub fn leads(c: Child, group: int) -> bool { false }
+
 /// Hang up: every program on the terminal hears it.
 pub fn end(take c: Child) {
     var master = c.master

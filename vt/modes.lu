@@ -301,6 +301,7 @@ pub fn resize(mut t: Vt, rows: int, cols: int) {
     t.sync = false
     t.redraw = true
     t.cover_row = -1
+    t.offers = false
     if t.marks.begun { marks_moved(mut t, was_rows - 1, lost[0]) }
     if t.marks.begun && t.marks.ends[1].row >= ON_SCREEN + rows { unmark(mut t) }
     // The view stays on the same text, as nearly as rows of another width allow.
