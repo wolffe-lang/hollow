@@ -869,7 +869,18 @@ within = "pub fn wait("
 edits = [["{ return -1 }", "{ return 1000 }"]]
 family = "idle"
 red = ["idle.start", "idle.typed", "idle.flood", "idle.hidden", "idle.forgotten.update", "idle.hidden.update"]
-also = ["idle.finding", "idle.history", "idle.new.window", "idle.selecting", "idle.size", "idle.look", "idle.clipboard", "idle.faces"]
+also = [
+    "idle.asking",
+    "idle.asking.close",
+    "idle.clipboard",
+    "idle.faces",
+    "idle.finding",
+    "idle.history",
+    "idle.look",
+    "idle.new.window",
+    "idle.selecting",
+    "idle.size",
+]
 
 [[plant]]
 name = "look again and again after a forgotten update"
@@ -887,16 +898,22 @@ edits = [["(if horizon.wants_write(h.k) then poll.WRITE else 0)", "poll.WRITE"]]
 family = "idle"
 red = ["idle.start", "idle.hidden"]
 also = [
+    "idle.asking",
+    "idle.asking.close",
+    "idle.clipboard",
     "idle.counter",
+    "idle.faces",
+    "idle.faces.counter",
     "idle.finding",
     "idle.flood",
     "idle.forgotten.update",
     "idle.hidden.update",
     "idle.history",
+    "idle.look",
     "idle.new.window",
     "idle.selecting",
     "idle.size",
-    "idle.typed", "idle.look", "idle.clipboard", "idle.faces", "idle.faces.counter",
+    "idle.typed",
 ]
 
 [[plant]]
@@ -1964,6 +1981,19 @@ within = "fn answer("
 edits = [["let _kept = horizon.closing_cancel_window(mut h.k.client, root, h.q.turn, h.window)", "let _kept = root.id"]]
 family = "question"
 red = ["question.end.escape.cancels"]
+also = [
+    "question.end.click.on.cancel.cancels",
+    "question.end.close.leaves.the.session.line",
+    "question.end.each.window.asks.for.itself",
+    "question.end.enter.cancels",
+    "question.end.given.editor.asks",
+    "question.end.given.shell.with.a.job.asks",
+    "question.end.left.enter.cancels",
+    "question.end.line.stays.past.the.server.s.patience",
+    "question.end.memory",
+    "question.end.output.goes.on",
+    "question.end.takes.over.the.close.line",
+]
 
 [[plant]]
 name = "let a key that was pressed reach the program behind the question"
@@ -1972,6 +2002,9 @@ within = "fn takes("
 edits = [["    } else if h.q.open {\n", "    } else if h.q.open && m.symbol >= keys.NAMED {\n"]]
 family = "question"
 red = ["question.end.escape.cancels"]
+also = [
+    "question.close.escape.cancels",
+]
 
 [[plant]]
 name = "leave the question when the program has ended"
@@ -1980,6 +2013,9 @@ within = "fn turn("
 edits = [["    still_runs(mut h)\n", ""]]
 family = "question"
 red = ["question.end.program.ends.by.itself"]
+also = [
+    "question.close.program.ends.by.itself",
+]
 
 [[plant]]
 name = "take a program that is no shell for one at its prompt"
@@ -1996,6 +2032,10 @@ within = "pub fn is_shell("
 edits = [["        if !word.starts_with(\"-\") { return false }\n", ""]]
 family = "child"
 red = ["child.not.shell.with.a.script"]
+also = [
+    "child.not.shell.with.a.command",
+    "child.not.shell.with.a.command.joined",
+]
 
 [[plant]]
 name = "put the focus on End"
@@ -2004,6 +2044,25 @@ within = "pub fn open("
 edits = [["q.focus = 0", "q.focus = 1"]]
 family = "ask"
 red = ["ask.opens.on.cancel"]
+also = [
+    "ask.click.on.cancel",
+    "ask.click.on.end",
+    "ask.click.pressed.elsewhere",
+    "ask.click.released.elsewhere",
+    "ask.click.released.on.the.other",
+    "ask.enter.on.cancel",
+    "ask.enter.on.end",
+    "ask.escape.is.cancel",
+    "ask.escape.on.end.is.cancel",
+    "ask.keypad.enter",
+    "ask.left.goes.back",
+    "ask.left.stays.at.cancel",
+    "ask.opens.on.cancel.again",
+    "ask.other.keys.do.nothing",
+    "ask.right.goes.to.end",
+    "ask.right.stays.at.end",
+    "ask.tab.goes.round",
+]
 
 [[plant]]
 name = "let a held key answer the question"
@@ -2020,6 +2079,11 @@ within = "fn heed("
 edits = [["        if h.q.open { return }\n", ""]]
 family = "question"
 red = ["question.end.escape.cancels"]
+also = [
+    "question.close.click.released.elsewhere.answers.nothing",
+    "question.close.escape.cancels",
+    "question.end.click.released.elsewhere.answers.nothing",
+]
 
 [[plant]]
 name = "let End do nothing"
@@ -2092,6 +2156,9 @@ within = "fn close_wanted("
 edits = [["if h.q.open && turn == 0 { return }", "if h.q.open && turn == 0 { h.over = true }"]]
 family = "question"
 red = ["question.close.again.keeps.the.line"]
+also = [
+    "question.end.close.leaves.the.session.line",
+]
 
 [[plant]]
 name = "take a click that comes up on the other answer"
@@ -2108,6 +2175,9 @@ within = "fn button("
 edits = [["            answer(mut h, what)\n", "            if h.q.turn == 0 { answer(mut h, what) }\n"]]
 family = "question"
 red = ["question.end.click.on.cancel.cancels"]
+also = [
+    "question.end.click.on.end.ends",
+]
 
 [[plant]]
 name = "let a click do nothing when one window is closed"
@@ -2116,6 +2186,9 @@ within = "fn button("
 edits = [["            answer(mut h, what)\n", "            if h.q.turn != 0 { answer(mut h, what) }\n"]]
 family = "question"
 red = ["question.close.click.on.cancel.cancels"]
+also = [
+    "question.close.click.on.end.ends",
+]
 
 [[plant]]
 name = "let the pointer over End take the focus"
@@ -2124,6 +2197,9 @@ within = "fn point("
 edits = [["    if h.selects { select_there(mut h) }", "    if h.q.open && answer_under(h) == 1 { h.q.focus = 1 }\n    if h.selects { select_there(mut h) }"]]
 family = "question"
 red = ["question.close.pointer.over.end.leaves.the.focus"]
+also = [
+    "question.end.pointer.over.end.leaves.the.focus",
+]
 
 [[plant]]
 name = "draw the answer with the focus as the other one"
@@ -2157,6 +2233,9 @@ within = "pub fn offer("
 edits = [["if name != \"\" && kept >= 4 && columns(t, name) > kept {", "if name != \"\" && kept < 0 && columns(t, name) > kept {"]]
 family = "ask"
 red = ["ask.line.cuts.a.long.name"]
+also = [
+    "ask.line.cuts.the.question.when.no.name.fits",
+]
 
 [[plant]]
 name = "draw the program's cursor while a question has the keys"
