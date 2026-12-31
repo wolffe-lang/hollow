@@ -39,18 +39,23 @@ pub struct Question {
     pub focus: int,
     pub turn: u64,
     pub group: int,
+    // The answer that the button of the pointer went down on, or -1.
+    held: int,
     // What the program is called, or nothing. It is kept here from one turn to the next.
     name: List[byte],
 }
 
 /// No question.
 pub fn none() -> Question {
-    Question { open: false, focus: 0, turn: 0, group: 0, name: List[byte]() }
+    Question { open: false, focus: 0, turn: 0, group: 0, held: -1, name: List[byte]() }
 }
 
 /// Ask about the program of this group. The focus is on Cancel, except when the question is up already, where it stays.
 pub fn open(mut q: Question, turn: u64, group: int, name: str) {
-    if !q.open { q.focus = 0 }
+    if !q.open {
+        q.focus = 0
+        q.held = -1
+    }
     q.open = true
     q.turn = turn
     rename(mut q, group, name)
@@ -66,13 +71,34 @@ pub fn rename(mut q: Question, group: int, name: str) {
 /// The question is gone.
 pub fn close(mut q: Question) {
     q.open = false
+    q.held = -1
     (mut q.name).reset()
 }
 
-/// What the line says.
-pub fn said(q: Question) -> str {
+/// What the line says, in two parts: the program's name, which may be cut where there is no room, and what follows it.
+pub fn parts(q: Question) -> (str, str) {
     let name = str_from_utf8(copy q.name) else ""
-    if name == "" then "A program is still running" else "{name} is still running"
+    if name == "" { return ("", "A program is still running. End it?") }
+    (name, " is still running. End it?")
+}
+
+/// The whole of it.
+pub fn said(q: Question) -> str {
+    let (name, tail) = parts(q)
+    name + tail
+}
+
+/// The button of the pointer went down on an answer, 0 or 1, or on neither, -1. The pointer moves no focus.
+pub fn press(mut q: Question, which: int) {
+    q.held = which
+}
+
+/// It came up again. Only on the answer that it went down on is that an answer.
+pub fn release(mut q: Question, which: int) -> int {
+    let was = q.held
+    q.held = -1
+    if was < 0 || was != which { return STAYS }
+    if which == 0 then CANCEL else END
 }
 
 /// A key while the question is up, by its number on the keyboard page. Only a fresh press answers, so that a key that is
@@ -98,15 +124,3 @@ pub fn key(mut q: Question, which: int, fresh: bool) -> int {
     q.focus = now
     MOVED
 }
-
-/// The button of the pointer went down on an answer, 0 or 1, or on neither, -1.
-pub fn press(mut q: Question, which: int) { q.focus = q.focus }
-
-/// It came up again there.
-pub fn release(mut q: Question, which: int) -> int {
-    q.focus = q.focus
-    STAYS
-}
-
-/// The sentence in two: the program's name, and what follows it.
-pub fn parts(q: Question) -> (str, str) { ("", said(q)) }

@@ -429,10 +429,10 @@ pub fn cover(mut t: Vt, row: int, text: str, said: str) {
     let style: int = REVERSE * ATTR_AT
     for i in 0..t.cols { (mut t.cover).push(Cell { text: style + EMPTY, ink: 0 }) }
     // A blank, the text, the cursor, a blank, what is said, a blank.
-    let end = put_line(mut t, said, t.cols, true, style, false)
+    let end = put_line(mut t, said, t.cols, true, style, false, 0)
     let room = (if end < t.cols then end - 1 else t.cols) - 2
     if room < 1 { return }
-    let behind = put_line(mut t, text, 1 + room, false, style, false)
+    let behind = put_line(mut t, text, 1 + room, false, style, false, 0)
     t.cover[behind] = Cell { text: EMPTY, ink: 0 }
 }
 
@@ -440,11 +440,76 @@ pub fn cover(mut t: Vt, row: int, text: str, said: str) {
 pub fn announce(mut t: Vt, row: int, said: str) {
     cover(mut t, row, "", "")
     if t.cols > 1 { t.cover[1] = copy t.cover[0] }
-    let _end = put_line(mut t, said, t.cols, false, REVERSE * ATTR_AT, false)
+    let _end = put_line(mut t, said, t.cols, false, REVERSE * ATTR_AT, false, 0)
 }
 
-/// Lay a question over a row of the view: what is asked at the left, and at the right two answers, of which the one with
-/// the focus, 0 or 1, is drawn the other way round. A line too narrow for both shows the one with the focus.
+// Where each of the two answers of a line so wide begins and how many columns it has; none where that is 0.
+struct Places {
+    first: int,
+    first_wide: int,
+    second: int,
+    second_wide: int,
+    // Whether there is a blank at each side of an answer, and the question before them.
+    padded: bool,
+}
+
+// Both answers are whole wherever there is room for both. Where there is not, the one with the focus stays.
+fn places(cols: int, first: str, second: str, focus: int) -> Places {
+    if cols >= first.len + second.len + 7 {
+        // A blank behind the second answer, and one between the two.
+        let from = cols - second.len - 3
+        return Places {
+            first: from - first.len - 3,
+            first_wide: first.len + 2,
+            second: from,
+            second_wide: second.len + 2,
+            padded: true,
+        }
+    }
+    if cols >= first.len + second.len + 1 {
+        let from = cols - second.len
+        return Places {
+            first: from - first.len - 1,
+            first_wide: first.len,
+            second: from,
+            second_wide: second.len,
+            padded: false,
+        }
+    }
+    let one = if focus == 0 then (if first.len < cols then first.len else cols) else 0
+    let other = if focus == 1 then (if second.len < cols then second.len else cols) else 0
+    Places { first: 0, first_wide: one, second: 0, second_wide: other, padded: false }
+}
+
+// A colour part of the way from one to another.
+fn between(a: int, b: int, hundredths: int) -> int {
+    var out = 0
+    var at = 1
+    for _i in 0..3 {
+        let x = a / at % 256
+        let y = b / at % 256
+        out += (x * (100 - hundredths) + y * hundredths) / 100 * at
+        at *= 256
+    }
+    out
+}
+
+// Whether two colours are far enough apart to be told from each other.
+fn stands_out(a: int, b: int) -> bool {
+    var far = 0
+    var at = 1
+    for _i in 0..3 {
+        let d = a / at % 256 - b / at % 256
+        far += if d < 0 then -d else d
+        at *= 256
+    }
+    far >= 96
+}
+
+/// Lay a question over the foot or another row of the view: a strip a shade over the terminal's own background, what
+/// is asked at the left, and at the right two answers. The one with the focus, 0 or 1, is filled with `accent`, a colour as
+/// `0xRRGGBB`, under light text; where that would not be seen on the strip, it is turned round and put in brackets.
+/// The name is cut before the rest of the question is, and the question before an answer is.
 pub fn offer(
     mut t: Vt,
     row: int,
@@ -455,39 +520,67 @@ pub fn offer(
     focus: int,
     accent: int,
 ) {
-    let asked = name + tail
     cover(mut t, row, "", "")
     t.offers = true
-    if t.cols > 1 { t.cover[1] = copy t.cover[0] }
-    let bar: int = REVERSE * ATTR_AT
-    let one = " {first} "
-    let other = " {second} "
-    // The answers, and a blank between them and after them.
-    let both = one.len + other.len + 2
-    if t.cols <= both {
-        let _end = put_line(mut t, if focus == 0 then one else other, t.cols, false, 0, false)
-        return
+    let ground = colour(t, BACKGROUND)
+    let strip = between(ground, colour(t, FOREGROUND), 12)
+    let calm = DEFAULT + (DIRECT + strip) * BEHIND_AT
+    for i in 0..t.cols { t.cover[i] = Cell { text: EMPTY, ink: calm } }
+    let at = places(t.cols, first, second, focus)
+    let seen = stands_out(accent, strip)
+    let filled = DIRECT + 0xffffff + (DIRECT + accent) * BEHIND_AT
+    for which in 0..2 {
+        let wide = if which == 0 then at.first_wide else at.second_wide
+        if wide == 0 { continue }
+        let from = if which == 0 then at.first else at.second
+        let word = if which == 0 then first else second
+        let has = which == focus
+        let text = if !at.padded {
+            copy word
+        } else if has && !seen {
+            "[{word}]"
+        } else {
+            " {word} "
+        }
+        let style = if has && !seen then REVERSE * ATTR_AT else 0
+        let ink = if has && seen then filled else calm
+        let bytes = text.bytes()
+        for i in 0..wide {
+            t.cover[from + i] = Cell { text: style + WIDTH_AT + bytes[i] as int, ink: ink }
+        }
     }
-    let _first = put_line(
-        mut t,
-        one,
-        t.cols - other.len - 1,
-        true,
-        if focus == 0 then 0 else bar,
-        false,
-    )
-    let _second = put_line(mut t, other, t.cols, true, if focus == 1 then 0 else bar, false)
     // A blank before the question, and one between it and the answers.
-    let room = t.cols - both - 2
-    if room < 1 { return }
-    let _question = put_line(mut t, asked, 1 + room, false, bar, true)
+    let room = at.first - 2
+    if !at.padded || room < 1 { return }
+    var asked = name + tail
+    let kept = room - tail.len
+    if name != "" && kept >= 4 && columns(t, name) > kept {
+        // Written over the name, and over the whole of a wide character that it would cut in two.
+        asked = "{name}\x1b[{kept}G\u{2026}{tail}"
+    }
+    let _question = put_line(mut t, asked, 1 + room, false, 0, true, calm)
+}
+
+// How many columns a text takes.
+fn columns(t: Vt, s: str) -> int {
+    let b = s.bytes()
+    var line = new(1, b.len + 1, t.theme)
+    feed(mut line, b, b.len)
+    line.col
 }
 
 /// Which of the two answers is at a column of a line so wide: 0, 1, or -1.
-pub fn offer_at(cols: int, col: int, first: str, second: str, focus: int) -> int { -1 }
+pub fn offer_at(cols: int, col: int, first: str, second: str, focus: int) -> int {
+    let at = places(cols, first, second, focus)
+    if col >= at.first && col < at.first + at.first_wide { return 0 }
+    if col >= at.second && col < at.second + at.second_wide { return 1 }
+    -1
+}
 
 /// Whether a question lies over some row of the view.
-pub fn offering(t: Vt) -> bool { false }
+pub fn offering(t: Vt) -> bool {
+    t.offers && t.cover_row >= 0
+}
 
 /// Whether a question covers a row of the view. The program's cursor is not drawn on it.
 pub fn offered(t: Vt, row: int) -> bool {
@@ -497,7 +590,7 @@ pub fn offered(t: Vt, row: int) -> bool {
 // Put a text into the line, before the column `to` at the right, or from the second column on.
 // Answers where it begins or, at the left, where it ends. `style` is that of the cells. Of a text at the left that is too
 // long the end is shown, or with `head` its beginning and an ellipsis.
-fn put_line(mut t: Vt, s: str, to: int, right: bool, style: int, head: bool) -> int {
+fn put_line(mut t: Vt, s: str, to: int, right: bool, style: int, head: bool, ink: int) -> int {
     let b = s.bytes()
     // A character takes no more columns than bytes.
     var line = new(1, b.len + 1, t.theme)
@@ -523,7 +616,7 @@ fn put_line(mut t: Vt, s: str, to: int, right: bool, style: int, head: bool) -> 
         }
         t.cover[first + i - from] = Cell {
             text: style + width(line.cells[i]) * WIDTH_AT + number,
-            ink: 0,
+            ink: ink,
         }
     }
     if right then first else first + n - from

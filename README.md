@@ -63,10 +63,14 @@ from their outlines at twice the size, with cells of 17 by 37. The size is the w
 
 A window closes at once when its shell waits at its prompt. A window in which a program runs asks first, on a line at its
 foot: a shell's job, or a program given with `-e` that is not a shell, such as an editor. It asks when you close the window,
-and when the desktop's session is about to end. The line has **Cancel**, which has the focus, keeps the window and with it the
-session, and **End**, which closes the window and hangs up the program. Left, Right and Tab move, Enter chooses, and Escape is
-Cancel. While the line is there the program gets no keys and goes on writing, and if it ends by itself the window closes.
-With several windows each asks for itself.
+and when the desktop's session is about to end. The line names the program where the system says what it is, and asks whether to end it. **Cancel**, which has the focus,
+keeps the window and with it the session; **End** closes the window and hangs up the program. Left, Right and Tab move, Enter
+chooses, and Escape is Cancel.
+While the line is there the program gets no keys and goes on writing, and if it ends by itself the window closes. With
+several windows each asks for itself.
+
+A shell is asked at that moment only. A window closed between two commands of `make; deploy`, when the shell itself is in
+front, closes at once; and a window that asked while the first ran closes if hollow looks between the two.
 
 ## The font
 

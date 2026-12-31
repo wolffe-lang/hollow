@@ -107,6 +107,11 @@ const SMALL_V: int = 118
 
 const LARGE_V: int = 86
 
+// The blue of a window's frame in the desktop's two looks, with which the focused answer of a question is filled.
+const BLUE_DARK: int = 0x5294e2
+
+const BLUE_LIGHT: int = 0x2476d8
+
 // What the line says at the right.
 const QUIET: int = 0
 
@@ -235,6 +240,8 @@ struct Hollow {
     later: List[byte],
     // The question before the window closes over a program that still runs.
     q: ask.Question,
+    // The blue of the frame in the look that the desktop has.
+    accent: int,
     // Whether hollow says something at the foot, until the next key.
     tells: bool,
     // What a touchpad scrolled and was less than a row, in 256ths of a pixel.
@@ -1139,7 +1146,7 @@ fn sent(mut h: Hollow) {
 fn show_question(mut h: Hollow) {
     vt.arrange(mut h.t)
     let (name, tail) = ask.parts(h.q)
-    vt.offer(mut h.t, h.fit.rows - 1, name, tail, ask.FIRST, ask.SECOND, h.q.focus, 0x5294e2)
+    vt.offer(mut h.t, h.fit.rows - 1, name, tail, ask.FIRST, ask.SECOND, h.q.focus, h.accent)
     note(mut h)
 }
 
@@ -1461,6 +1468,10 @@ fn heed(mut h: Hollow, e: horizon.Event) {
         focus(mut h, true)
     } else if e.kind == horizon.KEYBOARD_LEAVE {
         focus(mut h, false)
+    } else if e.kind == horizon.DESK_LOOK {
+        let m = horizon.as_desk_look(e) else return
+        h.accent = if m.scheme == horizon.SCHEME_LIGHT then BLUE_LIGHT else BLUE_DARK
+        if h.q.open { show_question(mut h) }
     } else if e.kind == horizon.CLOSING_CLOSE_WANTED {
         let m = horizon.as_closing_close_wanted(e) else return
         if m.window.id == h.window.id { close_wanted(mut h, m.turn) }
@@ -1748,6 +1759,7 @@ fn show(
         paster: keys.paster(false),
         later: List[byte](),
         q: ask.none(),
+        accent: BLUE_DARK,
         tells: false,
         crumbs: 0,
         out: List[byte](),

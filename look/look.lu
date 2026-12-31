@@ -93,7 +93,8 @@ pub struct Shown {
 pub fn caret(t: vt.Vt, focused: bool) -> Caret {
     let c = vt.cursor(t)
     let half = c.col > 0 && vt.width(vt.cell(t, c.row, c.col)) == 0
-    let form = if !c.visible {
+    // No cursor while a question has the keys: it would look as if they went to the program.
+    let form = if !c.visible || vt.offering(t) {
         NONE
     } else if !focused {
         OUTLINE
