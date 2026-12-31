@@ -579,6 +579,33 @@ def in_window(script):
     return "type " + f"sh -c '{script}'".replace("\\", "\\\\") + "\\n"
 
 
+# Where the answers are in a window of the size the server gives first, 105 by 30 cells of 8 by 16 pixels: the columns
+# from 90 and from 99 of the last row. The steps speak of the area of the cells.
+ON_CANCEL, ON_END, ELSEWHERE = "point 752 472", "point 808 472", "point 200 200"
+
+# The blue of a window's frame in the desktop's two looks, the strip over hollow's background, and that background.
+BLUE_DARK, BLUE_LIGHT, STRIP_TONE, PAPER = "5294e2", "2476d8", "272a2e", "101418"
+
+
+def toned(path, cells):
+    """The colours of a saved screen at the upper left pixel of each of these cells of the window, as (column, row)."""
+    rows = []
+    for line in path.read_text().split("\n")[1:]:
+        row = []
+        for token in line.split():
+            n, _, colour = token.rpartition("*")
+            row += [colour] * int(n or 1)
+        rows.append(row)
+    # The window is where hollow's background is: its title and its cells.
+    top = next(y for y, row in enumerate(rows) if PAPER in row)
+    left = min(row.index(PAPER) for row in rows if PAPER in row)
+    return [rows[top + STRIP + r * 16][left + SIDE + c * 8] for c, r in cells]
+
+
+# A cell of each answer, the one between them, one of the strip without a letter, and one above the line.
+LINE_CELLS = [(90, 29), (99, 29), (98, 29), (60, 29), (90, 28)]
+
+
 def window(server, keep, editor, ready, quiet, failures):
     """hollow itself, against the display server without a screen; answers how many rows there were."""
     program = ready or shipped()
@@ -611,7 +638,7 @@ def window(server, keep, editor, ready, quiet, failures):
 
     # The end of the session. The program in front is asked about, and the rows look at what the bar was told, at what
     # reached the program, and at whether the server ended.
-    def end_row(name, body, check, run=None, again=False):
+    def end_row(name, body, check, run=None, again=False, options=()):
         if not asked(name):
             return
         at = place()
@@ -622,6 +649,7 @@ def window(server, keep, editor, ready, quiet, failures):
         (files / "editor").chmod(0o700)
         steps = ["limit 12000", "wait shell 1", "wait windows 1", "wait picture", "pause 500", *body(files)]
         args, output = ending(server, at, program, steps, run=[x.format(f=files) for x in run or ()])
+        args[1:1] = options
         if again:
             (files / "again").touch()
         with output.open("w") as log:
@@ -697,6 +725,25 @@ def window(server, keep, editor, ready, quiet, failures):
                        f"save {f}/gone.px", "say stayed"],
             lambda code, said, read, f: stayed(code, said) or
             ("" if lower(f / "line.px") != lower(f / "gone.px") else "the foot of the window looks the same with the line and without"))
+    end_row("window.end.click.on.cancel.cancels",
+            lambda f: [taking(f), "pause 1500", ON_CANCEL, "click left", "pause 1000", "type after\\n", "pause 500", "say stayed"],
+            lambda code, said, read, f: stayed(code, said) or ("" if read("cancelled") is not None else "nothing was cancelled")
+            or ("" if read("got") == "after\n" else f"the program got {read('got')!r}"))
+    end_row("window.end.click.on.end.ends",
+            lambda f: [hung(f), "pause 1500", ON_END, "click left", *over],
+            lambda code, said, read, f: ended(code, said) or
+            ("" if until(lambda: (f / "hup").exists(), 2) else "the program did not hear the hang-up"))
+    # Down on one answer and up elsewhere is no answer, and neither is down elsewhere and up on one.
+    released = [ON_END, "press left", ELSEWHERE, "release left", "pause 300", "press left", ON_END, "release left", "pause 300",
+                ON_CANCEL, "press left", ON_END, "release left", "pause 500", "type hidden", "key escape", "pause 1000",
+                "type after\\n", "pause 500", "say stayed"]
+    end_row("window.end.click.released.elsewhere.answers.nothing",
+            lambda f: [taking(f), "pause 1500", *released],
+            lambda code, said, read, f: stayed(code, said) or ("" if read("got") == "after\n" else f"the program got {read('got')!r}"))
+    end_row("window.end.pointer.over.end.leaves.the.focus",
+            lambda f: [taking(f), "pause 1500", ON_END, "pause 500", "type \\n", "pause 1000", "type after\\n", "pause 500",
+                       "say stayed"],
+            lambda code, said, read, f: stayed(code, said) or ("" if read("got") == "after\n" else f"the program got {read('got')!r}"))
     end_row("window.end.given.editor.asks",
             lambda f: ["pause 1500", "key escape", "pause 1000", "type after\\n", "pause 500", "say stayed"],
             lambda code, said, read, f: stayed(code, said) or ("" if read("cancelled") is not None else "nothing was cancelled")
@@ -721,7 +768,7 @@ def window(server, keep, editor, ready, quiet, failures):
             or ("" if read("got2") == "two\n" else f"the second window's program got {read('got2')!r}"))
 
     # The ordinary close of one window, Super+Q or the red button: the same line, and the same rows.
-    def close_row(name, body, check, run=()):
+    def close_row(name, body, check, run=(), options=()):
         if not asked(name):
             return
         at = place()
@@ -730,7 +777,7 @@ def window(server, keep, editor, ready, quiet, failures):
         (files / "editor").write_text(f"#!/bin/sh\nprintf '\\033]2;in\\007'; exec cat > {files}/got\n")
         (files / "editor").chmod(0o700)
         (at / "steps").write_text(laid(["limit 12000", "wait windows 1", "wait picture", "pause 500", *body(files), ""]))
-        got = scene_of(server, at, at / "home", variables(at), [program, *[x.format(f=files) for x in run]])
+        got = scene_of(server, at, at / "home", variables(at), [program, *[x.format(f=files) for x in run]], options)
         read = lambda x: (files / x).read_text(errors="replace") if (files / x).exists() else None
         try:
             wrong = check(got.startswith("exit 0 "), "stayed\n" in got, read, files)
@@ -786,6 +833,32 @@ def window(server, keep, editor, ready, quiet, failures):
     close_row("window.close.given.shell.at.its.prompt.closes", lambda f: ["close", *ends], closed, run=["-e", "/bin/sh"])
     close_row("window.close.given.shell.with.a.job.asks",
               lambda f: [*kept(f), "close", "pause 500", "key escape", "pause 500", *stays], cancels, run=["-e", "/bin/sh"])
+    close_row("window.close.click.on.cancel.cancels",
+              lambda f: [*kept(f), "close", "pause 500", ON_CANCEL, "click left", "pause 500", *stays], cancels)
+    close_row("window.close.click.on.end.ends",
+              lambda f: [in_window(f'trap "echo hup > {f}/hup; exit" HUP; {there}; while :; do sleep 0.05; done'), "wait title in",
+                         "close", "pause 500", ON_END, "click left", *ends],
+              lambda ok, stayed, read, f: closed(ok, stayed, read, f)
+              or ("" if until(lambda: (f / "hup").exists(), 2) else "the program did not hear the hang-up"))
+    close_row("window.close.click.released.elsewhere.answers.nothing",
+              lambda f: [*kept(f), "close", "pause 500", ON_END, "press left", ELSEWHERE, "release left", "pause 300", "press left",
+                         ON_END, "release left", "pause 300", ON_CANCEL, "press left", ON_END, "release left", "pause 500",
+                         "type hidden", "key escape", "pause 500", *stays], cancels)
+    close_row("window.close.pointer.over.end.leaves.the.focus",
+              lambda f: [*kept(f), "close", "pause 500", ON_END, "pause 500", "type \\n", "pause 500", *stays], cancels)
+
+    # The colours of the line, with the focus on Cancel and then on End, in both looks.
+    for look, blue in (("dark", BLUE_DARK), ("light", BLUE_LIGHT)):
+        def painted(ok, stayed, read, f, blue=blue):
+            if not ok:
+                return "the window did not stay"
+            got = [toned(f / f"{x}.px", LINE_CELLS) for x in ("cancel", "end")]
+            want = [[blue, STRIP_TONE, STRIP_TONE, STRIP_TONE, PAPER], [STRIP_TONE, blue, STRIP_TONE, STRIP_TONE, PAPER]]
+            return "" if got == want else f"the line is {got}, not {want}"
+        close_row(f"window.close.line.colours.{look}",
+                  lambda f: [*kept(f), "close", "pause 700", f"save {f}/cancel.px", "key right", "pause 700", f"save {f}/end.px",
+                             "key escape", "pause 500", *stays], painted, options=("--look", look))
+
     # Two windows. Each is closed and asks for itself: the second is ended, then the first is kept.
     close_row("window.close.each.window.asks.for.itself",
               lambda f: [*kept(f, "got1"), "key ctrl+shift+n", "wait windows 2", "wait picture", "pause 700",
