@@ -29,6 +29,8 @@ The family `window` runs hollow itself against the display server without a scre
 written here. `window.replay` shows the bytes that the editor wrote in its session, tests/session/record, and compares the
 server's whole screen with tests/session/editor.golden; `window.editor` does it with the editor itself, given with --editor.
 With --take the memory of one window and the screens go to that directory.
+The family `question` needs the server too, with the session manager and the close probe beside it: it is the question before a
+window closes over a running program, asked for one window and before the session ends.
 The family `idle` needs the server too. It leaves hollow alone in several states, and for a minute no thread of it may run.
 """
 import argparse
@@ -634,294 +636,6 @@ def window(server, keep, editor, ready, quiet, failures):
             say(row["name"], got.returncode == 0 and row.get("says", "") in got.stderr, f"exit {got.returncode} {got.stdout} {got.stderr}")
         except subprocess.TimeoutExpired:
             say(row["name"], False, "no end after 60 s")
-        shutil.rmtree(at, ignore_errors=True)
-
-    # The end of the session. The program in front is asked about, and the rows look at what the bar was told, at what
-    # reached the program, and at whether the server ended.
-    def end_row(name, body, check, run=None, again=False, options=()):
-        if not asked(name):
-            return
-        at = place()
-        files = at / "files"
-        files.mkdir()
-        # Stands for an editor: a program that is no shell and holds what was typed into it.
-        (files / "editor").write_text(f"#!/bin/sh\ntouch {files}/app-ready; exec cat > {files}/got\n")
-        (files / "editor").chmod(0o700)
-        steps = ["limit 12000", "wait shell 1", "wait windows 1", "wait picture", "pause 500", *body(files)]
-        args, output = ending(server, at, program, steps, run=[x.format(f=files) for x in run or ()])
-        args[1:1] = options
-        if again:
-            (files / "again").touch()
-        with output.open("w") as log:
-            try:
-                code = subprocess.run(args, cwd=at / "home", env=variables(at), stdin=subprocess.DEVNULL, stdout=log,
-                                      stderr=subprocess.STDOUT, timeout=120).returncode
-            except subprocess.TimeoutExpired:
-                code = "none after 120 s"
-        said = output.read_text(errors="replace")
-        read = lambda x: (files / x).read_text(errors="replace") if (files / x).exists() else None
-        try:
-            wrong = check(code, said, read, files)
-        except (OSError, ValueError) as e:
-            wrong = str(e)
-        if wrong:
-            log_of_hollow = at / "home/.local/state/aurora/programs/hollow.log"
-            more = log_of_hollow.read_text(errors="replace") if log_of_hollow.exists() else ""
-            wrong = f"{wrong}; exit {code}; {said[-400:]} {more[-200:]}"
-        say(name, not wrong, wrong)
-        shutil.rmtree(at, ignore_errors=True)
-
-    # A job that says it is there, and then takes what is typed into a file of its own.
-    taking = lambda f, out="got": in_window(f"touch {f}/app-ready; exec cat > {f}/{out}")
-    # The session must be over; a row that expects it to stay ends its steps itself, long before the server would.
-    over = ["say ending", "pause 6000", "say not-ended"]
-
-    def ended(code, said):
-        return "" if code == 0 and "not-ended" not in said else "the session did not end"
-
-    def stayed(code, said):
-        return "" if code == 0 and "\nstayed\n" in said else "the session did not stay"
-
-    # The half of a saved screen under the title, where the line is.
-    def lower(path):
-        lines = path.read_text().split("\n")
-        return lines[len(lines) // 2:]
-
-    end_row("window.end.idle.closes.at.once",
-            lambda f: [f"type touch {f}/app-ready\\n", *over],
-            lambda code, said, read, f: ended(code, said) or ("" if read("waiting-1") is not None else "the bar was told of nothing"))
-    end_row("window.end.escape.cancels",
-            lambda f: [taking(f), "pause 1500", "type typed while the line is up", "key ctrl+d", "key escape", "pause 1000",
-                       "type after\\n", "pause 500", "say stayed"],
-            lambda code, said, read, f: stayed(code, said) or ("" if read("cancelled") is not None else "nothing was cancelled")
-            or ("" if read("got") == "after\n" else f"the program got {read('got')!r}"))
-    end_row("window.end.enter.cancels",
-            lambda f: [taking(f), "pause 1500", "type \\n", "pause 1000", "type after\\n", "pause 500", "say stayed"],
-            lambda code, said, read, f: stayed(code, said) or ("" if read("cancelled") is not None else "nothing was cancelled")
-            or ("" if read("got") == "after\n" else f"the program got {read('got')!r}"))
-    hung = lambda f: in_window(f"trap \"echo hup > {f}/hup; exit\" HUP; touch {f}/app-ready; while :; do sleep 0.05; done")
-    for name, keys_ in (("window.end.tab.enter.ends", "type \\t\\n"), ("window.end.right.enter.ends", "key right\ntype \\n")):
-        end_row(name, lambda f: [hung(f), "pause 1500", keys_, *over],
-                lambda code, said, read, f: ended(code, said) or
-                ("" if until(lambda: (f / "hup").exists(), 2) else "the program did not hear the hang-up"))
-    end_row("window.end.left.enter.cancels",
-            lambda f: [taking(f), "pause 1500", "key right", "key left", "type \\n", "pause 1000", "say stayed"],
-            lambda code, said, read, f: stayed(code, said) or ("" if read("cancelled") is not None else "nothing was cancelled"))
-    end_row("window.end.program.ends.by.itself",
-            lambda f: [in_window(f"touch {f}/app-ready; exec sleep 3"), *over],
-            lambda code, said, read, f: ended(code, said) or ("" if read("cancelled") is None else "it was cancelled"))
-    end_row("window.end.output.goes.on",
-            lambda f: [in_window(f'touch {f}/app-ready; sleep 3; printf "\\033]2;moved\\007"; exec cat > {f}/got'), "pause 1500",
-                       f"save {f}/line.px", "wait title moved", "pause 500", f"save {f}/later.px", "key escape", "pause 500",
-                       "say stayed"],
-            lambda code, said, read, f: stayed(code, said) or ("" if read("cancelled") is not None else "nothing was cancelled")
-            or ("" if lower(f / "line.px") == lower(f / "later.px") else "the line did not stay"))
-    # Longer than the server waits for a program that says nothing.
-    end_row("window.end.line.stays.past.the.server.s.patience",
-            lambda f: [taking(f), "pause 6000", "key escape", "pause 500", "say stayed"],
-            lambda code, said, read, f: stayed(code, said) or ("" if read("cancelled") is not None else "nothing was cancelled"))
-    end_row("window.end.line.is.drawn.and.goes",
-            lambda f: [taking(f), "pause 1500", f"save {f}/line.px", "key escape", "pause 1000",
-                       f"save {f}/gone.px", "say stayed"],
-            lambda code, said, read, f: stayed(code, said) or
-            ("" if lower(f / "line.px") != lower(f / "gone.px") else "the foot of the window looks the same with the line and without"))
-    end_row("window.end.click.on.cancel.cancels",
-            lambda f: [taking(f), "pause 1500", ON_CANCEL, "click left", "pause 1000", "type after\\n", "pause 500", "say stayed"],
-            lambda code, said, read, f: stayed(code, said) or ("" if read("cancelled") is not None else "nothing was cancelled")
-            or ("" if read("got") == "after\n" else f"the program got {read('got')!r}"))
-    end_row("window.end.click.on.end.ends",
-            lambda f: [hung(f), "pause 1500", ON_END, "click left", *over],
-            lambda code, said, read, f: ended(code, said) or
-            ("" if until(lambda: (f / "hup").exists(), 2) else "the program did not hear the hang-up"))
-    # Down on one answer and up elsewhere is no answer, and neither is down elsewhere and up on one.
-    released = [ON_END, "press left", ELSEWHERE, "release left", "pause 300", "press left", ON_END, "release left", "pause 300",
-                ON_CANCEL, "press left", ON_END, "release left", "pause 500", "type hidden", "key escape", "pause 1000",
-                "type after\\n", "pause 500", "say stayed"]
-    end_row("window.end.click.released.elsewhere.answers.nothing",
-            lambda f: [taking(f), "pause 1500", *released],
-            lambda code, said, read, f: stayed(code, said) or ("" if read("got") == "after\n" else f"the program got {read('got')!r}"))
-    end_row("window.end.pointer.over.end.leaves.the.focus",
-            lambda f: [taking(f), "pause 1500", ON_END, "pause 500", "type \\n", "pause 1000", "type after\\n", "pause 500",
-                       "say stayed"],
-            lambda code, said, read, f: stayed(code, said) or ("" if read("got") == "after\n" else f"the program got {read('got')!r}"))
-    end_row("window.end.given.editor.asks",
-            lambda f: ["pause 1500", "key escape", "pause 1000", "type after\\n", "pause 500", "say stayed"],
-            lambda code, said, read, f: stayed(code, said) or ("" if read("cancelled") is not None else "nothing was cancelled")
-            or ("" if read("got") == "after\n" else f"the program got {read('got')!r}"), run=["-e", "{f}/editor"])
-    end_row("window.end.given.shell.at.its.prompt.closes",
-            lambda f: [f"type touch {f}/app-ready\\n", *over],
-            lambda code, said, read, f: ended(code, said), run=["-e", "/bin/sh"])
-    end_row("window.end.given.shell.with.a.job.asks",
-            lambda f: [taking(f), "pause 1500", "key escape", "pause 1000", "say stayed"],
-            lambda code, said, read, f: stayed(code, said) or ("" if read("cancelled") is not None else "nothing was cancelled"),
-            run=["-e", "/bin/sh"])
-    # A second window from the first. They are asked in the order in which they were opened, and each for itself: the
-    # first is kept and then closed, the second keeps the session.
-    end_row("window.end.each.window.asks.for.itself",
-            lambda f: [in_window(f"exec cat > {f}/got1"), "pause 500", "key ctrl+shift+n", "wait windows 2", "wait picture", "pause 700",
-                       taking(f, "got2"), "pause 1500", "key escape", "pause 700", "type one\\n", "pause 300", "key ctrl+d",
-                       "pause 500", in_window(f"touch {f}/again; sleep 0.5; rm {f}/again; exec cat > {f}/got3"), "pause 1500", "type \\t\\n",
-                       "wait windows 1", "pause 1000", "key escape", "pause 500", "type two\\n", "pause 500", "say stayed"],
-            lambda code, said, read, f: stayed(code, said)
-            or ("" if read("got1") == "one\n" else f"the first program got {read('got1')!r}")
-            or ("" if read("got3") == "" else f"the next program of the first window got {read('got3')!r}")
-            or ("" if read("got2") == "two\n" else f"the second window's program got {read('got2')!r}"))
-
-    # The ordinary close of one window, Super+Q or the red button: the same line, and the same rows.
-    def close_row(name, body, check, run=(), options=()):
-        if not asked(name):
-            return
-        at = place()
-        files = at / "files"
-        files.mkdir()
-        (files / "editor").write_text(f"#!/bin/sh\nprintf '\\033]2;in\\007'; exec cat > {files}/got\n")
-        (files / "editor").chmod(0o700)
-        (at / "steps").write_text(laid(["limit 12000", "wait windows 1", "wait picture", "pause 500", *body(files), ""]))
-        got = scene_of(server, at, at / "home", variables(at), [program, *[x.format(f=files) for x in run]], options)
-        read = lambda x: (files / x).read_text(errors="replace") if (files / x).exists() else None
-        try:
-            wrong = check(got.startswith("exit 0 "), "stayed\n" in got, read, files)
-        except (OSError, ValueError) as e:
-            wrong = str(e)
-        say(name, not wrong, f"{wrong}; {got[-400:]}" if wrong else "")
-        shutil.rmtree(at, ignore_errors=True)
-
-    # A job that says in the title that it is there, and then takes what is typed into a file of its own.
-    there = 'printf "\\033]2;in\\007"'
-    kept = lambda f, out="got": [in_window(f"{there}; exec cat > {f}/{out}"), "wait title in"]
-    ends = ["wait windows 0", "wait exit 0"]
-    stays = ["type after\\n", "pause 500", "wait windows 1", "say stayed"]
-
-    def stayed_open(ok, stayed, read, out="got", want="after\n"):
-        if not ok or not stayed:
-            return "the window did not stay"
-        return "" if read(out) == want else f"the program got {read(out)!r}"
-
-    closed = lambda ok, stayed, read, f: "" if ok else "the window did not close"
-    cancels = lambda ok, stayed, read, f: stayed_open(ok, stayed, read)
-
-    close_row("window.close.idle.closes.at.once", lambda f: ["close", *ends], closed)
-    close_row("window.close.escape.cancels",
-              lambda f: [*kept(f), "close", "pause 500", "type typed while the line is up", "key ctrl+d", "key escape", "pause 500", *stays], cancels)
-    close_row("window.close.enter.cancels", lambda f: [*kept(f), "close", "pause 500", "type \\n", "pause 500", *stays], cancels)
-    close_row("window.close.left.enter.cancels",
-              lambda f: [*kept(f), "close", "pause 500", "key right", "key left", "type \\n", "pause 500", *stays], cancels)
-    for name, keys_ in (("window.close.tab.enter.ends", "type \\t\\n"), ("window.close.right.enter.ends", "key right\ntype \\n")):
-        close_row(name, lambda f: [in_window(f'trap "echo hup > {f}/hup; exit" HUP; {there}; while :; do sleep 0.05; done'),
-                                   "wait title in", "close", "pause 500", keys_, *ends],
-                  lambda ok, stayed, read, f: closed(ok, stayed, read, f)
-                  or ("" if until(lambda: (f / "hup").exists(), 2) else "the program did not hear the hang-up"))
-    close_row("window.close.program.ends.by.itself",
-              lambda f: [in_window(f"{there}; exec sleep 3"), "wait title in", "close", "pause 500", "wait windows 1", *ends], closed)
-    close_row("window.close.output.goes.on",
-              lambda f: [in_window(f'{there}; sleep 2; printf "\\033]2;moved\\007"; exec cat > {f}/got'), "wait title in", "close",
-                         "pause 500", f"save {f}/line.px", "wait title moved", "pause 500", f"save {f}/later.px", "key escape",
-                         "pause 500", *stays],
-              lambda ok, stayed, read, f: cancels(ok, stayed, read, f)
-              or ("" if lower(f / "line.px") == lower(f / "later.px") else "the line did not stay"))
-    close_row("window.close.line.is.drawn.and.goes",
-              lambda f: [*kept(f), "pause 500", f"save {f}/before.px", "close", "pause 700", f"save {f}/line.px", "key escape",
-                         "pause 700", f"save {f}/gone.px", *stays],
-              lambda ok, stayed, read, f: cancels(ok, stayed, read, f)
-              or ("" if lower(f / "line.px") != lower(f / "before.px") else "no line was drawn")
-              or ("" if lower(f / "gone.px") == lower(f / "before.px") else "the window does not look as before"))
-    # A second close while the line is there does not stand for End.
-    close_row("window.close.again.keeps.the.line",
-              lambda f: [*kept(f), "close", "pause 500", "close", "pause 500", "wait windows 1", "key escape", "pause 500", *stays], cancels)
-    close_row("window.close.given.editor.asks",
-              lambda f: ["wait title in", "close", "pause 500", "key escape", "pause 500", *stays], cancels, run=["-e", "{f}/editor"])
-    close_row("window.close.given.shell.at.its.prompt.closes", lambda f: ["close", *ends], closed, run=["-e", "/bin/sh"])
-    close_row("window.close.given.shell.with.a.job.asks",
-              lambda f: [*kept(f), "close", "pause 500", "key escape", "pause 500", *stays], cancels, run=["-e", "/bin/sh"])
-    close_row("window.close.click.on.cancel.cancels",
-              lambda f: [*kept(f), "close", "pause 500", ON_CANCEL, "click left", "pause 500", *stays], cancels)
-    close_row("window.close.click.on.end.ends",
-              lambda f: [in_window(f'trap "echo hup > {f}/hup; exit" HUP; {there}; while :; do sleep 0.05; done'), "wait title in",
-                         "close", "pause 500", ON_END, "click left", *ends],
-              lambda ok, stayed, read, f: closed(ok, stayed, read, f)
-              or ("" if until(lambda: (f / "hup").exists(), 2) else "the program did not hear the hang-up"))
-    close_row("window.close.click.released.elsewhere.answers.nothing",
-              lambda f: [*kept(f), "close", "pause 500", ON_END, "press left", ELSEWHERE, "release left", "pause 300", "press left",
-                         ON_END, "release left", "pause 300", ON_CANCEL, "press left", ON_END, "release left", "pause 500",
-                         "type hidden", "key escape", "pause 500", *stays], cancels)
-    close_row("window.close.pointer.over.end.leaves.the.focus",
-              lambda f: [*kept(f), "close", "pause 500", ON_END, "pause 500", "type \\n", "pause 500", *stays], cancels)
-
-    # The colours of the line, with the focus on Cancel and then on End, in both looks.
-    for look, blue in (("dark", BLUE_DARK), ("light", BLUE_LIGHT)):
-        def painted(ok, stayed, read, f, blue=blue):
-            if not ok:
-                return "the window did not stay"
-            got = [toned(f / f"{x}.px", LINE_CELLS) for x in ("cancel", "end")]
-            want = [[blue, STRIP_TONE, STRIP_TONE, STRIP_TONE, PAPER], [STRIP_TONE, blue, STRIP_TONE, STRIP_TONE, PAPER]]
-            return "" if got == want else f"the line is {got}, not {want}"
-        close_row(f"window.close.line.colours.{look}",
-                  lambda f: [*kept(f), "close", "pause 700", f"save {f}/cancel.px", "key right", "pause 700", f"save {f}/end.px",
-                             "key escape", "pause 500", *stays], painted, options=("--look", look))
-
-    # Two windows. Each is closed and asks for itself: the second is ended, then the first is kept.
-    close_row("window.close.each.window.asks.for.itself",
-              lambda f: [*kept(f, "got1"), "key ctrl+shift+n", "wait windows 2", "wait picture", "pause 700",
-                         in_window(f"printf \"\\033]2;two\\007\"; exec cat > {f}/got2"), "wait title two", "close 2", "pause 500",
-                         "type \\t\\n", "wait windows 1", "pause 500", "close 1", "pause 500", "key escape", "pause 500", *stays],
-              lambda ok, stayed, read, f: stayed_open(ok, stayed, read, "got1") or ("" if read("got2") == "" else f"got2 {read('got2')!r}"))
-
-    if asked("window.close.memory"):
-        at = place()
-        files = at / "files"
-        files.mkdir()
-        cycle = ["close", "pause 60", "key escape", "pause 40"]
-        (at / "steps").write_text(laid(["limit 20000", "wait windows 1", "pause 500", *kept(files), *cycle * 40, "say early",
-                                        "pause 500", *cycle * 300, "say late", "pause 8000", "wait windows 1", "close", "pause 300",
-                                        "type \\t\\n", "wait exit 0", ""]))
-        output = at / "output"
-        with output.open("w") as log:
-            host = subprocess.Popen([str(server), "--scenario", str(at / "steps"), str(at / "server"), "--", "/bin/sh", "-c",
-                                     f"echo $$ > {files}/hollow.pid; exec {shlex.quote(str(program))}"],
-                                    cwd=at / "home", env=variables(at), stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
-            sizes = []
-            for mark in ("early", "late"):
-                until(lambda: f"\n{mark}\n" in output.read_text(errors="replace") or host.poll() is not None, 90)
-                pid = files / "hollow.pid"
-                sizes.append(resident(int(pid.read_text())) if pid.exists() and host.poll() is None else 0)
-            farewell(host, 60)
-        early, late = sizes
-        say("window.close.memory", host.returncode == 0 and 0 < late < early + 256,
-            f"{early} KiB after 40 lines, {late} KiB after 340; exit {host.returncode} {output.read_text(errors='replace')[-400:]}")
-        shutil.rmtree(at, ignore_errors=True)
-
-    # Both ways at once. The line that is up stands for whichever came last that wants an answer.
-    end_row("window.end.close.leaves.the.session.line",
-            lambda f: [taking(f), "pause 1500", "close", "pause 500", "wait windows 1", "key escape", "pause 1000", "say stayed"],
-            lambda code, said, read, f: stayed(code, said) or ("" if read("cancelled") is not None else "nothing was cancelled"))
-    end_row("window.end.takes.over.the.close.line",
-            lambda f: [in_window(f'printf "\\033]2;in\\007"; sleep 2; touch {f}/app-ready; exec cat > {f}/got'), "wait title in",
-                       "close", "pause 3500", "key escape", "pause 1000", "say stayed"],
-            lambda code, said, read, f: stayed(code, said) or ("" if read("cancelled") is not None else "nothing was cancelled"))
-
-    # The line closed many times over. Each Cancel is answered by the bar asking again at once.
-    if asked("window.end.memory"):
-        at = place()
-        files = at / "files"
-        files.mkdir()
-        cycle = ["key escape", "pause 60", "key tab", "pause 40"]
-        steps = ["limit 20000", "wait shell 1", "wait windows 1", "pause 500", taking(files), "pause 1500", *cycle * 40,
-                 "say early", "pause 500", *cycle * 300, "say late", "pause 8000"]
-        args, output = ending(server, at, program, steps)
-        (files / "again").touch()
-        with output.open("w") as log:
-            host = subprocess.Popen(args, cwd=at / "home", env=variables(at), stdin=subprocess.DEVNULL, stdout=log,
-                                    stderr=subprocess.STDOUT)
-            sizes = []
-            for mark in ("early", "late"):
-                until(lambda: f"\n{mark}\n" in output.read_text(errors="replace") or host.poll() is not None, 60)
-                pid = (files / "hollow.pid")
-                sizes.append(resident(int(pid.read_text())) if pid.exists() and host.poll() is None else 0)
-            times = len(list(files.glob("waiting-*")))
-            farewell(host, 40)
-        early, late = sizes
-        say("window.end.memory", times >= 300 and 0 < late < early + 256,
-            f"{early} KiB after 40 lines, {late} KiB after {times}; {output.read_text(errors='replace')[-400:]}")
         shutil.rmtree(at, ignore_errors=True)
 
     # The pixels. The server compares none, so its memory is read here: a second name for the pool's file is made before
@@ -1955,6 +1669,310 @@ def window(server, keep, editor, ready, quiet, failures):
     return len(named)
 
 
+def question(server, ready, quiet, failures):
+    """The question before a window closes over a running program: asked when the window is closed and before the session
+    ends, against the display server without a screen and its session manager. Answers how many rows there were."""
+    program = ready or shipped()
+    named = []
+
+    def say(name, ok, got):
+        named.append(name)
+        JUDGED.add(name)
+        if not ok:
+            failures.append(f"native question: {name} (got {got.strip()[-600:]!r})")
+        if not quiet or not ok:
+            print("PASS" if ok else "FAIL", name)
+
+    # The end of the session. The program in front is asked about, and the rows look at what the bar was told, at what
+    # reached the program, and at whether the server ended.
+    def end_row(name, body, check, run=None, again=False, options=()):
+        if not asked(name):
+            return
+        at = place()
+        files = at / "files"
+        files.mkdir()
+        # Stands for an editor: a program that is no shell and holds what was typed into it.
+        (files / "editor").write_text(f"#!/bin/sh\ntouch {files}/app-ready; exec cat > {files}/got\n")
+        (files / "editor").chmod(0o700)
+        steps = ["limit 12000", "wait shell 1", "wait windows 1", "wait picture", "pause 500", *body(files)]
+        args, output = ending(server, at, program, steps, run=[x.format(f=files) for x in run or ()])
+        args[1:1] = options
+        if again:
+            (files / "again").touch()
+        with output.open("w") as log:
+            try:
+                code = subprocess.run(args, cwd=at / "home", env=variables(at), stdin=subprocess.DEVNULL, stdout=log,
+                                      stderr=subprocess.STDOUT, timeout=120).returncode
+            except subprocess.TimeoutExpired:
+                code = "none after 120 s"
+        said = output.read_text(errors="replace")
+        read = lambda x: (files / x).read_text(errors="replace") if (files / x).exists() else None
+        try:
+            wrong = check(code, said, read, files)
+        except (OSError, ValueError) as e:
+            wrong = str(e)
+        if wrong:
+            log_of_hollow = at / "home/.local/state/aurora/programs/hollow.log"
+            more = log_of_hollow.read_text(errors="replace") if log_of_hollow.exists() else ""
+            wrong = f"{wrong}; exit {code}; {said[-400:]} {more[-200:]}"
+        say(name, not wrong, wrong)
+        shutil.rmtree(at, ignore_errors=True)
+
+    # A job that says it is there, and then takes what is typed into a file of its own.
+    taking = lambda f, out="got": in_window(f"touch {f}/app-ready; exec cat > {f}/{out}")
+    # The session must be over; a row that expects it to stay ends its steps itself, long before the server would.
+    over = ["say ending", "pause 6000", "say not-ended"]
+
+    def ended(code, said):
+        return "" if code == 0 and "not-ended" not in said else "the session did not end"
+
+    def stayed(code, said):
+        return "" if code == 0 and "\nstayed\n" in said else "the session did not stay"
+
+    # The half of a saved screen under the title, where the line is.
+    def lower(path):
+        lines = path.read_text().split("\n")
+        return lines[len(lines) // 2:]
+
+    end_row("question.end.idle.closes.at.once",
+            lambda f: [f"type touch {f}/app-ready\\n", *over],
+            lambda code, said, read, f: ended(code, said) or ("" if read("waiting-1") is not None else "the bar was told of nothing"))
+    end_row("question.end.escape.cancels",
+            lambda f: [taking(f), "pause 1500", "type typed while the line is up", "key ctrl+d", "key escape", "pause 1000",
+                       "type after\\n", "pause 500", "say stayed"],
+            lambda code, said, read, f: stayed(code, said) or ("" if read("cancelled") is not None else "nothing was cancelled")
+            or ("" if read("got") == "after\n" else f"the program got {read('got')!r}"))
+    end_row("question.end.enter.cancels",
+            lambda f: [taking(f), "pause 1500", "type \\n", "pause 1000", "type after\\n", "pause 500", "say stayed"],
+            lambda code, said, read, f: stayed(code, said) or ("" if read("cancelled") is not None else "nothing was cancelled")
+            or ("" if read("got") == "after\n" else f"the program got {read('got')!r}"))
+    hung = lambda f: in_window(f"trap \"echo hup > {f}/hup; exit\" HUP; touch {f}/app-ready; while :; do sleep 0.05; done")
+    for name, keys_ in (("question.end.tab.enter.ends", "type \\t\\n"), ("question.end.right.enter.ends", "key right\ntype \\n")):
+        end_row(name, lambda f: [hung(f), "pause 1500", keys_, *over],
+                lambda code, said, read, f: ended(code, said) or
+                ("" if until(lambda: (f / "hup").exists(), 2) else "the program did not hear the hang-up"))
+    end_row("question.end.left.enter.cancels",
+            lambda f: [taking(f), "pause 1500", "key right", "key left", "type \\n", "pause 1000", "say stayed"],
+            lambda code, said, read, f: stayed(code, said) or ("" if read("cancelled") is not None else "nothing was cancelled"))
+    end_row("question.end.program.ends.by.itself",
+            lambda f: [in_window(f"touch {f}/app-ready; exec sleep 3"), *over],
+            lambda code, said, read, f: ended(code, said) or ("" if read("cancelled") is None else "it was cancelled"))
+    end_row("question.end.output.goes.on",
+            lambda f: [in_window(f'touch {f}/app-ready; sleep 3; printf "\\033]2;moved\\007"; exec cat > {f}/got'), "pause 1500",
+                       f"save {f}/line.px", "wait title moved", "pause 500", f"save {f}/later.px", "key escape", "pause 500",
+                       "say stayed"],
+            lambda code, said, read, f: stayed(code, said) or ("" if read("cancelled") is not None else "nothing was cancelled")
+            or ("" if lower(f / "line.px") == lower(f / "later.px") else "the line did not stay"))
+    # Longer than the server waits for a program that says nothing.
+    end_row("question.end.line.stays.past.the.server.s.patience",
+            lambda f: [taking(f), "pause 6000", "key escape", "pause 500", "say stayed"],
+            lambda code, said, read, f: stayed(code, said) or ("" if read("cancelled") is not None else "nothing was cancelled"))
+    end_row("question.end.line.is.drawn.and.goes",
+            lambda f: [taking(f), "pause 1500", f"save {f}/line.px", "key escape", "pause 1000",
+                       f"save {f}/gone.px", "say stayed"],
+            lambda code, said, read, f: stayed(code, said) or
+            ("" if lower(f / "line.px") != lower(f / "gone.px") else "the foot of the window looks the same with the line and without"))
+    end_row("question.end.click.on.cancel.cancels",
+            lambda f: [taking(f), "pause 1500", ON_CANCEL, "click left", "pause 1000", "type after\\n", "pause 500", "say stayed"],
+            lambda code, said, read, f: stayed(code, said) or ("" if read("cancelled") is not None else "nothing was cancelled")
+            or ("" if read("got") == "after\n" else f"the program got {read('got')!r}"))
+    end_row("question.end.click.on.end.ends",
+            lambda f: [hung(f), "pause 1500", ON_END, "click left", *over],
+            lambda code, said, read, f: ended(code, said) or
+            ("" if until(lambda: (f / "hup").exists(), 2) else "the program did not hear the hang-up"))
+    # Down on one answer and up elsewhere is no answer, and neither is down elsewhere and up on one.
+    released = [ON_END, "press left", ELSEWHERE, "release left", "pause 300", "press left", ON_END, "release left", "pause 300",
+                ON_CANCEL, "press left", ON_END, "release left", "pause 500", "type hidden", "key escape", "pause 1000",
+                "type after\\n", "pause 500", "say stayed"]
+    end_row("question.end.click.released.elsewhere.answers.nothing",
+            lambda f: [taking(f), "pause 1500", *released],
+            lambda code, said, read, f: stayed(code, said) or ("" if read("got") == "after\n" else f"the program got {read('got')!r}"))
+    end_row("question.end.pointer.over.end.leaves.the.focus",
+            lambda f: [taking(f), "pause 1500", ON_END, "pause 500", "type \\n", "pause 1000", "type after\\n", "pause 500",
+                       "say stayed"],
+            lambda code, said, read, f: stayed(code, said) or ("" if read("got") == "after\n" else f"the program got {read('got')!r}"))
+    end_row("question.end.given.editor.asks",
+            lambda f: ["pause 1500", "key escape", "pause 1000", "type after\\n", "pause 500", "say stayed"],
+            lambda code, said, read, f: stayed(code, said) or ("" if read("cancelled") is not None else "nothing was cancelled")
+            or ("" if read("got") == "after\n" else f"the program got {read('got')!r}"), run=["-e", "{f}/editor"])
+    end_row("question.end.given.shell.at.its.prompt.closes",
+            lambda f: [f"type touch {f}/app-ready\\n", *over],
+            lambda code, said, read, f: ended(code, said), run=["-e", "/bin/sh"])
+    end_row("question.end.given.shell.with.a.job.asks",
+            lambda f: [taking(f), "pause 1500", "key escape", "pause 1000", "say stayed"],
+            lambda code, said, read, f: stayed(code, said) or ("" if read("cancelled") is not None else "nothing was cancelled"),
+            run=["-e", "/bin/sh"])
+    # A second window from the first. They are asked in the order in which they were opened, and each for itself: the
+    # first is kept and then closed, the second keeps the session.
+    end_row("question.end.each.window.asks.for.itself",
+            lambda f: [in_window(f"exec cat > {f}/got1"), "pause 500", "key ctrl+shift+n", "wait windows 2", "wait picture", "pause 700",
+                       taking(f, "got2"), "pause 1500", "key escape", "pause 700", "type one\\n", "pause 300", "key ctrl+d",
+                       "pause 500", in_window(f"touch {f}/again; sleep 0.5; rm {f}/again; exec cat > {f}/got3"), "pause 1500", "type \\t\\n",
+                       "wait windows 1", "pause 1000", "key escape", "pause 500", "type two\\n", "pause 500", "say stayed"],
+            lambda code, said, read, f: stayed(code, said)
+            or ("" if read("got1") == "one\n" else f"the first program got {read('got1')!r}")
+            or ("" if read("got3") == "" else f"the next program of the first window got {read('got3')!r}")
+            or ("" if read("got2") == "two\n" else f"the second window's program got {read('got2')!r}"))
+
+    # The ordinary close of one window, Super+Q or the red button: the same line, and the same rows.
+    def close_row(name, body, check, run=(), options=()):
+        if not asked(name):
+            return
+        at = place()
+        files = at / "files"
+        files.mkdir()
+        (files / "editor").write_text(f"#!/bin/sh\nprintf '\\033]2;in\\007'; exec cat > {files}/got\n")
+        (files / "editor").chmod(0o700)
+        (at / "steps").write_text(laid(["limit 12000", "wait windows 1", "wait picture", "pause 500", *body(files), ""]))
+        got = scene_of(server, at, at / "home", variables(at), [program, *[x.format(f=files) for x in run]], options)
+        read = lambda x: (files / x).read_text(errors="replace") if (files / x).exists() else None
+        try:
+            wrong = check(got.startswith("exit 0 "), "stayed\n" in got, read, files)
+        except (OSError, ValueError) as e:
+            wrong = str(e)
+        say(name, not wrong, f"{wrong}; {got[-400:]}" if wrong else "")
+        shutil.rmtree(at, ignore_errors=True)
+
+    # A job that says in the title that it is there, and then takes what is typed into a file of its own.
+    there = 'printf "\\033]2;in\\007"'
+    kept = lambda f, out="got": [in_window(f"{there}; exec cat > {f}/{out}"), "wait title in"]
+    ends = ["wait windows 0", "wait exit 0"]
+    stays = ["type after\\n", "pause 500", "wait windows 1", "say stayed"]
+
+    def stayed_open(ok, stayed, read, out="got", want="after\n"):
+        if not ok or not stayed:
+            return "the window did not stay"
+        return "" if read(out) == want else f"the program got {read(out)!r}"
+
+    closed = lambda ok, stayed, read, f: "" if ok else "the window did not close"
+    cancels = lambda ok, stayed, read, f: stayed_open(ok, stayed, read)
+
+    close_row("question.close.idle.closes.at.once", lambda f: ["close", *ends], closed)
+    close_row("question.close.escape.cancels",
+              lambda f: [*kept(f), "close", "pause 500", "type typed while the line is up", "key ctrl+d", "key escape", "pause 500", *stays], cancels)
+    close_row("question.close.enter.cancels", lambda f: [*kept(f), "close", "pause 500", "type \\n", "pause 500", *stays], cancels)
+    close_row("question.close.left.enter.cancels",
+              lambda f: [*kept(f), "close", "pause 500", "key right", "key left", "type \\n", "pause 500", *stays], cancels)
+    for name, keys_ in (("question.close.tab.enter.ends", "type \\t\\n"), ("question.close.right.enter.ends", "key right\ntype \\n")):
+        close_row(name, lambda f: [in_window(f'trap "echo hup > {f}/hup; exit" HUP; {there}; while :; do sleep 0.05; done'),
+                                   "wait title in", "close", "pause 500", keys_, *ends],
+                  lambda ok, stayed, read, f: closed(ok, stayed, read, f)
+                  or ("" if until(lambda: (f / "hup").exists(), 2) else "the program did not hear the hang-up"))
+    close_row("question.close.program.ends.by.itself",
+              lambda f: [in_window(f"{there}; exec sleep 3"), "wait title in", "close", "pause 500", "wait windows 1", *ends], closed)
+    close_row("question.close.output.goes.on",
+              lambda f: [in_window(f'{there}; sleep 2; printf "\\033]2;moved\\007"; exec cat > {f}/got'), "wait title in", "close",
+                         "pause 500", f"save {f}/line.px", "wait title moved", "pause 500", f"save {f}/later.px", "key escape",
+                         "pause 500", *stays],
+              lambda ok, stayed, read, f: cancels(ok, stayed, read, f)
+              or ("" if lower(f / "line.px") == lower(f / "later.px") else "the line did not stay"))
+    close_row("question.close.line.is.drawn.and.goes",
+              lambda f: [*kept(f), "pause 500", f"save {f}/before.px", "close", "pause 700", f"save {f}/line.px", "key escape",
+                         "pause 700", f"save {f}/gone.px", *stays],
+              lambda ok, stayed, read, f: cancels(ok, stayed, read, f)
+              or ("" if lower(f / "line.px") != lower(f / "before.px") else "no line was drawn")
+              or ("" if lower(f / "gone.px") == lower(f / "before.px") else "the window does not look as before"))
+    # A second close while the line is there does not stand for End.
+    close_row("question.close.again.keeps.the.line",
+              lambda f: [*kept(f), "close", "pause 500", "close", "pause 500", "wait windows 1", "key escape", "pause 500", *stays], cancels)
+    close_row("question.close.given.editor.asks",
+              lambda f: ["wait title in", "close", "pause 500", "key escape", "pause 500", *stays], cancels, run=["-e", "{f}/editor"])
+    close_row("question.close.given.shell.at.its.prompt.closes", lambda f: ["close", *ends], closed, run=["-e", "/bin/sh"])
+    close_row("question.close.given.shell.with.a.job.asks",
+              lambda f: [*kept(f), "close", "pause 500", "key escape", "pause 500", *stays], cancels, run=["-e", "/bin/sh"])
+    close_row("question.close.click.on.cancel.cancels",
+              lambda f: [*kept(f), "close", "pause 500", ON_CANCEL, "click left", "pause 500", *stays], cancels)
+    close_row("question.close.click.on.end.ends",
+              lambda f: [in_window(f'trap "echo hup > {f}/hup; exit" HUP; {there}; while :; do sleep 0.05; done'), "wait title in",
+                         "close", "pause 500", ON_END, "click left", *ends],
+              lambda ok, stayed, read, f: closed(ok, stayed, read, f)
+              or ("" if until(lambda: (f / "hup").exists(), 2) else "the program did not hear the hang-up"))
+    close_row("question.close.click.released.elsewhere.answers.nothing",
+              lambda f: [*kept(f), "close", "pause 500", ON_END, "press left", ELSEWHERE, "release left", "pause 300", "press left",
+                         ON_END, "release left", "pause 300", ON_CANCEL, "press left", ON_END, "release left", "pause 500",
+                         "type hidden", "key escape", "pause 500", *stays], cancels)
+    close_row("question.close.pointer.over.end.leaves.the.focus",
+              lambda f: [*kept(f), "close", "pause 500", ON_END, "pause 500", "type \\n", "pause 500", *stays], cancels)
+
+    # The colours of the line, with the focus on Cancel and then on End, in both looks.
+    for look, blue in (("dark", BLUE_DARK), ("light", BLUE_LIGHT)):
+        def painted(ok, stayed, read, f, blue=blue):
+            if not ok:
+                return "the window did not stay"
+            got = [toned(f / f"{x}.px", LINE_CELLS) for x in ("cancel", "end")]
+            want = [[blue, STRIP_TONE, STRIP_TONE, STRIP_TONE, PAPER], [STRIP_TONE, blue, STRIP_TONE, STRIP_TONE, PAPER]]
+            return "" if got == want else f"the line is {got}, not {want}"
+        close_row(f"question.close.line.colours.{look}",
+                  lambda f: [*kept(f), "close", "pause 700", f"save {f}/cancel.px", "key right", "pause 700", f"save {f}/end.px",
+                             "key escape", "pause 500", *stays], painted, options=("--look", look))
+
+    # Two windows. Each is closed and asks for itself: the second is ended, then the first is kept.
+    close_row("question.close.each.window.asks.for.itself",
+              lambda f: [*kept(f, "got1"), "key ctrl+shift+n", "wait windows 2", "wait picture", "pause 700",
+                         in_window(f"printf \"\\033]2;two\\007\"; exec cat > {f}/got2"), "wait title two", "close 2", "pause 500",
+                         "type \\t\\n", "wait windows 1", "pause 500", "close 1", "pause 500", "key escape", "pause 500", *stays],
+              lambda ok, stayed, read, f: stayed_open(ok, stayed, read, "got1") or ("" if read("got2") == "" else f"got2 {read('got2')!r}"))
+
+    if asked("question.close.memory"):
+        at = place()
+        files = at / "files"
+        files.mkdir()
+        cycle = ["close", "pause 60", "key escape", "pause 40"]
+        (at / "steps").write_text(laid(["limit 20000", "wait windows 1", "pause 500", *kept(files), *cycle * 40, "say early",
+                                        "pause 500", *cycle * 300, "say late", "pause 8000", "wait windows 1", "close", "pause 300",
+                                        "type \\t\\n", "wait exit 0", ""]))
+        output = at / "output"
+        with output.open("w") as log:
+            host = subprocess.Popen([str(server), "--scenario", str(at / "steps"), str(at / "server"), "--", "/bin/sh", "-c",
+                                     f"echo $$ > {files}/hollow.pid; exec {shlex.quote(str(program))}"],
+                                    cwd=at / "home", env=variables(at), stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
+            sizes = []
+            for mark in ("early", "late"):
+                until(lambda: f"\n{mark}\n" in output.read_text(errors="replace") or host.poll() is not None, 90)
+                pid = files / "hollow.pid"
+                sizes.append(resident(int(pid.read_text())) if pid.exists() and host.poll() is None else 0)
+            farewell(host, 60)
+        early, late = sizes
+        say("question.close.memory", host.returncode == 0 and 0 < late < early + 256,
+            f"{early} KiB after 40 lines, {late} KiB after 340; exit {host.returncode} {output.read_text(errors='replace')[-400:]}")
+        shutil.rmtree(at, ignore_errors=True)
+
+    # Both ways at once. The line that is up stands for whichever came last that wants an answer.
+    end_row("question.end.close.leaves.the.session.line",
+            lambda f: [taking(f), "pause 1500", "close", "pause 500", "wait windows 1", "key escape", "pause 1000", "say stayed"],
+            lambda code, said, read, f: stayed(code, said) or ("" if read("cancelled") is not None else "nothing was cancelled"))
+    end_row("question.end.takes.over.the.close.line",
+            lambda f: [in_window(f'printf "\\033]2;in\\007"; sleep 2; touch {f}/app-ready; exec cat > {f}/got'), "wait title in",
+                       "close", "pause 3500", "key escape", "pause 1000", "say stayed"],
+            lambda code, said, read, f: stayed(code, said) or ("" if read("cancelled") is not None else "nothing was cancelled"))
+
+    # The line closed many times over. Each Cancel is answered by the bar asking again at once.
+    if asked("question.end.memory"):
+        at = place()
+        files = at / "files"
+        files.mkdir()
+        cycle = ["key escape", "pause 60", "key tab", "pause 40"]
+        steps = ["limit 20000", "wait shell 1", "wait windows 1", "pause 500", taking(files), "pause 1500", *cycle * 40,
+                 "say early", "pause 500", *cycle * 300, "say late", "pause 8000"]
+        args, output = ending(server, at, program, steps)
+        (files / "again").touch()
+        with output.open("w") as log:
+            host = subprocess.Popen(args, cwd=at / "home", env=variables(at), stdin=subprocess.DEVNULL, stdout=log,
+                                    stderr=subprocess.STDOUT)
+            sizes = []
+            for mark in ("early", "late"):
+                until(lambda: f"\n{mark}\n" in output.read_text(errors="replace") or host.poll() is not None, 60)
+                pid = (files / "hollow.pid")
+                sizes.append(resident(int(pid.read_text())) if pid.exists() and host.poll() is None else 0)
+            times = len(list(files.glob("waiting-*")))
+            farewell(host, 40)
+        early, late = sizes
+        say("question.end.memory", times >= 300 and 0 < late < early + 256,
+            f"{early} KiB after 40 lines, {late} KiB after {times}; {output.read_text(errors='replace')[-400:]}")
+        shutil.rmtree(at, ignore_errors=True)
+    return len(named)
+
+
 def scene_of(server, at, cwd, env, program, options=()):
     """The steps in `at` with this program in the window, and more options for the server; answers how that ended."""
     args = [server, *options, "--scenario", at / "steps", at / "server", "--", *program]
@@ -2238,7 +2256,7 @@ def main():
     p.add_argument("--editor-source", type=Path)
     p.add_argument("--take", type=Path)
     p.add_argument("--server", type=Path)
-    p.add_argument("--program", type=lambda x: Path(x).resolve(strict=True), help="a hollow built already, for the window and idle")
+    p.add_argument("--program", type=lambda x: Path(x).resolve(strict=True), help="a hollow built already, for the window, question and idle")
     p.add_argument("--quiet", action="store_true")
     p.add_argument("--rows", help="only these, parted by commas; their family must be given")
     a = p.parse_args()
@@ -2323,6 +2341,11 @@ def main():
             checked += window(a.server.resolve(), a.take, a.editor, a.program, a.quiet, failures)
         else:
             print("NOTE window was not run: it needs the native engine and --server PATH")
+    if a.family in (None, "question"):
+        if a.server and "native" in engines:
+            checked += question(a.server.resolve(), a.program, a.quiet, failures)
+        else:
+            print("NOTE question was not run: it needs the native engine and --server PATH")
     if a.family in (None, "idle"):
         if a.server and "native" in engines:
             checked += idle(a.server.resolve(), a.editor, a.program, a.quiet, failures)
@@ -2337,7 +2360,7 @@ def main():
         failures.append("nothing was checked")
     if not WANTED:
         # A planted fault asks for its rows by name. One that only runs along with all the others would let every fault pass it by.
-        failures += [f"{x} does not run when it is asked for alone" for x in sorted(JUDGED) if x.startswith("window.") and not called(x, CALLED)]
+        failures += [f"{x} does not run when it is asked for alone" for x in sorted(JUDGED) if x.startswith(("window.", "question.")) and not called(x, CALLED)]
     failures += [f"{x} is no row of {a.family}, or was not run" for x in sorted(WANTED - JUDGED)]
     for line in failures:
         print("FAIL", line)

@@ -83,6 +83,8 @@ jobs:
         run: python3 -I tools/build-server
       - name: rows of the window, with the static program
         run: python3 -I tools/check-rows --engine native --family window --server .work/server/horizon-headless --program .work/static/hollow
+      - name: rows of the question, with the static program
+        run: python3 -I tools/check-rows --engine native --family question --server .work/server/horizon-headless --program .work/static/hollow
       - name: the static program with nothing to do
         run: python3 -I tools/check-rows --engine native --family idle --server .work/server/horizon-headless --program .work/static/hollow
 

@@ -118,6 +118,7 @@ python3 -I tools/check-rows          # every row, on every engine that can run i
 python3 -I tools/build               # hollow itself, into .work/release/; with --static, on Linux, one that needs no libraries
 python3 -I tools/build-server        # the display server without a screen, for the rows of the window:
 python3 -I tools/check-rows --family window --server .work/server/horizon-headless
+python3 -I tools/check-rows --family question --server .work/server/horizon-headless
 python3 -I tools/check-plants        # each planted fault turns its own rows red
 python3 -I tools/bench --server .work/server/horizon-headless     # how fast it is, beside what it is compared with
 ```

@@ -20,7 +20,7 @@ four. They are cut so that each takes about as long as the others, by the second
 --parts says how long each will take, and ends with the list of them for the workflow. A list of faults that has grown too
 long for the parts is refused in every run, so PARTS is raised before a job runs out of time.
 
-Those of the families `window` and `idle` need the display server without a screen (tools/build-server); without --server the run
+Those of the families `window`, `question` and `idle` need the display server without a screen (tools/build-server); without --server the run
 says that they were left out.
 """
 import argparse
@@ -40,10 +40,10 @@ ROOT = Path(__file__).resolve().parents[1]
 COPY = ROOT / ".work" / "plants" / "tree"
 
 # These families need the display server.
-SERVED = ("window", "idle")
+SERVED = ("window", "question", "idle")
 
 # How many parts --whole is done in. The workflow asks for this number and has none of its own.
-PARTS = 6
+PARTS = 7
 
 # No part may take longer than this, in minutes, by the seconds below.
 LONGEST = 45
@@ -51,7 +51,7 @@ LONGEST = 45
 # What a fault takes with --whole, in seconds, on a hosted Linux machine: those of a family are alike, but for a few that keep
 # a row waiting until its time is up. Every fault says at its end what it took; correct these when it has become another number.
 SECONDS = {"window": 150, "idle": 60, "hostile": 14, "paint": 6, "vt": 5, "child": 3, "look": 3, "pace": 3, "keys": 1,
-           "font": 8, "font-picture": 8, "font-cells": 12, "font-lazy": 8, "pool": 6, "ask": 3}
+           "font": 8, "font-picture": 8, "font-cells": 12, "font-lazy": 8, "pool": 6, "ask": 3, "question": 265}
 SLOWER = {
     "answer a new size without a picture": 305,
     "draw a picture of a new size in the old place of its rows": 295,
@@ -192,7 +192,7 @@ def main():
     plants = divided(plants, parts)[part - 1]
     if not server and any(x["family"] in SERVED for x in plants):
         plants = [x for x in plants if x["family"] not in SERVED]
-        print("NOTE the plants of the window and of idle were not run: they need --server PATH")
+        print("NOTE the plants of the window, of the question and of idle were not run: they need --server PATH")
 
     def unspoilt(family, tree):
         fresh(tree)

@@ -1946,32 +1946,32 @@ name = "close at once over a running program when the session ends"
 file = "hollow.lu"
 within = "fn heed("
 edits = [["if m.window.id == h.window.id { close_wanted(mut h, m.turn) }", "if m.window.id == h.window.id { h.over = true }"]]
-family = "window"
-red = ["window.end.escape.cancels"]
+family = "question"
+red = ["question.end.escape.cancels"]
 
 [[plant]]
 name = "do not tell the session that the window stays"
 file = "hollow.lu"
 within = "fn answer("
 edits = [["let _kept = horizon.closing_cancel_window(mut h.k.client, root, h.q.turn, h.window)", "let _kept = root.id"]]
-family = "window"
-red = ["window.end.escape.cancels"]
+family = "question"
+red = ["question.end.escape.cancels"]
 
 [[plant]]
 name = "let a key that was pressed reach the program behind the question"
 file = "hollow.lu"
 within = "fn takes("
 edits = [["    } else if h.q.open {\n", "    } else if h.q.open && m.symbol >= keys.NAMED {\n"]]
-family = "window"
-red = ["window.end.escape.cancels"]
+family = "question"
+red = ["question.end.escape.cancels"]
 
 [[plant]]
 name = "leave the question when the program has ended"
 file = "hollow.lu"
 within = "fn turn("
 edits = [["    still_runs(mut h)\n", ""]]
-family = "window"
-red = ["window.end.program.ends.by.itself"]
+family = "question"
+red = ["question.end.program.ends.by.itself"]
 
 [[plant]]
 name = "take a program that is no shell for one at its prompt"
@@ -2010,32 +2010,32 @@ name = "let what is typed reach the program behind the question"
 file = "hollow.lu"
 within = "fn heed("
 edits = [["        if h.q.open { return }\n", ""]]
-family = "window"
-red = ["window.end.escape.cancels"]
+family = "question"
+red = ["question.end.escape.cancels"]
 
 [[plant]]
 name = "let End do nothing"
 file = "hollow.lu"
 within = "fn answer("
 edits = [["    } else if what == ask.END {\n        h.over = true\n", "    } else if what == ask.END {\n        h.over = h.over\n"]]
-family = "window"
-red = ["window.end.tab.enter.ends"]
+family = "question"
+red = ["question.end.tab.enter.ends"]
 
 [[plant]]
 name = "close at once over a running program when one window is closed"
 file = "hollow.lu"
 within = "fn heed("
 edits = [["        close_wanted(mut h, 0)\n", "        h.over = true\n"]]
-family = "window"
-red = ["window.close.escape.cancels"]
+family = "question"
+red = ["question.close.escape.cancels"]
 
 [[plant]]
 name = "take a second close for an answer"
 file = "hollow.lu"
 within = "fn close_wanted("
 edits = [["if h.q.open && turn == 0 { return }", "if h.q.open && turn == 0 { h.over = true }"]]
-family = "window"
-red = ["window.close.again.keeps.the.line"]
+family = "question"
+red = ["question.close.again.keeps.the.line"]
 
 [[plant]]
 name = "take a click that comes up on the other answer"
@@ -2050,24 +2050,24 @@ name = "let a click do nothing when the session ends"
 file = "hollow.lu"
 within = "fn button("
 edits = [["            answer(mut h, what)\n", "            if h.q.turn == 0 { answer(mut h, what) }\n"]]
-family = "window"
-red = ["window.end.click.on.cancel.cancels"]
+family = "question"
+red = ["question.end.click.on.cancel.cancels"]
 
 [[plant]]
 name = "let a click do nothing when one window is closed"
 file = "hollow.lu"
 within = "fn button("
 edits = [["            answer(mut h, what)\n", "            if h.q.turn != 0 { answer(mut h, what) }\n"]]
-family = "window"
-red = ["window.close.click.on.cancel.cancels"]
+family = "question"
+red = ["question.close.click.on.cancel.cancels"]
 
 [[plant]]
 name = "let the pointer over End take the focus"
 file = "hollow.lu"
 within = "fn point("
 edits = [["    if h.selects { select_there(mut h) }", "    if h.q.open && answer_under(h) == 1 { h.q.focus = 1 }\n    if h.selects { select_there(mut h) }"]]
-family = "window"
-red = ["window.close.pointer.over.end.leaves.the.focus"]
+family = "question"
+red = ["question.close.pointer.over.end.leaves.the.focus"]
 
 [[plant]]
 name = "draw the answer with the focus as the other one"
@@ -2106,5 +2106,5 @@ name = "fill with the dark look's blue in the light look"
 file = "hollow.lu"
 within = "fn heed("
 edits = [["then BLUE_LIGHT else BLUE_DARK", "then BLUE_DARK else BLUE_DARK"]]
-family = "window"
-red = ["window.close.line.colours.light"]
+family = "question"
+red = ["question.close.line.colours.light"]
