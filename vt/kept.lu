@@ -818,7 +818,7 @@ pub fn above(t: Vt) -> int {
 
 /// The cell that the view shows at a place, both counted from 0.
 pub fn seen(t: Vt, row: int, col: int) -> Cell {
-    if row == t.cover_row { return Cell { text: t.cover[col].text, ink: 0 } }
+    if row == t.cover_row { return Cell { text: t.cover[col].text, ink: t.cover[col].ink } }
     if row >= t.kept.above { return cell(t, row - t.kept.above, col) }
     let at = row * t.cols + col
     Cell { text: t.kept.cells[at].text, ink: t.kept.cells[at].ink }
