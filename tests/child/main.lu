@@ -200,7 +200,7 @@ fn main() -> !int {
     signal.reset(signal.interrupt() + signal.quit())?
     // A new size reaches it, with its signal.
     var w = begin("trap 'stty size; exit' WINCH; echo ready; while :; do sleep 0.05; done")?
-    let _set = hear(mut w, "ready")
+    let _set = hear(mut w, "ready\r\n")
     child.resize(w, 12, 34, 8, 16)
     let sized = hear(mut w, "")
     check("child.resize", sized.ended && sized.text == "12 34\r\n", sized.text)

@@ -1692,7 +1692,9 @@ def question(server, ready, quiet, failures):
         files = at / "files"
         files.mkdir()
         # Stands for an editor: a program that is no shell and holds what was typed into it.
-        (files / "editor").write_text(f"#!/bin/sh\ntouch {files}/app-ready; exec cat > {files}/got\n")
+        # It says that it is there only once it was typed to, which is after the window's first picture: the session would
+        # otherwise be asked to end while there is no window to ask.
+        (files / "editor").write_text(f"#!/bin/sh\nread go; : > {files}/app-ready; exec cat > {files}/got\n")
         (files / "editor").chmod(0o700)
         steps = ["limit 12000", "wait shell 1", "wait windows 1", "wait picture", "pause 500", *body(files)]
         args, output = ending(server, at, program, steps, run=[x.format(f=files) for x in run or ()])
@@ -1735,7 +1737,7 @@ def question(server, ready, quiet, failures):
         return lines[len(lines) // 2:]
 
     end_row("question.end.idle.closes.at.once",
-            lambda f: [f"type touch {f}/app-ready\\n", *over],
+            lambda f: [f"type : > {f}/app-ready\\n", *over],
             lambda code, said, read, f: ended(code, said) or ("" if read("waiting-1") is not None else "the bar was told of nothing"))
     end_row("question.end.escape.cancels",
             lambda f: [taking(f), "pause 1500", "type typed while the line is up", "key ctrl+d", "key escape", "pause 1000",
@@ -1792,11 +1794,11 @@ def question(server, ready, quiet, failures):
                        "say stayed"],
             lambda code, said, read, f: stayed(code, said) or ("" if read("got") == "after\n" else f"the program got {read('got')!r}"))
     end_row("question.end.given.editor.asks",
-            lambda f: ["pause 1500", "key escape", "pause 1000", "type after\\n", "pause 500", "say stayed"],
+            lambda f: ["type go\\n", "pause 1500", "key escape", "pause 1000", "type after\\n", "pause 500", "say stayed"],
             lambda code, said, read, f: stayed(code, said) or ("" if read("cancelled") is not None else "nothing was cancelled")
             or ("" if read("got") == "after\n" else f"the program got {read('got')!r}"), run=["-e", "{f}/editor"])
     end_row("question.end.given.shell.at.its.prompt.closes",
-            lambda f: [f"type touch {f}/app-ready\\n", *over],
+            lambda f: [f"type : > {f}/app-ready\\n", *over],
             lambda code, said, read, f: ended(code, said), run=["-e", "/bin/sh"])
     end_row("question.end.given.shell.with.a.job.asks",
             lambda f: [taking(f), "pause 1500", "key escape", "pause 1000", "say stayed"],
