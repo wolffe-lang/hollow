@@ -507,7 +507,12 @@ within = "fn rest("
 edits = [["{ h.ended = true }", "{}"]]
 family = "window"
 red = ["window.closes.with.its.program"]
-also = ["window.hidden.still.reads", "window.typed.text.runs", "window.handed.connection"]
+also = [
+    "window.handed.connection",
+    "window.hidden.still.reads",
+    "window.new.survives",
+    "window.typed.text.runs",
+]
 
 [[plant]]
 name = "keep the memory of every turn"
@@ -1973,6 +1978,22 @@ within = "fn heed("
 edits = [["if m.window.id == h.window.id { close_wanted(mut h, m.turn) }", "if m.window.id == h.window.id { h.over = true }"]]
 family = "question"
 red = ["question.end.escape.cancels"]
+also = [
+    "question.end.click.on.cancel.cancels",
+    "question.end.click.released.elsewhere.answers.nothing",
+    "question.end.close.leaves.the.session.line",
+    "question.end.each.window.asks.for.itself",
+    "question.end.enter.cancels",
+    "question.end.given.editor.asks",
+    "question.end.given.shell.with.a.job.asks",
+    "question.end.left.enter.cancels",
+    "question.end.line.is.drawn.and.goes",
+    "question.end.line.stays.past.the.server.s.patience",
+    "question.end.memory",
+    "question.end.output.goes.on",
+    "question.end.pointer.over.end.leaves.the.focus",
+    "question.end.takes.over.the.close.line",
+]
 
 [[plant]]
 name = "do not tell the session that the window stays"
@@ -2148,6 +2169,26 @@ within = "fn heed("
 edits = [["        close_wanted(mut h, 0)\n", "        h.over = true\n"]]
 family = "question"
 red = ["question.close.escape.cancels"]
+also = [
+    "question.close.again.keeps.the.line",
+    "question.close.click.on.cancel.cancels",
+    "question.close.click.on.end.ends",
+    "question.close.click.released.elsewhere.answers.nothing",
+    "question.close.each.window.asks.for.itself",
+    "question.close.enter.cancels",
+    "question.close.given.editor.asks",
+    "question.close.given.shell.with.a.job.asks",
+    "question.close.left.enter.cancels",
+    "question.close.line.colours.dark",
+    "question.close.line.colours.light",
+    "question.close.line.is.drawn.and.goes",
+    "question.close.memory",
+    "question.close.output.goes.on",
+    "question.close.pointer.over.end.leaves.the.focus",
+    "question.close.program.ends.by.itself",
+    "question.end.close.leaves.the.session.line",
+    "question.end.takes.over.the.close.line",
+]
 
 [[plant]]
 name = "take a second close for an answer"
@@ -2167,6 +2208,9 @@ within = "pub fn release("
 edits = [["if was < 0 || was != which { return STAYS }", "if was < 0 { return STAYS }"]]
 family = "ask"
 red = ["ask.click.released.on.the.other"]
+also = [
+    "ask.click.released.elsewhere",
+]
 
 [[plant]]
 name = "let a click do nothing when the session ends"
