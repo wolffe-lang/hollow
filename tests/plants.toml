@@ -2020,3 +2020,19 @@ within = "fn answer("
 edits = [["    } else if what == ask.END {\n        h.over = true\n", "    } else if what == ask.END {\n        h.over = h.over\n"]]
 family = "window"
 red = ["window.end.tab.enter.ends"]
+
+[[plant]]
+name = "close at once over a running program when one window is closed"
+file = "hollow.lu"
+within = "fn heed("
+edits = [["        close_wanted(mut h, 0)\n", "        h.over = true\n"]]
+family = "window"
+red = ["window.close.escape.cancels"]
+
+[[plant]]
+name = "take a second close for an answer"
+file = "hollow.lu"
+within = "fn close_wanted("
+edits = [["if h.q.open && turn == 0 { return }", "if h.q.open && turn == 0 { h.over = true }"]]
+family = "window"
+red = ["window.close.again.keeps.the.line"]
