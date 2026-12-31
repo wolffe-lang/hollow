@@ -51,7 +51,7 @@ LONGEST = 45
 # What a fault takes with --whole, in seconds, on a hosted Linux machine: those of a family are alike, but for a few that keep
 # a row waiting until its time is up. Every fault says at its end what it took; correct these when it has become another number.
 SECONDS = {"window": 150, "idle": 60, "hostile": 14, "paint": 6, "vt": 5, "child": 3, "look": 3, "pace": 3, "keys": 1,
-           "font": 8, "font-picture": 8, "font-cells": 12, "font-lazy": 8, "pool": 6}
+           "font": 8, "font-picture": 8, "font-cells": 12, "font-lazy": 8, "pool": 6, "ask": 3}
 SLOWER = {
     "answer a new size without a picture": 305,
     "draw a picture of a new size in the old place of its rows": 295,

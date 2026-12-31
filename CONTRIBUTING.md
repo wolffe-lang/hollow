@@ -41,6 +41,7 @@ Every sequence in `tests/cases/SET` must be named by a case, and `tools/check-ro
   character is. Change it there. `tools/check-source` compares copied files with the digests in the `PIN` beside them.
 - `horizon/` is copied from [horizon](https://github.com/wolffe-lang/horizon): the generated client of the display protocol and
   its socket. hollow never reads or writes the protocol's bytes itself.
+- `ask/` is the question before a window closes over a running program: its keys and its words. `vt/` lays its line.
 - `look/` says what a cell looks like, and `paint/` draws it. Only `paint/` calls [pigment](https://github.com/wolffe-lang/pigment)
   and [glyph](https://github.com/wolffe-lang/glyph), whose commits and digests are in `pins/`. `fontfiles/` reads the installed
   faces and refuses any that is not as it was published.

@@ -1940,3 +1940,83 @@ within = "fn heed("
 edits = [["    } else if e.kind == horizon.LINK_GOODBYE {\n        h.over = true\n", ""]]
 family = "window"
 red = ["window.server.ends.by.itself"]
+
+[[plant]]
+name = "close at once over a running program when the session ends"
+file = "hollow.lu"
+within = "fn heed("
+edits = [["if m.window.id == h.window.id { close_wanted(mut h, m.turn) }", "if m.window.id == h.window.id { h.over = true }"]]
+family = "window"
+red = ["window.end.escape.cancels"]
+
+[[plant]]
+name = "do not tell the session that the window stays"
+file = "hollow.lu"
+within = "fn answer("
+edits = [["let _kept = horizon.closing_cancel_window(mut h.k.client, root, h.q.turn, h.window)", "let _kept = root.id"]]
+family = "window"
+red = ["window.end.escape.cancels"]
+
+[[plant]]
+name = "let a key that was pressed reach the program behind the question"
+file = "hollow.lu"
+within = "fn takes("
+edits = [["    } else if h.q.open {\n", "    } else if h.q.open && m.symbol >= keys.NAMED {\n"]]
+family = "window"
+red = ["window.end.escape.cancels"]
+
+[[plant]]
+name = "leave the question when the program has ended"
+file = "hollow.lu"
+within = "fn turn("
+edits = [["    still_runs(mut h)\n", ""]]
+family = "window"
+red = ["window.end.program.ends.by.itself"]
+
+[[plant]]
+name = "take a program that is no shell for one at its prompt"
+file = "child/child.lu"
+within = "pub fn running("
+edits = [["if front != 0 || shell { return front }", "if front != 0 || shell || !shell { return front }"]]
+family = "child"
+red = ["child.running.any.other.program"]
+
+[[plant]]
+name = "take a shell with a script for one at its prompt"
+file = "child/child.lu"
+within = "pub fn is_shell("
+edits = [["        if !word.starts_with(\"-\") { return false }\n", ""]]
+family = "child"
+red = ["child.not.shell.with.a.script"]
+
+[[plant]]
+name = "put the focus on End"
+file = "ask/ask.lu"
+within = "pub fn open("
+edits = [["q.focus = 0", "q.focus = 1"]]
+family = "ask"
+red = ["ask.opens.on.cancel"]
+
+[[plant]]
+name = "let a held key answer the question"
+file = "ask/ask.lu"
+within = "pub fn key("
+edits = [["if !fresh { return STAYS }\n", ""]]
+family = "ask"
+red = ["ask.a.held.key.answers.nothing"]
+
+[[plant]]
+name = "let what is typed reach the program behind the question"
+file = "hollow.lu"
+within = "fn heed("
+edits = [["        if h.q.open { return }\n", ""]]
+family = "window"
+red = ["window.end.escape.cancels"]
+
+[[plant]]
+name = "let End do nothing"
+file = "hollow.lu"
+within = "fn answer("
+edits = [["    } else if what == ask.END {\n        h.over = true\n", "    } else if what == ask.END {\n        h.over = h.over\n"]]
+family = "window"
+red = ["window.end.tab.enter.ends"]
