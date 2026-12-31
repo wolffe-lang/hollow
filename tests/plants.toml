@@ -2036,3 +2036,75 @@ within = "fn close_wanted("
 edits = [["if h.q.open && turn == 0 { return }", "if h.q.open && turn == 0 { h.over = true }"]]
 family = "window"
 red = ["window.close.again.keeps.the.line"]
+
+[[plant]]
+name = "take a click that comes up on the other answer"
+file = "ask/ask.lu"
+within = "pub fn release("
+edits = [["if was < 0 || was != which { return STAYS }", "if was < 0 { return STAYS }"]]
+family = "ask"
+red = ["ask.click.released.on.the.other"]
+
+[[plant]]
+name = "let a click do nothing when the session ends"
+file = "hollow.lu"
+within = "fn button("
+edits = [["            answer(mut h, what)\n", "            if h.q.turn == 0 { answer(mut h, what) }\n"]]
+family = "window"
+red = ["window.end.click.on.cancel.cancels"]
+
+[[plant]]
+name = "let a click do nothing when one window is closed"
+file = "hollow.lu"
+within = "fn button("
+edits = [["            answer(mut h, what)\n", "            if h.q.turn != 0 { answer(mut h, what) }\n"]]
+family = "window"
+red = ["window.close.click.on.cancel.cancels"]
+
+[[plant]]
+name = "let the pointer over End take the focus"
+file = "hollow.lu"
+within = "fn point("
+edits = [["    if h.selects { select_there(mut h) }", "    if h.q.open && answer_under(h) == 1 { h.q.focus = 1 }\n    if h.selects { select_there(mut h) }"]]
+family = "window"
+red = ["window.close.pointer.over.end.leaves.the.focus"]
+
+[[plant]]
+name = "draw the answer with the focus as the other one"
+file = "vt/find.lu"
+within = "pub fn offer("
+edits = [["let ink = if has && seen then filled else calm", "let ink = if has && seen && !seen then filled else calm"]]
+family = "ask"
+red = ["ask.line.cancel.has.the.focus"]
+
+[[plant]]
+name = "put no brackets where the accent cannot be seen"
+file = "vt/find.lu"
+within = "pub fn offer("
+edits = [["\"[{word}]\"", "\" {word} \""]]
+family = "ask"
+red = ["ask.line.without.an.accent.to.see"]
+
+[[plant]]
+name = "cut the question and not the long name"
+file = "vt/find.lu"
+within = "pub fn offer("
+edits = [["if name != \"\" && kept >= 4 && columns(t, name) > kept {", "if name != \"\" && kept < 0 && columns(t, name) > kept {"]]
+family = "ask"
+red = ["ask.line.cuts.a.long.name"]
+
+[[plant]]
+name = "draw the program's cursor while a question has the keys"
+file = "look/look.lu"
+within = "pub fn caret("
+edits = [[" || vt.offering(t)", ""]]
+family = "ask"
+red = ["ask.line.hides.the.cursor"]
+
+[[plant]]
+name = "fill with the dark look's blue in the light look"
+file = "hollow.lu"
+within = "fn heed("
+edits = [["then BLUE_LIGHT else BLUE_DARK", "then BLUE_DARK else BLUE_DARK"]]
+family = "window"
+red = ["window.close.line.colours.light"]
