@@ -429,10 +429,10 @@ pub fn cover(mut t: Vt, row: int, text: str, said: str) {
     let style: int = REVERSE * ATTR_AT
     for i in 0..t.cols { (mut t.cover).push(Cell { text: style + EMPTY, ink: 0 }) }
     // A blank, the text, the cursor, a blank, what is said, a blank.
-    let end = put_line(mut t, said, t.cols, true, style)
+    let end = put_line(mut t, said, t.cols, true, style, false)
     let room = (if end < t.cols then end - 1 else t.cols) - 2
     if room < 1 { return }
-    let behind = put_line(mut t, text, 1 + room, false, style)
+    let behind = put_line(mut t, text, 1 + room, false, style, false)
     t.cover[behind] = Cell { text: EMPTY, ink: 0 }
 }
 
@@ -440,25 +440,60 @@ pub fn cover(mut t: Vt, row: int, text: str, said: str) {
 pub fn announce(mut t: Vt, row: int, said: str) {
     cover(mut t, row, "", "")
     if t.cols > 1 { t.cover[1] = copy t.cover[0] }
-    let _end = put_line(mut t, said, t.cols, false, REVERSE * ATTR_AT)
+    let _end = put_line(mut t, said, t.cols, false, REVERSE * ATTR_AT, false)
 }
 
 /// Lay a question over a row of the view: what is asked at the left, and at the right two answers, of which the one with
 /// the focus, 0 or 1, is drawn the other way round. A line too narrow for both shows the one with the focus.
-pub fn offer(mut t: Vt, row: int, asked: str, first: str, second: str, focus: int) { uncover(mut t) }
+pub fn offer(mut t: Vt, row: int, asked: str, first: str, second: str, focus: int) {
+    cover(mut t, row, "", "")
+    t.offers = true
+    if t.cols > 1 { t.cover[1] = copy t.cover[0] }
+    let bar: int = REVERSE * ATTR_AT
+    let one = " {first} "
+    let other = " {second} "
+    // The answers, and a blank between them and after them.
+    let both = one.len + other.len + 2
+    if t.cols <= both {
+        let _end = put_line(mut t, if focus == 0 then one else other, t.cols, false, 0, false)
+        return
+    }
+    let _first = put_line(
+        mut t,
+        one,
+        t.cols - other.len - 1,
+        true,
+        if focus == 0 then 0 else bar,
+        false,
+    )
+    let _second = put_line(mut t, other, t.cols, true, if focus == 1 then 0 else bar, false)
+    // A blank before the question, and one between it and the answers.
+    let room = t.cols - both - 2
+    if room < 1 { return }
+    let _question = put_line(mut t, asked, 1 + room, false, bar, true)
+}
 
 /// Whether a question covers a row of the view. The program's cursor is not drawn on it.
-pub fn offered(t: Vt, row: int) -> bool { false }
+pub fn offered(t: Vt, row: int) -> bool {
+    t.offers && row == t.cover_row
+}
 
 // Put a text into the line, before the column `to` at the right, or from the second column on.
-// Answers where it begins or, at the left, where it ends. `style` is that of the cells.
-fn put_line(mut t: Vt, s: str, to: int, right: bool, style: int) -> int {
+// Answers where it begins or, at the left, where it ends. `style` is that of the cells. Of a text at the left that is too
+// long the end is shown, or with `head` its beginning and an ellipsis.
+fn put_line(mut t: Vt, s: str, to: int, right: bool, style: int, head: bool) -> int {
     let b = s.bytes()
     // A character takes no more columns than bytes.
     var line = new(1, b.len + 1, t.theme)
     feed(mut line, b, b.len)
-    let n = line.col
+    var n = line.col
     let room = to - 1
+    if head && n > room {
+        // Written over the last column there is, and over the whole of a wide character that it would cut in two.
+        let mark = "\x1b[{room}G\u{2026}".bytes()
+        feed(mut line, mark, mark.len)
+        n = room
+    }
     if n == 0 || right && n > room - 1 { return if right then t.cols else 1 }
     var from = if n > room then n - room else 0
     if from > 0 && width(line.cells[from]) == 0 { from += 1 }

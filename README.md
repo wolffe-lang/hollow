@@ -59,6 +59,15 @@ same. The window keeps its size and holds fewer rows and columns, which your pro
 scale of the display, and the usual size is 14 of them: cells of 8 by 18 pixels. On a display of scale 2 the letters are drawn
 from their outlines at twice the size, with cells of 17 by 37. The size is the window's own and is not remembered.
 
+## When the session ends
+
+Before the desktop's session ends, it asks every window to close. A window whose shell waits at its prompt closes at once. A
+window in which a program runs asks first, on a line at its foot: a shell's job, or a program given with `-e` that is not a
+shell, such as an editor. The line has **Cancel**, which has the focus and keeps the session, and **End**, which closes the
+window and hangs up the program as closing it always does. Left, Right and Tab move, Enter chooses, and Escape is Cancel.
+While the line is there the program gets no keys and goes on writing, and if it ends by itself the window closes. With
+several windows each asks for itself.
+
 ## The font
 
 hollow reads four files, `JetBrainsMono-Regular.ttf`, `-Bold.ttf`, `-Italic.ttf` and `-BoldItalic.ttf` of version 2.304, from

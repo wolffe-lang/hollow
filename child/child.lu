@@ -227,19 +227,53 @@ pub fn ended(c: Child) -> bool {
 
 /// The process group in front on this terminal, if it is not the program's own: a job that a shell was given and waits for.
 /// 0 when the program itself is in front, and when that cannot be told.
-pub fn job(c: Child) -> int { 0 }
+pub fn job(c: Child) -> int {
+    let front = term.foreground(c.master) else |_| { return 0 }
+    if front <= 0 || leads(c, front) then 0 else front
+}
 
 /// What the process that leads this group is called, or nothing where the system has no cheap way to say.
-pub fn job_name(group: int) -> str { "" }
+pub fn job_name(group: int) -> str {
+    let text = fs.read_text("/proc/{group}/comm") else |_| { return "" }
+    text.trim()
+}
 
-/// Whether this command line is a shell that will wait at a prompt.
-pub fn is_shell(argv: List[str], listed: str, users: str) -> bool { false }
+/// Whether this command line is a shell that will wait at a prompt: the user's own shell or one that `listed`, the text of
+/// /etc/shells, names, and nothing after it but options that give it no work. Named without a directory, it is the shell of
+/// that name.
+pub fn is_shell(argv: List[str], listed: str, users: str) -> bool {
+    if argv.len == 0 { return false }
+    for i in 1..argv.len {
+        let word = argv[i]
+        // A script, or what an option takes, such as the command of `-c`.
+        if !word.starts_with("-") { return false }
+    }
+    let program = argv[0]
+    if names(users, program) { return true }
+    for line in listed.split("\n") {
+        let path = line.trim()
+        if path.starts_with("/") && names(path, program) { return true }
+    }
+    false
+}
 
-/// The process group that is running something on this terminal, or 0.
-pub fn running(c: Child, shell: bool) -> int { 0 }
+fn names(path: str, program: str) -> bool {
+    path == program || !program.contains("/") && path.ends_with("/" + program)
+}
+
+/// The process group that is running something on this terminal, or 0: a job in front, and without one the program itself
+/// unless it is a shell, which is then waiting at its prompt.
+pub fn running(c: Child, shell: bool) -> int {
+    let front = job(c)
+    if front != 0 || shell { return front }
+    process.pid(c.program) else |_| 0
+}
 
 /// Whether this group is the program's own.
-pub fn leads(c: Child, group: int) -> bool { false }
+pub fn leads(c: Child, group: int) -> bool {
+    let own = process.pid(c.program) else |_| { return false }
+    group == own
+}
 
 /// Hang up: every program on the terminal hears it.
 pub fn end(take c: Child) {

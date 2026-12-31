@@ -32,7 +32,10 @@ fn up() -> ask.Question {
 // What the keys do one after another, and where the focus is then.
 fn after(mut q: ask.Question, keys: List[int]) -> str {
     var s = ""
-    for k in keys { s = s + "{ask.key(mut q, k, true)} " }
+    for k in keys {
+        let what = ask.key(mut q, k, true)
+        s = s + "{what} "
+    }
     s + "at {q.focus}"
 }
 
@@ -89,7 +92,9 @@ fn main() -> int {
     does("ask.other.keys.do.nothing", [UP, 4, 44], "0 0 0 at 0")
     var held = up()
     let _moved = ask.key(mut held, RIGHT, true)
-    let repeated = "{ask.key(mut held, RETURN, false)} {ask.key(mut held, ESCAPE, false)}"
+    let enter = ask.key(mut held, RETURN, false)
+    let escape = ask.key(mut held, ESCAPE, false)
+    let repeated = "{enter} {escape}"
     check("ask.a.held.key.answers.nothing", repeated == "0 0", repeated)
     var again = up()
     let _there = ask.key(mut again, RIGHT, true)
@@ -134,7 +139,13 @@ fn main() -> int {
         0,
         "|  Cancel   End  |:a........aaaaaaa:",
     )
-    drawn("ask.line.too.narrow.for.both", 12, "cat is still running", 1, "|  End       |:a.....aaaaaa:")
+    drawn(
+        "ask.line.too.narrow.for.both",
+        12,
+        "cat is still running",
+        1,
+        "|  End       |:a.....aaaaaa:",
+    )
 
     var under = terminal(2, 40)
     feed(mut under, "one\r\ntwo")

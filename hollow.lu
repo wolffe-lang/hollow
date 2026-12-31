@@ -13,7 +13,11 @@
 //! One wait serves the display server, the program and the program's end, and each turn after
 //! it is bounded. The exit status is 0 when the window was closed, by the program's end, by the
 //! user or by the end of the session, and 1 when something went wrong, which standard error says.
+//!
+//! Before the session ends the server asks each window to close. A window whose shell waits at its prompt closes at once.
+//! One in which a job is in front, or a program that is no shell, asks first, on a line of its own.
 
+use ask
 use child
 use fontfiles
 use horizon
@@ -177,6 +181,8 @@ struct Hollow {
     // The program.
     program_path: str,
     argv: List[str],
+    // Whether it is a shell, which at its prompt has nothing running.
+    shell: bool,
     // The home that a login shell begins in; nothing without `--login`.
     home: str,
     c: child.Child,
@@ -226,6 +232,8 @@ struct Hollow {
     paster: keys.Paster,
     // What else is for the program meanwhile. It goes behind the text.
     later: List[byte],
+    // The question before the window closes over a program that still runs.
+    q: ask.Question,
     // Whether hollow says something at the foot, until the next key.
     tells: bool,
     // What a touchpad scrolled and was less than a row, in 256ths of a pixel.
@@ -669,6 +677,7 @@ fn settle(mut h: Hollow) {
     if !resized && was.rows == h.fit.rows && was.cols == h.fit.cols { return }
     vt.resize(mut h.t, h.fit.rows, h.fit.cols)
     if h.finds { show_line(mut h) }
+    if h.q.open { show_question(mut h) }
     (mut h.changed).reset()
     for r in 0..h.fit.rows { (mut h.changed).push(true) }
     if h.started { child.resize(h.c, h.fit.rows, h.fit.cols, cell_wide(h), cell_high(h)) }
@@ -716,6 +725,8 @@ fn draw(mut h: Hollow) {
     vt.arrange(mut h.t)
     // What was found may have gone up to where the line is.
     if h.finds && !vt.covered(h.t, line_row(h)) { show_line(mut h) }
+    // A program that resets the terminal takes the line away with the rest.
+    if h.q.open && !vt.offered(h.t, h.fit.rows - 1) { show_question(mut h) }
     let f = copy h.fit
     if h.slots[which].width != f.width || h.slots[which].height != f.height {
         if h.slots[which].width != 0 {
@@ -951,6 +962,8 @@ fn button(mut h: Hollow, m: horizon.PointerButton) {
 
 // Say something at the foot, until the next key or click.
 fn say(mut h: Hollow, text: str, short: int) {
+    // Nothing is laid over the question.
+    if h.q.open { return }
     if h.finds {
         h.said = short
         show_line(mut h)
@@ -1119,6 +1132,65 @@ fn sent(mut h: Hollow) {
     if some { note(mut h) }
 }
 
+// ---- the question before the window closes
+
+// The line is at the foot.
+fn show_question(mut h: Hollow) {
+    vt.arrange(mut h.t)
+    vt.offer(mut h.t, h.fit.rows - 1, ask.said(h.q), ask.FIRST, ask.SECOND, h.q.focus)
+    note(mut h)
+}
+
+// The session is to end, and this window with it. A window without a job in front goes at once.
+fn close_wanted(mut h: Hollow, turn: u64) {
+    let group = if h.started then child.running(h.c, h.shell) else 0
+    if group == 0 {
+        h.over = true
+        return
+    }
+    // The line takes the place of whatever else was at the foot.
+    if h.finds { close_line(mut h) }
+    h.tells = false
+    h.selects = false
+    h.step = -1
+    ask.open(mut h.q, turn, group, called_now(h, group))
+    show_question(mut h)
+}
+
+// A program that was given with -e is known by its name where the system does not say what a process is called.
+fn called_now(h: Hollow, group: int) -> str {
+    let name = vt.as_title(child.job_name(group))
+    if name != "" || h.shell || !child.leads(h.c, group) { return name }
+    name_of(h.program_path)
+}
+
+fn answer(mut h: Hollow, what: int) {
+    if what == ask.MOVED {
+        show_question(mut h)
+    } else if what == ask.END {
+        h.over = true
+    } else if what == ask.CANCEL {
+        let root = horizon.root_closing(h.k.client)
+        let _kept = horizon.closing_cancel_window(mut h.k.client, root, h.q.turn, h.window)
+        ask.close(mut h.q)
+        vt.uncover(mut h.t)
+        note(mut h)
+    }
+}
+
+// The job may end while the question is up, and then there is nothing to ask. The shell takes the terminal back and writes
+// its prompt, so hollow hears of it without looking.
+fn still_runs(mut h: Hollow) {
+    if !h.q.open || h.over { return }
+    let group = child.running(h.c, h.shell)
+    if group == 0 {
+        h.over = true
+    } else if group != h.q.group {
+        ask.rename(mut h.q, group, called_now(h, group))
+        show_question(mut h)
+    }
+}
+
 // ---- finding
 
 fn open_line(mut h: Hollow) {
@@ -1247,7 +1319,7 @@ fn takes(mut h: Hollow, m: horizon.KeyboardKey) -> bool {
     say_no_more(mut h)
     let held = m.modifiers & keys.SHIFT + keys.CTRL + keys.ALT + keys.SUPER
     let both = held == keys.SHIFT + keys.CTRL
-    let mine = if both && (m.symbol == 102 || m.symbol == 70) {
+    let mine = if both && (m.symbol == 102 || m.symbol == 70) && !h.q.open {
         if !h.finds { open_line(mut h) } else { seek(mut h, true, true) }
         true
     } else if both && sizes_text(mut h, m) {
@@ -1259,10 +1331,15 @@ fn takes(mut h: Hollow, m: horizon.KeyboardKey) -> bool {
     } else if both && (m.symbol == SMALL_C || m.symbol == LARGE_C) {
         if m.press == keys.PRESSED { copy_marked(mut h, m.serial) }
         true
-    } else if both && (m.symbol == SMALL_V || m.symbol == LARGE_V) {
+    } else if both && (m.symbol == SMALL_V || m.symbol == LARGE_V) && !h.q.open {
         if m.press == keys.PRESSED { ask_paste(mut h, m.serial) }
         true
     } else if moves_view(mut h, m) {
+        true
+    } else if h.q.open {
+        // All that are pressed are the question's own, and none reaches the program.
+        let what = ask.key(mut h.q, m.symbol - keys.NAMED, m.press == keys.PRESSED)
+        answer(mut h, what)
         true
     } else if h.finds {
         line_key(mut h, m)
@@ -1336,6 +1413,7 @@ fn heed(mut h: Hollow, e: horizon.Event) {
         pressed(mut h, m)
     } else if e.kind == horizon.KEYBOARD_TEXT {
         let m = horizon.as_keyboard_text(e) else return
+        if h.q.open { return }
         if h.finds {
             let b = keys.text(h.y, m.cause as int, m.text)
             typed(mut h, str_from_utf8(b) else "")
@@ -1376,6 +1454,9 @@ fn heed(mut h: Hollow, e: horizon.Event) {
         focus(mut h, true)
     } else if e.kind == horizon.KEYBOARD_LEAVE {
         focus(mut h, false)
+    } else if e.kind == horizon.CLOSING_CLOSE_WANTED {
+        let m = horizon.as_closing_close_wanted(e) else return
+        if m.window.id == h.window.id { close_wanted(mut h, m.turn) }
     } else if e.kind == horizon.WINDOW_CLOSE_WANTED || e.kind == horizon.LINK_GOODBYE {
         h.over = true
     } else if e.kind == horizon.LINK_FAULT {
@@ -1481,6 +1562,7 @@ fn turn(mut h: Hollow) {
         let _some = hear(mut h)
         type_out(mut h)
     }
+    still_runs(mut h)
     step_on(mut h)
     search_on(mut h)
     paste_on(mut h)
@@ -1529,12 +1611,13 @@ fn one_cell() -> paint.Place {
 fn show(
     program: str,
     take argv: List[str],
+    shell: bool,
     called: str,
     home: str,
     history: int,
     said: str,
 ) -> int {
-    let k = horizon.connect("hollow", ["core", "clipboard"]) else |e| {
+    let k = horizon.connect("hollow", ["core", "clipboard", "session_close"]) else |e| {
         let why = match e {
             no_server => "there is no display server",
             denied => "the display server is another user's",
@@ -1619,6 +1702,7 @@ fn show(
         history: said,
         program_path: copy program,
         argv: argv,
+        shell: shell,
         home: copy home,
         c: child.nobody(),
         started: false,
@@ -1654,6 +1738,7 @@ fn show(
         from: 0,
         paster: keys.paster(false),
         later: List[byte](),
+        q: ask.none(),
         tells: false,
         crumbs: 0,
         out: List[byte](),
@@ -1733,7 +1818,11 @@ fn main() -> int {
     if args.len > 1 && args[0] == "-e" && history != -2 {
         var asked = List[str]()
         for i in 1..args.len { (mut asked).push(copy args[i]) }
-        return show(args[1], take asked, name_of(args[1]), "", history, said)
+        let accounts = fs.read_text("/etc/passwd") else |_| ""
+        let listed = fs.read_text("/etc/shells") else |_| ""
+        let own = child.shell(env.vars(), accounts, os_uid() else 0)
+        let is_shell = child.is_shell(asked, listed, own)
+        return show(args[1], take asked, is_shell, name_of(args[1]), "", history, said)
     }
     let login = args.len == 1 && args[0] == "--login"
     if args.len > 0 && !login || history == -2 {
@@ -1746,9 +1835,9 @@ fn main() -> int {
     if login {
         let l = child.login(env.vars(), accounts, uid)
         (mut name).push(copy l.name)
-        return show(l.program, take name, "hollow", l.home, history, said)
+        return show(l.program, take name, true, "hollow", l.home, history, said)
     }
     let shell = child.shell(env.vars(), accounts, uid)
     (mut name).push(copy shell)
-    show(shell, take name, "hollow", "", history, said)
+    show(shell, take name, true, "hollow", "", history, said)
 }
