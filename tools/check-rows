@@ -1738,7 +1738,9 @@ def question(server, ready, quiet, failures):
 
     end_row("question.end.idle.closes.at.once",
             lambda f: [f"type : > {f}/app-ready\\n", *over],
-            # Not whether the bar was told: the server kills it as it goes, and may do so before it has written that down.
+            # Not what the bar wrote down. The protocol tells the bar which program is being asked, and does not wait for it to act
+            # on that: the server ends the bar as it goes. That the session ended is the evidence, since a window that stays open
+            # and answers the server keeps the session.
             lambda code, said, read, f: ended(code, said))
     end_row("question.end.escape.cancels",
             lambda f: [taking(f), "pause 1500", "type typed while the line is up", "key ctrl+d", "key escape", "pause 1000",
