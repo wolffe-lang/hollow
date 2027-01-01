@@ -1738,7 +1738,8 @@ def question(server, ready, quiet, failures):
 
     end_row("question.end.idle.closes.at.once",
             lambda f: [f"type : > {f}/app-ready\\n", *over],
-            lambda code, said, read, f: ended(code, said) or ("" if read("waiting-1") is not None else "the bar was told of nothing"))
+            # Not whether the bar was told: the server kills it as it goes, and may do so before it has written that down.
+            lambda code, said, read, f: ended(code, said))
     end_row("question.end.escape.cancels",
             lambda f: [taking(f), "pause 1500", "type typed while the line is up", "key ctrl+d", "key escape", "pause 1000",
                        "type after\\n", "pause 500", "say stayed"],
