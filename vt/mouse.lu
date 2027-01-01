@@ -1,0 +1,41 @@
+//! vt: what a program is told of the mouse. Nothing yet: the mouse is hollow's own.
+
+/// What programs have asked to be told of the mouse.
+pub struct Mouse {
+    /// The mode that says what is told: 9, 1000, 1002 or 1003, or 0 for nothing.
+    pub mode: int,
+    /// Whether it is told in the form of mode 1006.
+    pub sgr: bool,
+    /// Whether Shift is for the program as well.
+    pub shift: bool,
+}
+
+/// What programs have asked to be told of the mouse.
+pub fn mouse(t: Vt) -> Mouse {
+    Mouse { mode: 0, sgr: false, shift: false }
+}
+
+/// A button went down or up over a cell of the view. Answers whether that was for the program; what it is told is then
+/// among the replies. Buttons are 0 to 4: left, right, middle, back, forward. Of the modifiers 1 is Shift, 2 Ctrl, 4 Alt.
+pub fn mouse_button(
+    mut t: Vt,
+    row: int,
+    col: int,
+    button: int,
+    down: bool,
+    modifiers: int,
+) -> bool {
+    arrange(mut t)
+    false
+}
+
+/// The mouse is over this cell of the view. When it is `free` nobody else has a use for that.
+pub fn mouse_moved(mut t: Vt, row: int, col: int, modifiers: int, free: bool) {
+    arrange(mut t)
+}
+
+/// The wheel was turned by so many notches, above 0 towards the user. Answers whether that was for the program.
+pub fn mouse_wheel(mut t: Vt, row: int, col: int, notches: int, modifiers: int) -> bool {
+    arrange(mut t)
+    false
+}

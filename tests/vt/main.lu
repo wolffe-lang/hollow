@@ -129,6 +129,23 @@ fn play(rows: int, cols: int, steps: List[Step], cut: int) -> str {
                 vt.cover(mut t, s.up, w[0], w[1])
             }
             if s.hand == "uncover" { vt.uncover(mut t) }
+            // For the program: the button or the notches, then the modifiers.
+            if is_told(s.hand) {
+                let what = s.bytes[0] as int
+                let held = s.bytes[1] as int
+                let its = match s.hand {
+                    "hold" => vt.mouse_button(mut t, s.up, s.cols, what, true, held),
+                    "let" => vt.mouse_button(mut t, s.up, s.cols, what, false, held),
+                    "away" => vt.mouse_wheel(mut t, s.up, s.cols, -what, held),
+                    "towards" => vt.mouse_wheel(mut t, s.up, s.cols, what, held),
+                    _ => {
+                        vt.mouse_moved(mut t, s.up, s.cols, held, s.hand == "move")
+                        true
+                    },
+                }
+                if !its { nothing = nothing + "not told " + s.hand + "\n" }
+                for x in vt.take_replies(mut t) { (mut replies).push(x) }
+            }
             continue
         }
         var at = 0
@@ -174,6 +191,34 @@ fn is_hand(word: str) -> bool {
         if x == word { return true }
     }
     false
+}
+
+// What the mouse does over a cell, and the program may be told of: a button goes down and up, the mouse moves, also while
+// it is busy with something of hollow's, and the wheel turns away from the user and towards them.
+fn is_told(word: str) -> bool {
+    for x in fields("hold let move busy away towards", 32) { if x == word { return true } }
+    false
+}
+
+// The words behind the row and the column of such a line: a button or how many notches, and the modifiers.
+fn told(words: List[str]) -> List[byte] {
+    var what = 0
+    var held = 0
+    for i in 3..words.len {
+        match words[i] {
+            "left" => { what = 0 },
+            "right" => { what = 1 },
+            "middle" => { what = 2 },
+            "back" => { what = 3 },
+            "forward" => { what = 4 },
+            "shift" => { held += 1 },
+            "ctrl" => { held += 2 },
+            "alt" => { held += 4 },
+            "super" => { held += 8 },
+            _ => { what = number(words[i]) },
+        }
+    }
+    [what as byte, held as byte]
 }
 
 fn main() -> !int {
@@ -246,6 +291,15 @@ fn main() -> !int {
                 cols: 0,
                 up: number(w[1]),
                 hand: "cover",
+            })
+        } else if is_told(fields(line, 32)[0]) {
+            let w = fields(line, 32)
+            (mut steps).push(Step {
+                bytes: told(w),
+                rows: 0,
+                cols: number(w[2]),
+                up: number(w[1]),
+                hand: copy w[0],
             })
         } else if is_hand(fields(line, 32)[0]) {
             let w = fields(line, 32)
