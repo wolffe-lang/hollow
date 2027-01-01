@@ -362,6 +362,7 @@ also = [
     "child.size",
     "child.size.of.another",
     "child.terminal.is.its.own",
+    "child.text.is.given.back",
 ]
 
 [[plant]]
