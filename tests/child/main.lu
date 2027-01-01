@@ -3,6 +3,7 @@
 //! an end.
 
 use child
+use std.env
 use std.fs
 use std.signal
 use std.time
@@ -172,7 +173,35 @@ fn runs() -> () ! {not_found, denied, io} {
     child.end(take c)
 }
 
+// What this program holds in memory, in KiB, as ps says it.
+fn resident() -> int ! {not_found, denied, io} {
+    var c = begin("ps -o rss= -p {env.pid()}")?
+    let h = hear(mut c, "")
+    child.end(take c)
+    h.text.trim().to_int() else 0
+}
+
+// A job's name is read each time the question opens. What is read is given back with the turn it was read in.
+fn reads() -> () ! {not_found, denied, io} {
+    var line = ""
+    for _i in 0..100 { line = line + "0123456789" }
+    fs.write_text("name", line) else |_| {}
+    var got = 0
+    for _i in 0..200 { region warm { got += child.text_of("name").len } }
+    let before = resident()?
+    for _i in 0..4000 { region turn { got += child.text_of("name").len } }
+    let after = resident()?
+    let grown = after - before
+    // Kept, the 4,000 would be 4 MiB.
+    check(
+        "child.text.is.given.back",
+        got == 4200 * 1000 && before > 0 && after > 0 && grown < 1024,
+        "{got} bytes read, {before} KiB before and {after} KiB after",
+    )
+}
+
 fn main() -> !int {
+    reads()?
     shells()
     jobs()?
     runs()?

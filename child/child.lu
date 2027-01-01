@@ -234,8 +234,12 @@ pub fn job(c: Child) -> int {
 
 /// What the process that leads this group is called, or nothing where the system has no cheap way to say.
 pub fn job_name(group: int) -> str {
-    let text = fs.read_text("/proc/{group}/comm") else |_| { return "" }
-    text.trim()
+    text_of("/proc/{group}/comm").trim()
+}
+
+/// The first 4,096 bytes of a short file, or nothing. It is asked each time a line opens, so nothing of it may be kept.
+pub fn text_of(path: str) -> str {
+    fs.read_text(path) else |_| ""
 }
 
 /// Whether this command line is a shell that will wait at a prompt: the user's own shell or one that `listed`, the text of
