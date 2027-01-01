@@ -53,6 +53,7 @@ LONGEST = 45
 SECONDS = {"window": 240, "idle": 60, "hostile": 14, "paint": 6, "vt": 5, "child": 3, "look": 3, "pace": 3, "keys": 1,
            "font": 8, "font-picture": 8, "font-cells": 12, "font-lazy": 8, "pool": 6, "ask": 3, "question": 250}
 SLOWER = {
+    "let End do nothing, for the rows that close a window by that answer": 765,
     "answer a new size without a picture": 395,
     "draw a picture of a new size in the old place of its rows": 385,
     "keep a new size from the program": 385,
