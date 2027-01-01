@@ -115,6 +115,21 @@ modes mouse=1000
 reply \e[M`!!\e[Ma!!
 end
 
+# The largest numbers there are: 129 and 24, then also 4 and 32, and 32 for the form.
+case mouse.bytes.highest
+in \e[?1002h
+hold 0 0 forward ctrl alt
+move 0 1 shift ctrl alt
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+modes mouse=1002
+reply \e[M\xB9!!\e[M\xDD"!
+end
+
 # 223 is the last place that fits into a byte. Nothing is said of one beyond it.
 case mouse.bytes.far
 size 1 224
