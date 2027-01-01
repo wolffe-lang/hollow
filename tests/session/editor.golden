@@ -55,7 +55,7 @@ e = bold fg#c8ccd4 bg#12141a
 f = fg#c8ccd4 bg#12141a
 g = fg#12141a bg#61afef
 cursor 2 7 shape 2
-modes alt focus paste keys=5
+modes alt focus paste mouse=1002 sgr shift keys=5
 
 STATE inserted
 | 1 notes.txt*  +                                                                |
@@ -114,7 +114,7 @@ e = fg#c8ccd4 bg#12141a
 f = bold fg#c8ccd4 bg#12141a
 g = fg#12141a bg#61afef
 cursor 6 15 shape 2
-modes alt focus paste keys=5
+modes alt focus paste mouse=1002 sgr shift keys=5
 
 STATE selected
 | 1 notes.txt*  +                                                                |
@@ -174,7 +174,7 @@ f = bold fg#c8ccd4 bg#12141a
 g = fg#c8ccd4 bg#34507a
 h = fg#12141a bg#e5c07b
 cursor 6 13 shape 2
-modes alt focus paste keys=5
+modes alt focus paste mouse=1002 sgr shift keys=5
 
 STATE undone
 | 1 notes.txt  +                                                                 |
@@ -233,7 +233,7 @@ e = fg#c8ccd4 bg#12141a
 f = bold fg#c8ccd4 bg#12141a
 g = fg#12141a bg#98c379
 cursor 5 7 shape 6
-modes alt focus paste keys=5
+modes alt focus paste mouse=1002 sgr shift keys=5
 
 STATE redone
 | 1 notes.txt*  +                                                                |
@@ -292,7 +292,7 @@ e = fg#c8ccd4 bg#12141a
 f = bold fg#c8ccd4 bg#12141a
 g = fg#12141a bg#98c379
 cursor 6 15 shape 6
-modes alt focus paste keys=5
+modes alt focus paste mouse=1002 sgr shift keys=5
 
 STATE command
 | 1 notes.txt*  +                                                                |
@@ -352,7 +352,7 @@ f = bold fg#c8ccd4 bg#12141a
 g = bold fg#2f1806 bg#e77d24
 h = bold fg#f7e0cc bg#4e2a0f
 cursor 24 2 shape 6
-modes alt focus paste keys=5
+modes alt focus paste mouse=1002 sgr shift keys=5
 
 STATE smaller
 | 1 notes.txt*  +                                  |
@@ -387,7 +387,7 @@ e = fg#c8ccd4 bg#12141a
 f = bold fg#c8ccd4 bg#12141a
 g = fg#12141a bg#61afef
 cursor 6 15 shape 2
-modes alt focus paste keys=5
+modes alt focus paste mouse=1002 sgr shift keys=5
 
 STATE larger
 | 1 notes.txt*  +                                                                                    |
@@ -458,7 +458,7 @@ e = fg#c8ccd4 bg#12141a
 f = bold fg#c8ccd4 bg#12141a
 g = fg#12141a bg#61afef
 cursor 6 15 shape 2
-modes alt focus paste keys=5
+modes alt focus paste mouse=1002 sgr shift keys=5
 
 STATE saved
 | 1 notes.txt  +                                                                                     |
@@ -530,7 +530,7 @@ f = bold fg#c8ccd4 bg#12141a
 g = bold fg#ebf4ff bg#266eba
 h = fg#dae5f0 bg#14304c
 cursor 6 15 shape 2
-modes alt focus paste keys=5
+modes alt focus paste mouse=1002 sgr shift keys=5
 
 STATE after
 |                                                                                                    |
