@@ -7,7 +7,7 @@ draws the cells.
 **Status: early.** A shell runs in a window: hollow draws its cells in JetBrains Mono, with real bold and italic letters, tells it its size, and
 sends it the keys. The [yew](https://github.com/wolffe-lang/yew) editor runs correctly against the same terminal without a window, and
 what it wrote there is shown in a window pixel for pixel. The wheel and Shift with PageUp, PageDown, Home
-and End show what left the screen, and the mouse selects text, which can be copied to other windows, and theirs pasted here. Programs do not get the mouse, and nothing has run on PAX.
+and End show what left the screen, and the mouse selects text, which can be copied to other windows, and theirs pasted here. A program that asks for the mouse gets it. Nothing has run on PAX.
 
 ## What it promises
 
@@ -38,6 +38,11 @@ Drag with the left button; a double click takes a word, a triple click a line, a
 word is what blanks, quotes and brackets leave together, so a path or an address is one. Shift and a click move the nearer
 end. Held beyond the upper or lower edge, the view moves along. What is selected stays on its text while more is written, and
 ends when that text changes, with the next click, or with a key that sends something.
+
+A program that asks for the mouse, such as an editor, gets it instead: clicks, drags and the wheel. Hold Shift to select with
+hollow all the same. Where the program has asked for Shift as well, as yew does, hold Ctrl and Shift: with both the mouse is always
+hollow's, so yew's menu opens with the right button here and not with Ctrl, Shift and a click. While the view is above the bottom,
+or a line of hollow's own is open, the mouse is hollow's too.
 
 ## Finding
 
