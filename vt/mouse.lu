@@ -1,4 +1,31 @@
-//! vt: what a program is told of the mouse. Nothing yet: the mouse is hollow's own.
+//! vt: what a program is told of the mouse, as "Mouse Tracking" in XTerm Control Sequences has it, and when the mouse is
+//! hollow's own.
+
+// The modes: presses alone; presses, releases and the wheel; the way with a button held too; every way.
+const PRESSES: int = 9
+
+const CLICKS: int = 1000
+
+const DRAGS: int = 1002
+
+const MOTION: int = 1003
+
+// What is added to the number of a button: for a motion, for the wheel, and for the buttons at the side.
+const MOVED: int = 32
+
+const WHEEL: int = 64
+
+const SIDE: int = 128
+
+// The last row or column that fits into a byte of the old form.
+const FURTHEST: int = 223
+
+// The modifiers as they come, and as a program is told them: Shift, Ctrl, Alt.
+const WITH_SHIFT: int = 1
+
+const WITH_CTRL: int = 2
+
+const WITH_ALT: int = 4
 
 /// What programs have asked to be told of the mouse.
 pub struct Mouse {
@@ -8,11 +35,75 @@ pub struct Mouse {
     pub sgr: bool,
     /// Whether Shift is for the program as well.
     pub shift: bool,
+    // The buttons whose press the program got, a bit for each, in the order of their numbers; and the cell the mouse is over.
+    held: int,
+    row: int,
+    col: int,
+}
+
+fn no_mouse() -> Mouse {
+    Mouse { mode: 0, sgr: false, shift: false, held: 0, row: -1, col: -1 }
+}
+
+// The modes exclude each other: the last one counts, and only that one can be taken back.
+fn mouse_mode(mut t: Vt, mode: int, on: bool) {
+    if on {
+        t.mouse.mode = mode
+    } else if t.mouse.mode == mode {
+        t.mouse.mode = 0
+    }
+}
+
+// The buttons themselves are still down, and whoever got the press gets the release.
+fn forget_mouse(mut t: Vt) {
+    t.mouse.mode = 0
+    t.mouse.sgr = false
+    t.mouse.shift = false
 }
 
 /// What programs have asked to be told of the mouse.
 pub fn mouse(t: Vt) -> Mouse {
-    Mouse { mode: 0, sgr: false, shift: false }
+    copy t.mouse
+}
+
+// Whether what the mouse begins now is for the program. Shift is the way back to hollow's own selection, and Shift with Ctrl
+// where a program has asked for Shift. Above the bottom it is not the program's screen that is seen.
+fn is_told(t: Vt, modifiers: int) -> bool {
+    let shift = modifiers & WITH_SHIFT != 0
+    let back = shift && (!t.mouse.shift || modifiers & WITH_CTRL != 0)
+    t.mouse.mode != 0 && !back && at_bottom(t)
+}
+
+// What is held, as it is added to a button's number.
+fn with(modifiers: int) -> int {
+    (if modifiers & WITH_SHIFT != 0 then 4 else 0) +
+        (if modifiers & WITH_ALT != 0 then 8 else 0) +
+        (if modifiers & WITH_CTRL != 0 then 16 else 0)
+}
+
+// A button's number for the program, from its place among the held: left, middle, right, back, forward.
+fn numbered(place: int) -> int {
+    if place < 3 then place else SIDE + place - 3
+}
+
+// The held button with the lowest number. There is one.
+fn lowest(held: int) -> int {
+    var place = 0
+    while held >> place & 1 == 0 { place += 1 }
+    numbered(place)
+}
+
+fn tell(mut t: Vt, code: int, row: int, col: int, down: bool) {
+    if t.mouse.sgr {
+        let end = if down then "M" else "m"
+        say(mut t, "\x1b[<{code};{col + 1};{row + 1}{end}")
+        return
+    }
+    if row >= FURTHEST || col >= FURTHEST { return }
+    // A release does not say of which button.
+    let what = if down then code else code & 28 | 3
+    say(mut t, "\x1b[M")
+    for v in [what, col + 1, row + 1] { (mut t.replies).push((v + 32) as byte) }
 }
 
 /// A button went down or up over a cell of the view. Answers whether that was for the program; what it is told is then
@@ -25,17 +116,46 @@ pub fn mouse_button(
     down: bool,
     modifiers: int,
 ) -> bool {
-    arrange(mut t)
-    false
+    let place = if button == 1 then 2 else if button == 2 then 1 else button
+    let bit = 1 << place
+    let oldest = t.mouse.mode == PRESSES
+    // A button belongs to whoever got its press.
+    if down && (!is_told(t, modifiers) || oldest && place > 2) { return false }
+    if !down && t.mouse.held & bit == 0 { return false }
+    t.mouse.held = if down then t.mouse.held | bit else t.mouse.held & !bit
+    t.mouse.row = row
+    t.mouse.col = col
+    if down { unmark(mut t) }
+    if t.mouse.mode == 0 || oldest && !down { return true }
+    tell(mut t, numbered(place) + (if oldest then 0 else with(modifiers)), row, col, down)
+    true
 }
 
 /// The mouse is over this cell of the view. When it is `free` nobody else has a use for that.
 pub fn mouse_moved(mut t: Vt, row: int, col: int, modifiers: int, free: bool) {
-    arrange(mut t)
+    if row == t.mouse.row && col == t.mouse.col { return }
+    t.mouse.row = row
+    t.mouse.col = col
+    let held = t.mouse.held
+    if held != 0 {
+        if t.mouse.mode == DRAGS || t.mouse.mode == MOTION {
+            tell(mut t, MOVED + lowest(held) + with(modifiers), row, col, true)
+        }
+    } else if t.mouse.mode == MOTION && free && is_told(t, modifiers) {
+        // Without a button it has the number of a release.
+        tell(mut t, MOVED + 3 + with(modifiers), row, col, true)
+    }
+}
+
+/// Whether a turn of the wheel is for the program now.
+pub fn wheel_is_told(t: Vt, modifiers: int) -> bool {
+    is_told(t, modifiers) && t.mouse.mode != PRESSES
 }
 
 /// The wheel was turned by so many notches, above 0 towards the user. Answers whether that was for the program.
 pub fn mouse_wheel(mut t: Vt, row: int, col: int, notches: int, modifiers: int) -> bool {
-    arrange(mut t)
-    false
+    if !wheel_is_told(t, modifiers) { return false }
+    let code = WHEEL + (if notches > 0 then 1 else 0) + with(modifiers)
+    for i in 0..(if notches < 0 then -notches else notches) { tell(mut t, code, row, col, true) }
+    true
 }
