@@ -239,7 +239,12 @@ pub fn job_name(group: int) -> str {
 
 /// The first 4,096 bytes of a short file, or nothing. It is asked each time a line opens, so nothing of it may be kept.
 pub fn text_of(path: str) -> str {
-    fs.read_text(path) else |_| ""
+    // Not `fs.read_text` and not `fs.read`: what those return is never given back (wolf 0.2.48).
+    var f = fs.open(path) else |_| { return "" }
+    var buf = List[byte]()
+    let _n = fs.read_into(mut f, mut buf, 4096) else |_| 0
+    fs.close(take f) else |_| {}
+    str_from_utf8(buf) else ""
 }
 
 /// Whether this command line is a shell that will wait at a prompt: the user's own shell or one that `listed`, the text of

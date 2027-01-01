@@ -2296,3 +2296,11 @@ within = "fn heed("
 edits = [["then BLUE_LIGHT else BLUE_DARK", "then BLUE_DARK else BLUE_DARK"]]
 family = "question"
 red = ["question.close.line.colours.light"]
+
+[[plant]]
+name = "keep what was read of a job's name"
+file = "child/child.lu"
+within = "pub fn text_of("
+edits = [["    var f = fs.open(path) else |_| { return \"\" }\n", "    if path != \"\" { return fs.read_text(path) else |_| \"\" }\n    var f = fs.open(path) else |_| { return \"\" }\n"]]
+family = "child"
+red = ["child.text.is.given.back"]
