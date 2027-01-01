@@ -2305,3 +2305,243 @@ within = "pub fn text_of("
 edits = [["    var f = fs.open(path) else |_| { return \"\" }\n", "    if path != \"\" { return fs.read_text(path) else |_| \"\" }\n    var f = fs.open(path) else |_| { return \"\" }\n"]]
 family = "child"
 red = ["child.text.is.given.back"]
+
+[[plant]]
+name = "do not know mode 9 of the mouse"
+file = "vt/modes.lu"
+within = "fn private_mode("
+edits = [["        9 | 1000 | 1002 | 1003 => mouse_mode", "        1000 | 1002 | 1003 => mouse_mode"]]
+family = "vt"
+red = ["mouse.oldest"]
+also = ["mouse.oldest.with.the.newer.form"]
+
+[[plant]]
+name = "do not know mode 1000 of the mouse"
+file = "vt/modes.lu"
+within = "fn private_mode("
+edits = [["        9 | 1000 | 1002 | 1003 => mouse_mode", "        9 | 1002 | 1003 => mouse_mode"]]
+family = "vt"
+red = ["mouse.press.and.release", "mouse.bytes"]
+also = ["mouse.buttons", "mouse.bytes.far", "mouse.bytes.side.buttons", "mouse.bytes.wheel", "mouse.clicks.only", "mouse.far", "mouse.form.off", "mouse.modifiers", "mouse.press.ends.the.selection", "mouse.refused.modes", "mouse.shift.disallowed", "mouse.shift.given.back", "mouse.shift.usual", "mouse.wheel"]
+
+[[plant]]
+name = "do not know mode 1002 of the mouse"
+file = "vt/modes.lu"
+within = "fn private_mode("
+edits = [["        9 | 1000 | 1002 | 1003 => mouse_mode", "        9 | 1000 | 1003 => mouse_mode"]]
+family = "vt"
+red = ["mouse.drag"]
+also = ["mouse.bytes.highest", "answers.editor.start", "mouse.another.mode.while.held", "mouse.asked.while.held", "mouse.drag.bytes", "mouse.drag.lowest.button", "mouse.modes.are.told", "mouse.off.while.held", "mouse.shift.let.go.meanwhile"]
+
+[[plant]]
+name = "do not know mode 1003 of the mouse"
+file = "vt/modes.lu"
+within = "fn private_mode("
+edits = [["        9 | 1000 | 1002 | 1003 => mouse_mode", "        9 | 1000 | 1002 => mouse_mode"]]
+family = "vt"
+red = ["mouse.motion"]
+also = ["mouse.another.mode.while.held", "mouse.last.mode.counts", "mouse.motion.elsewhere", "mouse.shift", "mouse.shift.and.ctrl", "mouse.shift.asked.for", "mouse.view.above"]
+
+[[plant]]
+name = "do not know the newer form of what the mouse tells"
+file = "vt/modes.lu"
+within = "fn private_mode("
+edits = [["        1006 => { t.mouse.sgr = on },\n", ""]]
+family = "vt"
+red = ["mouse.press.and.release"]
+also = ["answers.editor.start", "mouse.another.mode.while.held", "mouse.asked.while.held", "mouse.buttons", "mouse.clicks.only", "mouse.drag", "mouse.drag.lowest.button", "mouse.far", "mouse.last.mode.counts", "mouse.modes.are.told", "mouse.modifiers", "mouse.motion", "mouse.motion.elsewhere", "mouse.off", "mouse.off.while.held", "mouse.oldest.with.the.newer.form", "mouse.press.ends.the.selection", "mouse.refused.modes", "mouse.shift", "mouse.shift.and.ctrl", "mouse.shift.asked.for", "mouse.shift.disallowed", "mouse.shift.given.back", "mouse.shift.let.go.meanwhile", "mouse.shift.usual", "mouse.view.above", "mouse.wheel"]
+
+[[plant]]
+name = "say that any mode of the mouse is on"
+file = "vt/modes.lu"
+within = "fn mode_state("
+edits = [["t.mouse.mode == mode", "t.mouse.mode != 0"]]
+family = "vt"
+red = ["mouse.modes.are.told"]
+
+[[plant]]
+name = "let a program that resets keep the mouse"
+file = "vt/modes.lu"
+within = "fn soft_reset("
+edits = [["    forget_mouse(mut t)\n", ""]]
+family = "vt"
+red = ["mouse.soft.reset", "mouse.full.reset"]
+
+[[plant]]
+name = "do not let a program ask for Shift with the mouse"
+file = "vt/parse.lu"
+within = "fn extended("
+edits = [["        if c == 115 && p < 2 { t.mouse.shift = p == 1 }\n", ""]]
+family = "vt"
+red = ["mouse.shift.asked.for"]
+also = ["answers.editor.start", "mouse.shift.and.ctrl"]
+
+[[plant]]
+name = "end the mouse's mode when another one is taken back"
+file = "vt/mouse.lu"
+within = "fn mouse_mode("
+edits = [["else if t.mouse.mode == mode", "else if t.mouse.mode != 0"]]
+family = "vt"
+red = ["mouse.last.mode.counts"]
+
+[[plant]]
+name = "give a program the mouse with Shift that it did not ask for"
+file = "vt/mouse.lu"
+within = "fn is_told("
+edits = [["!t.mouse.shift || ", ""]]
+family = "vt"
+red = ["mouse.shift"]
+also = ["mouse.motion.elsewhere", "mouse.shift.disallowed", "mouse.shift.given.back", "mouse.shift.usual"]
+
+[[plant]]
+name = "let a program take the way back from the mouse's modes"
+file = "vt/mouse.lu"
+within = "fn is_told("
+edits = [[" || modifiers & WITH_CTRL != 0", ""]]
+family = "vt"
+red = ["mouse.shift.and.ctrl"]
+
+[[plant]]
+name = "tell a program of the mouse over rows that left its screen"
+file = "vt/mouse.lu"
+within = "fn is_told("
+edits = [[" && at_bottom(t)", ""]]
+family = "vt"
+red = ["mouse.view.above"]
+
+[[plant]]
+name = "take Alt for Ctrl with the mouse"
+file = "vt/mouse.lu"
+within = "fn with("
+edits = [["then 8", "then 16"]]
+family = "vt"
+red = ["mouse.modifiers"]
+also = ["mouse.bytes.highest", "mouse.drag", "mouse.wheel"]
+
+[[plant]]
+name = "write the mouse's old form one too low"
+file = "vt/mouse.lu"
+within = "fn tell("
+edits = [["v + 32", "v + 31"]]
+family = "vt"
+red = ["mouse.bytes"]
+also = ["mouse.bytes.highest", "mouse.bytes.far", "mouse.bytes.side.buttons", "mouse.bytes.wheel", "mouse.drag.bytes", "mouse.form.off", "mouse.oldest"]
+
+[[plant]]
+name = "leave out the last place of the mouse's old form"
+file = "vt/mouse.lu"
+within = "fn tell("
+edits = [["col >= FURTHEST", "col >= FURTHEST - 1"]]
+family = "vt"
+red = ["mouse.bytes.far"]
+
+[[plant]]
+name = "tell a release of the mouse as a press"
+file = "vt/mouse.lu"
+within = "fn tell("
+edits = [["if down then \"M\" else \"m\"", "if down then \"M\" else \"M\""]]
+family = "vt"
+red = ["mouse.press.and.release"]
+also = ["mouse.another.mode.while.held", "mouse.buttons", "mouse.clicks.only", "mouse.drag", "mouse.drag.lowest.button", "mouse.modifiers", "mouse.motion", "mouse.shift.asked.for", "mouse.shift.let.go.meanwhile"]
+
+[[plant]]
+name = "take the mouse's middle button for the right one"
+file = "vt/mouse.lu"
+within = "pub fn mouse_button("
+edits = [["if button == 1 then 2 else if button == 2 then 1 else button", "button"]]
+family = "vt"
+red = ["mouse.buttons"]
+also = ["mouse.bytes", "mouse.drag.lowest.button", "mouse.oldest", "mouse.oldest.with.the.newer.form"]
+
+[[plant]]
+name = "tell a release of the mouse whose press was hollow's"
+file = "vt/mouse.lu"
+within = "pub fn mouse_button("
+edits = [["    if !down && t.mouse.held & bit == 0 { return false }\n", ""]]
+family = "vt"
+red = ["mouse.asked.while.held"]
+also = ["mouse.nobody.asked", "mouse.off", "mouse.shift", "mouse.shift.and.ctrl"]
+
+[[plant]]
+name = "keep a selection when the mouse clicks for the program"
+file = "vt/mouse.lu"
+within = "pub fn mouse_button("
+edits = [["    if down { unmark(mut t) }\n", ""]]
+family = "vt"
+red = ["mouse.press.ends.the.selection"]
+
+[[plant]]
+name = "tell of a motion of the mouse within a cell"
+file = "vt/mouse.lu"
+within = "pub fn mouse_moved("
+edits = [["    if row == t.mouse.row && col == t.mouse.col { return }\n", ""]]
+family = "vt"
+red = ["mouse.drag", "mouse.motion"]
+also = ["mouse.motion.elsewhere"]
+
+[[plant]]
+name = "tell of a motion of the mouse that hollow uses itself"
+file = "vt/mouse.lu"
+within = "pub fn mouse_moved("
+edits = [[" && free", ""]]
+family = "vt"
+red = ["mouse.motion.elsewhere"]
+
+[[plant]]
+name = "turn the mouse's wheel the other way for a program"
+file = "vt/mouse.lu"
+within = "pub fn mouse_wheel("
+edits = [["notches > 0", "notches < 0"]]
+family = "vt"
+red = ["mouse.wheel", "mouse.bytes.wheel"]
+also = ["mouse.shift.asked.for"]
+
+[[plant]]
+name = "keep every button of the mouse from the program"
+file = "hollow.lu"
+within = "fn button("
+edits = [["if (!m.down || mouse_free(h)) &&", "if m.button > horizon.BUTTON_FORWARD &&"]]
+family = "window"
+red = ["window.mouse.click", "window.mouse.drag"]
+also = ["window.mouse.not.while.finding"]
+
+[[plant]]
+name = "keep the way of the mouse from the program"
+file = "hollow.lu"
+within = "fn point("
+edits = [["        tell_mouse(mut h)\n", ""]]
+family = "window"
+red = ["window.mouse.motion"]
+also = ["window.mouse.shift.selects"]
+
+[[plant]]
+name = "keep the mouse's wheel from the program"
+file = "hollow.lu"
+within = "fn wheel("
+edits = [["mouse_free(h) && ", "h.over && "]]
+family = "window"
+red = ["window.mouse.wheel"]
+
+[[plant]]
+name = "forget what is held when the mouse moves"
+file = "hollow.lu"
+within = "fn heed("
+edits = [["as_keyboard_modifiers(e) else return\n        h.modifiers = m.modifiers", "as_keyboard_modifiers(e) else return\n        h.modifiers = m.modifiers & 0"]]
+family = "window"
+red = ["window.mouse.motion", "window.mouse.wheel"]
+
+[[plant]]
+name = "give the program the mouse while text is looked for"
+file = "hollow.lu"
+within = "fn mouse_free("
+edits = [[" && !h.finds", ""]]
+family = "window"
+red = ["window.mouse.not.while.finding"]
+
+[[plant]]
+name = "tell the program of the mouse while hollow selects"
+file = "hollow.lu"
+within = "fn mouse_free("
+edits = [["!h.selects && ", ""]]
+family = "window"
+red = ["window.mouse.shift.selects"]
