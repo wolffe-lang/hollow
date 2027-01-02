@@ -43,7 +43,7 @@ COPY = ROOT / ".work" / "plants" / "tree"
 SERVED = ("window", "question", "idle")
 
 # How many parts --whole is done in. The workflow asks for this number and has none of its own.
-PARTS = 13
+PARTS = 15
 
 # No part may take longer than this, in minutes, by the seconds below.
 LONGEST = 45
