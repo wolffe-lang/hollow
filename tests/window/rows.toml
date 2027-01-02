@@ -373,6 +373,8 @@ E
 exec /bin/sh -i''']
 steps = '''
 wait windows 1
+point 200 200
+pause 200
 type sh j; . ./r\n
 wait title ready
 point 39 80
@@ -610,22 +612,25 @@ wait title got q
 '''
 
 # A program that leaves by itself, and may be gone before hollow has read all that it wrote. None of that may come to the shell's screen.
+# The program stops hollow, whose number h holds, before it writes its last, so that it is gone for certain when hollow goes on.
 [[row]]
 name = "window.left.screen"
 run = ["-e", "/bin/sh", "-c", '''
 cat > j <<'E'
-printf '\033[?1049h\033]2;on\007'; head -c 30000 /dev/zero | tr '\0' x; printf '\033[?1049l'
+printf '\033[?1049h\033]2;on\007'; sleep 0.5; kill -STOP $(cat h); printf 'xxxxxxxxxxxxxxxx\033[?1049l'; : > gone
 E
 cat > r <<'E'
 printf '\033]2;ready\007\033[?1049$p\033[?1004$p\033[?2004$p\033[?1$p\033[?25$p'; read -r x; printf '\033]2;got %s\007' "$(printf %s "$x" | tr '\033' '^')"
 E
+echo $PPID > h
+(until [ -e gone ]; do sleep 0.05; done; sleep 0.5; kill -CONT $(cat h)) &
 exec /bin/sh -i''']
 steps = '''
 copy nothing
 wait windows 1
 type sh j\n
 wait title on
-pause 1500
+pause 2000
 key ctrl+shift+f
 type xxxx
 pause 300
