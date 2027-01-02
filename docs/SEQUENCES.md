@@ -39,7 +39,13 @@ a choice.
 
 Of the first four the last one set counts. Buttons are 0, 1 and 2 for left, middle and right, 64 and 65 for the wheel, 128 and 129 for back
 and forward; a motion adds 32, Shift 4, Alt 8 and Ctrl 16. A notch is one report; of a touchpad, as much as moves hollow's own view as
-far. `CSI ! p` and `ESC c` end these modes. The end of a program does not, since a terminal is not told whose they were.
+far. `CSI ! p` and `ESC c` end these modes.
+
+## The end of a program
+
+The mouse, the keyboard flags, the modes 1, 25, 47, 66, 1004, 1047, 1049 and 2004 and `ESC =` end with the job that asked for them last, once nothing of
+it is left. With the alternate screen end the scroll region, the cursor's shape and the modes 4, 5, 7 and 2026. What the shell itself asked for stays. Of a
+program behind another one that still runs, such as ssh, hollow cannot tell.
 
 ## Questions
 

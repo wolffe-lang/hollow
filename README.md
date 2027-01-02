@@ -44,6 +44,13 @@ hollow all the same. Where the program has asked for Shift as well, as yew does,
 hollow's, so yew's menu opens with the right button here and not with Ctrl, Shift and a click. While the view is above the bottom,
 or a line of hollow's own is open, the mouse is hollow's too.
 
+## When a program dies
+
+A program that is killed cannot take back what it asked for. Once nothing of it is left, hollow does: the shell has its own screen
+and cursor again, the mouse is hollow's, and keys, pasted text and the change of focus come in the forms that the shell reads. hollow sees
+only what runs on this machine: when a program dies at the far end of ssh, `reset` does the same. A program that is only stopped keeps
+what it has. A short program that asks for something on behalf of the shell, and ends, loses it; what the shell asks for itself stays.
+
 ## Finding
 
 Ctrl+Shift+C copies what is selected; the display server keeps the text, so it is still there when the window is gone. With

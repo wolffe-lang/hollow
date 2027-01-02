@@ -67,7 +67,22 @@ fn wipe_all(mut t: Vt) {
     for r in 0..t.rows { wipe(mut t, r) }
 }
 
+// Which of the things that a program has to take back this mode is, or -1.
+fn thing(mode: int) -> int {
+    match mode {
+        1 | 66 => OLD_KEYS,
+        1006 => MOUSE,
+        1004 => FOCUS,
+        2004 => PASTE,
+        47 | 1047 | 1049 => WHOLE,
+        _ => -1,
+    }
+}
+
 fn private_mode(mut t: Vt, mode: int, on: bool) {
+    let what = if mode == 25 && !on then HIDDEN else if on then thing(mode) else -1
+    if what >= 0 { ask_for(mut t, what) }
+    if what == WHOLE { t.owners.with_cursor = mode == 1049 }
     match mode {
         1 => { t.cursor_keys = on },
         5 => {
@@ -163,7 +178,15 @@ fn key_flags(t: Vt) -> int {
     t.keys[s * (DEEPEST + 1) + t.depths[s]]
 }
 
+fn forget_keys(mut t: Vt) {
+    for s in 0..2 {
+        t.depths[s] = 0
+        t.keys[s * (DEEPEST + 1)] = 0
+    }
+}
+
 fn push_keys(mut t: Vt, flags: int) {
+    ask_for(mut t, KEYS)
     let s = screen(t)
     let at = s * (DEEPEST + 1)
     if t.depths[s] == DEEPEST {
@@ -185,6 +208,7 @@ fn pop_keys(mut t: Vt, n: int) {
 }
 
 fn set_keys(mut t: Vt, flags: int, how: int) {
+    ask_for(mut t, KEYS)
     let s = screen(t)
     let at = s * (DEEPEST + 1) + t.depths[s]
     let f = flags & FLAGS
@@ -215,11 +239,8 @@ fn soft_reset(mut t: Vt) {
     t.first = 0
     t.last = t.rows - 1
     t.waiting = false
-    for s in 0..2 {
-        t.saved[s] = unsaved()
-        t.depths[s] = 0
-        t.keys[s * (DEEPEST + 1)] = 0
-    }
+    for s in 0..2 { t.saved[s] = unsaved() }
+    forget_keys(mut t)
     for i in 0..COLOURS { t.palette[i] = -1 }
     t.redraw = true
 }

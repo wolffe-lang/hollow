@@ -2322,7 +2322,7 @@ within = "fn private_mode("
 edits = [["        9 | 1000 | 1002 | 1003 => mouse_mode", "        9 | 1002 | 1003 => mouse_mode"]]
 family = "vt"
 red = ["mouse.press.and.release", "mouse.bytes"]
-also = ["mouse.buttons", "mouse.bytes.far", "mouse.bytes.side.buttons", "mouse.bytes.wheel", "mouse.clicks.only", "mouse.far", "mouse.form.off", "mouse.modifiers", "mouse.press.ends.the.selection", "mouse.refused.modes", "mouse.shift.disallowed", "mouse.shift.given.back", "mouse.shift.usual", "mouse.wheel"]
+also = ["dies.another", "mouse.buttons", "mouse.bytes.far", "mouse.bytes.side.buttons", "mouse.bytes.wheel", "mouse.clicks.only", "mouse.far", "mouse.form.off", "mouse.modifiers", "mouse.press.ends.the.selection", "mouse.refused.modes", "mouse.shift.disallowed", "mouse.shift.given.back", "mouse.shift.usual", "mouse.wheel"]
 
 [[plant]]
 name = "do not know mode 1002 of the mouse"
@@ -2371,7 +2371,7 @@ red = ["mouse.soft.reset", "mouse.full.reset"]
 name = "do not let a program ask for Shift with the mouse"
 file = "vt/parse.lu"
 within = "fn extended("
-edits = [["        if c == 115 && p < 2 { t.mouse.shift = p == 1 }\n", ""]]
+edits = [["            t.mouse.shift = p == 1\n", ""]]
 family = "vt"
 red = ["mouse.shift.asked.for"]
 also = ["answers.editor.start", "mouse.shift.and.ctrl"]
@@ -2503,15 +2503,15 @@ within = "fn button("
 edits = [["if (!m.down || mouse_free(h)) &&", "if m.button > horizon.BUTTON_FORWARD &&"]]
 family = "window"
 red = ["window.mouse.click", "window.mouse.drag"]
-also = ["window.mouse.not.while.finding"]
+also = ["window.dead.far", "window.mouse.not.while.finding", "window.own.mouse", "window.stopped.mouse"]
 
 [[plant]]
 name = "keep the way of the mouse from the program"
 file = "hollow.lu"
 within = "fn point("
-edits = [["        tell_mouse(mut h)\n", ""]]
+edits = [["            if vt.mouse(h.t).mode != 0 { send(mut h, b) }\n", ""]]
 family = "window"
-red = ["window.mouse.motion"]
+red = ["window.mouse.motion", "window.mouse.drag"]
 also = ["window.mouse.shift.selects"]
 
 [[plant]]
@@ -2545,3 +2545,127 @@ within = "fn mouse_free("
 edits = [["!h.selects && ", ""]]
 family = "window"
 red = ["window.mouse.shift.selects"]
+
+[[plant]]
+name = "leave the mouse to a program that is dead, for clicks"
+file = "hollow.lu"
+within = "fn button("
+edits = [["    if m.down { forget_dead(mut h) }\n", ""]]
+family = "window"
+red = ["window.dead.mouse.click"]
+also = ["window.dead.helper", "window.dead.mouse.in.another.shell"]
+
+[[plant]]
+name = "leave the mouse to a program that is dead, for its way"
+file = "hollow.lu"
+within = "fn point("
+edits = [["            forget_dead(mut h)\n", ""]]
+family = "window"
+red = ["window.dead.mouse.motion"]
+
+[[plant]]
+name = "leave the mouse to a program that is dead, for the wheel"
+file = "hollow.lu"
+within = "fn wheel("
+edits = [["    forget_dead(mut h)\n", ""]]
+family = "window"
+red = ["window.dead.mouse.wheel"]
+
+[[plant]]
+name = "leave the forms of the keys to a program that is dead"
+file = "hollow.lu"
+within = "fn pressed("
+edits = [["    forget_dead(mut h)\n", ""]]
+family = "window"
+red = ["window.dead.keys"]
+also = ["window.dead.paste"]
+
+[[plant]]
+name = "tell a dead program's shell who has the keyboard"
+file = "hollow.lu"
+within = "fn focus("
+edits = [["    forget_dead(mut h)\n", ""]]
+family = "window"
+red = ["window.dead.focus"]
+
+[[plant]]
+name = "leave the whole window to a program that is dead"
+file = "hollow.lu"
+within = "fn hear("
+edits = [[" || whole != 0 && child.is_gone(whole)", ""]]
+family = "window"
+red = ["window.dead.screen"]
+
+[[plant]]
+name = "take the window back before a dead program's last words"
+file = "hollow.lu"
+within = "fn hear_last_words("
+edits = [["    let dead = vt.owner_of_window(h.t)\n    feed(mut h, n)\n", "    let dead = vt.owner_of_window(h.t)\n"]]
+family = "window"
+red = ["window.left.screen"]
+
+[[plant]]
+name = "take a program that is there for one that is dead"
+file = "child/child.lu"
+within = "pub fn is_gone("
+edits = [["var gone = false", "var gone = true"]]
+family = "window"
+red = ["window.stopped.mouse", "window.dead.far"]
+
+[[plant]]
+name = "take the shell for a program that is dead"
+file = "hollow.lu"
+within = "fn heard("
+edits = [["child.job(h.c)", "99999998"]]
+family = "window"
+red = ["window.own.mouse", "window.own.keys", "window.own.screen"]
+also = ["window.arrow.keys.follow.the.mode", "window.dead.far", "window.faces.again", "window.faces.larger", "window.find.keys", "window.focus.is.told", "window.mouse.click", "window.mouse.drag", "window.mouse.motion", "window.mouse.not.while.finding", "window.mouse.shift.selects", "window.mouse.wheel", "window.paste.cut.short", "window.paste.long", "window.paste.marked", "window.paste.stopped", "window.replay.after", "window.replay.command", "window.replay.inserted", "window.replay.opened", "window.replay.redone", "window.replay.selected", "window.replay.undone", "window.stopped.mouse"]
+
+[[plant]]
+name = "leave a dead program's part of the screen to scroll alone"
+file = "vt/owners.lu"
+within = "fn give_window_back("
+edits = [["t.last = t.rows - 1", "t.last = t.last + 0"]]
+family = "vt"
+red = ["dies.screen"]
+
+[[plant]]
+name = "take a cursor back that a dead program had not kept"
+file = "vt/owners.lu"
+within = "fn give_window_back("
+edits = [["if t.owners.with_cursor { restore(mut t) }", "restore(mut t)"]]
+family = "vt"
+red = ["dies.older.screen"]
+
+[[plant]]
+name = "take a mode from a dead program that was asked for anew"
+file = "vt/owners.lu"
+within = "pub fn owner("
+edits = [["    if t.owners.fresh >> what & 1 != 0 { return 0 }\n", ""]]
+family = "vt"
+red = ["dies.while.asked.anew"]
+
+[[plant]]
+name = "end what others asked for with a dead program"
+file = "vt/owners.lu"
+within = "pub fn disown("
+edits = [["owner(t, what) != job", "owner(t, what) < 0"]]
+family = "vt"
+red = ["dies.another", "dies.after.another.asked"]
+also = ["dies.after.leaving", "dies.while.asked.anew"]
+
+[[plant]]
+name = "forget a dead program's forms of the keys on one screen only"
+file = "vt/modes.lu"
+within = "fn forget_keys("
+edits = [["for s in 0..2 {", "for s in 0..1 {"]]
+family = "vt"
+red = ["dies.keys.of.both.screens"]
+
+[[plant]]
+name = "leave the cursor as a dead program hid it"
+file = "vt/modes.lu"
+within = "fn private_mode("
+edits = [["if mode == 25 && !on then HIDDEN else ", ""]]
+family = "vt"
+red = ["dies.modes"]

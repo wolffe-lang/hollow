@@ -1,0 +1,117 @@
+# What a program that died had asked for and did not take back.
+
+# The shell's screen and cursor are back, and all of it scrolls again.
+case dies.screen
+in main\e[?1049h\e[2;3r\e[?6h\e[?5h\e[?25l\e[5 q\e[4h\e[?7l\e[?2026h\e[31medit
+asks 7
+dies 7
+in \r\n1\r\n2\r\n3\r\n4
+want
+|1         |
+|2         |
+|3         |
+|4         |
+cursor 4 2
+end
+
+# This mode keeps no cursor.
+case dies.older.screen
+in ab\e[?47hcd
+asks 7
+dies 7
+want
+|ab        |
+|          |
+|          |
+|          |
+cursor 1 5
+end
+
+case dies.modes
+in \e[?1002h\e[?1006h\e[>1s\e[>5u\e[?1004h\e[?2004h\e[?1h\e=\e[?25l
+asks 7
+dies 7
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+end
+
+case dies.keys.of.both.screens
+in \e[>5u\e[?1049h\e[>5u
+asks 7
+dies 7
+in \e[?1049h
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+modes alt
+end
+
+case dies.another
+in \e[?1000h\e[?25l
+asks 0
+in \e[?1004h\e[?2004h
+asks 7
+in \e[?1h
+asks 8
+dies 7
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1 hidden
+modes appcursor mouse=1000
+end
+
+# The one that asked last has it.
+case dies.after.another.asked
+in \e[?1004h\e[?1049h
+asks 7
+in \e[?1004h\e[?1049h
+asks 8
+dies 7
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+modes alt focus
+end
+
+# What it took back itself is not touched again.
+case dies.after.leaving
+in \e[?1049h
+asks 7
+in a\e[?1049lb\e[4h
+dies 7
+want
+|b         |
+|          |
+|          |
+|          |
+cursor 1 2
+modes insert
+end
+
+# Not yet said by whom, but not by the dead one.
+case dies.while.asked.anew
+in \e[?1004h
+asks 7
+in \e[?1004h
+dies 7
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+modes focus
+end

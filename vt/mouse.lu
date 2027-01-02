@@ -48,6 +48,7 @@ fn no_mouse() -> Mouse {
 // The modes exclude each other: the last one counts, and only that one can be taken back.
 fn mouse_mode(mut t: Vt, mode: int, on: bool) {
     if on {
+        ask_for(mut t, MOUSE)
         t.mouse.mode = mode
     } else if t.mouse.mode == mode {
         t.mouse.mode = 0

@@ -115,6 +115,8 @@ fn play(rows: int, cols: int, steps: List[Step], cut: int) -> str {
             if s.hand == "extend" { vt.extend(mut t, s.up, half) }
             if s.hand == "release" { vt.let_go(mut t) }
             if s.hand == "unmark" { vt.unmark(mut t) }
+            if s.hand == "asks" { vt.asked_by(mut t, s.up) }
+            if s.hand == "dies" { vt.disown(mut t, s.up) }
             if s.hand == "find" { (mut sought).reset() }
             if s.hand == "find" || s.hand == "older" || s.hand == "newer" {
                 for x in s.bytes { (mut sought).push(x) }
@@ -187,7 +189,10 @@ fn judge(name: str, rows: int, cols: int, steps: List[Step], want: str, all: boo
 }
 
 fn is_hand(word: str) -> bool {
-    for x in fields("larger press words lines drag extend release unmark older newer uncover", 32) {
+    for x in fields(
+        "larger press words lines drag extend release unmark older newer uncover asks dies",
+        32,
+    ) {
         if x == word { return true }
     }
     false

@@ -1,0 +1,103 @@
+//! vt: whose modes are on, so that what a dead program left can be taken back.
+
+// What a program asks for and has to take back itself. The matches below name these by their numbers.
+const MOUSE: int = 0
+
+const KEYS: int = 1
+
+const FOCUS: int = 2
+
+const PASTE: int = 3
+
+const OLD_KEYS: int = 4
+
+const HIDDEN: int = 5
+
+const WHOLE: int = 6
+
+/// How many things there are that a program may have asked for.
+pub const ASKED: int = 7
+
+struct Owners {
+    // A bit for each thing that was asked for and is nobody's yet, and then the job that it is, or 0.
+    fresh: int,
+    jobs: List[int],
+    // Whether the other screen was asked for with the cursor kept.
+    with_cursor: bool,
+}
+
+fn no_owners() -> Owners {
+    Owners { fresh: 0, jobs: numbers_of(ASKED, 0), with_cursor: false }
+}
+
+fn ask_for(mut t: Vt, what: int) {
+    t.owners.fresh = t.owners.fresh | 1 << what
+}
+
+/// Whether anything was asked for that is nobody's yet.
+pub fn was_asked(t: Vt) -> bool {
+    t.owners.fresh != 0
+}
+
+/// Whoever asked for a mode since this was said last is this job, or 0 for nobody who could die before the terminal.
+pub fn asked_by(mut t: Vt, job: int) {
+    for what in 0..ASKED {
+        if t.owners.fresh >> what & 1 != 0 { t.owners.jobs[what] = job }
+    }
+    t.owners.fresh = 0
+}
+
+/// The job that asked for one of these things, from 0 to `ASKED`, if it still has it; else 0. So it is when somebody has asked
+/// for it since.
+pub fn owner(t: Vt, what: int) -> int {
+    if t.owners.fresh >> what & 1 != 0 { return 0 }
+    let on = match what {
+        0 => t.mouse.mode != 0 || t.mouse.sgr || t.mouse.shift,
+        1 => t.depths[0] + t.depths[1] > 0 || t.keys[0] != 0 || t.keys[DEEPEST + 1] != 0,
+        2 => t.focus,
+        3 => t.paste,
+        4 => t.cursor_keys || t.keypad,
+        5 => !t.visible,
+        _ => t.alternate,
+    }
+    if on then t.owners.jobs[what] else 0
+}
+
+/// The job that has the whole window, or 0.
+pub fn owner_of_window(t: Vt) -> int {
+    owner(t, WHOLE)
+}
+
+/// This job is dead: what it asked for and did not take back ends.
+pub fn disown(mut t: Vt, job: int) {
+    for what in 0..ASKED {
+        if job == 0 || owner(t, what) != job { continue }
+        match what {
+            0 => forget_mouse(mut t),
+            1 => forget_keys(mut t),
+            2 => { t.focus = false },
+            3 => { t.paste = false },
+            4 => {
+                t.cursor_keys = false
+                t.keypad = false
+            },
+            5 => { t.visible = true },
+            _ => give_window_back(mut t),
+        }
+    }
+}
+
+// The main screen as it was, and nothing in force that only a program with the whole window has a use for.
+fn give_window_back(mut t: Vt) {
+    show_screen(mut t, false)
+    if t.owners.with_cursor { restore(mut t) }
+    if t.reverse { t.redraw = true }
+    t.reverse = false
+    t.insert = false
+    t.wrap = true
+    t.sync = false
+    t.visible = true
+    t.shape = 0
+    t.first = 0
+    t.last = t.rows - 1
+}

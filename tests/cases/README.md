@@ -45,6 +45,7 @@ These lines are the mouse over a cell, for the program. Row and column are from 
 | `hold 1 2 left ctrl`, `let 1 2 left` | a button goes down, and up |
 | `move 1 3 alt` | the mouse comes to a cell. `busy 1 3` the same while it selects text or is over a line of hollow's own |
 | `away 1 2 1`, `towards 1 2 3` | the wheel turns away from the user, or towards them |
+| `asks 7`, `dies 7` | what was asked for just now was asked by job 7, and that job dies. 0 is the shell |
 
 What the program is told is in `reply`. Of a button or a turn of the wheel that it does not get, the state ends with `not told hold`.
 

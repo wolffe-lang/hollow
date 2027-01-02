@@ -253,7 +253,10 @@ fn escaped(mut t: Vt, c: int) {
     match c {
         55 => save(mut t),
         56 => restore(mut t),
-        61 => { t.keypad = true },
+        61 => {
+            ask_for(mut t, OLD_KEYS)
+            t.keypad = true
+        },
         62 => { t.keypad = false },
         68 => down_or_scroll(mut t),
         69 => {
@@ -315,7 +318,10 @@ fn extended(mut t: Vt, c: int) {
         if c == 113 && p == 0 { say(mut t, "\x1bP>|hollow {VERSION}\x1b\\") }
         if c == 117 { push_keys(mut t, p) }
         // 2 and 3 are not for programs to ask.
-        if c == 115 && p < 2 { t.mouse.shift = p == 1 }
+        if c == 115 && p < 2 {
+            if p == 1 { ask_for(mut t, MOUSE) }
+            t.mouse.shift = p == 1
+        }
     }
     if t.prefix == 60 && c == 117 { pop_keys(mut t, if p == 0 then 1 else p) }
     if t.prefix == 61 && c == 117 {

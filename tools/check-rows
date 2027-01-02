@@ -1314,6 +1314,28 @@ def window(server, keep, editor, ready, quiet, failures):
         say("window.mouse.editor.click", now[2] == was[2].replace("fam", "faXm"), f"{now}; {said}")
         say("window.mouse.editor.drag", now[0] == "ha", f"{now}; {said}")
         shutil.rmtree(at, ignore_errors=True)
+    # The editor is killed. A second process of its own gives the terminal back then, and that must go well with what hollow does. When both
+    # are killed nobody does but hollow: the shell gets what is typed, neither a click nor Ctrl+U as text, and has its own screen.
+    both = "g=$(ps -A -o pid=,ppid=,args= | awk -v p=$$ '$2 == p && /--guard/ { print $1 }'); [ -n \"$g\" ] && kill -9 $g $$"
+    for name, kill in (("window.dead.editor", both), ("window.dead.editor.alone", "kill -9 $$")):
+        if not editor or not asked(name):
+            continue
+        at = place()
+        for x in ("home/tmp", "home/c", "home/s", "home/k"):
+            (at / x).mkdir()
+        shutil.copy(here / "notes.txt", at / "home" / "notes.txt")
+        (at / "home" / "y").write_text(f"(sleep 4; {kill} && : > dead) &\nexec \"$Y\" notes.txt\n")
+        # The terminal's own settings are the editor's still.
+        (at / "home" / "r").write_text("until [ -e dead ]; do sleep 0.05; done; sleep 0.5; stty sane; printf '\\033]2;ready\\007\\033[?1049$p\\033[?1004$p'; read -r x\n"
+                                       "printf '\\033]2;got %s\\007' \"$(printf %s \"$x\" | tr '\\033' '^')\"\n")
+        (at / "steps").write_text(laid(["limit 20000", "wait windows 1", "type sh y; . ./r\\n", "wait title ready",
+                                        "point 66 56", "click left", "type abc", "key ctrl+u", "type q\\n", "wait title got q",
+                                        "type . ./r\\n", "wait title ready", "pause 200", "type q\\n", "wait title got ^[?1049;2$y^[?1004;2$yq", ""]))
+        more = {"Y": str(editor.resolve()), "TMPDIR": f"{at}/home/tmp",
+                **{f"XDG_{x}_HOME": f"{at}/home/{y}" for x, y in (("CONFIG", "c"), ("STATE", "s"), ("CACHE", "k"))}}
+        said = scene_of(server, at, at / "home", {**variables(at), **more}, [program])
+        say(name, said.startswith("exit 0 "), said)
+        shutil.rmtree(at, ignore_errors=True)
     if not editor and not WANTED:
         print("NOTE the editor itself was not run in the window: it needs --editor PATH")
 
