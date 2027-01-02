@@ -1,0 +1,11 @@
+//! vt: whose modes are on, so that what a dead program left can be taken back. Nothing is yet.
+
+/// Whoever asked for a mode since this was said last is this job, or 0 for nobody who could die before the terminal.
+pub fn asked_by(mut t: Vt, job: int) {
+    arrange(mut t)
+}
+
+/// This job is dead: what it asked for and did not take back ends.
+pub fn disown(mut t: Vt, job: int) {
+    arrange(mut t)
+}
