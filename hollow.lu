@@ -244,6 +244,9 @@ struct Hollow {
     accent: int,
     // Whether hollow says something at the foot, until the next key.
     tells: bool,
+    // What the terminal heard since the program with the whole window died, until no more comes at once.
+    last_words: List[byte],
+    waits_for_more: bool,
     // The modifiers that are held, for what comes without them.
     modifiers: int,
     // What a touchpad scrolled and was less than a row, in 256ths of a pixel.
@@ -460,15 +463,51 @@ fn hear(mut h: Hollow) -> bool {
         h.program = NOBODY
         return false
     }
+    let whole = vt.owner_of_window(h.t)
+    if h.waits_for_more || whole != 0 && child.is_gone(whole) {
+        // It may have taken everything back with its last words, and those are all on their way.
+        for x in h.buf { (mut h.last_words).push(x) }
+        h.waits_for_more = true
+        if h.last_words.len > 2 * PIECE { hear_last_words(mut h) }
+        return n > 0
+    }
+    feed(mut h, n)
+    heard(mut h)
+    n > 0
+}
+
+// The program with the whole window is dead. If its last words do not leave the window, the shell has its screen back, and what
+// was heard meanwhile is heard again there, for most of it is the shell's.
+fn hear_last_words(mut h: Hollow) {
+    h.waits_for_more = false
+    (mut h.buf).reset()
+    for x in h.last_words { (mut h.buf).push(x) }
+    (mut h.last_words).reset()
+    let n = h.buf.len
+    let dead = vt.owner_of_window(h.t)
+    feed(mut h, n)
+    if dead != 0 && vt.owner_of_window(h.t) == dead {
+        let _once = vt.take_replies(mut h.t)
+        vt.disown(mut h.t, dead)
+        feed(mut h, n)
+    }
+    heard(mut h)
+}
+
+fn feed(mut h: Hollow, n: int) {
     var at = 0
     while at < n {
         at = vt.feed_update(mut h.t, h.buf, at, n)
         note(mut h)
         if at < n { draw(mut h) }
     }
+}
+
+// Who is in front now has asked for what was asked for, and gets the answers.
+fn heard(mut h: Hollow) {
+    if vt.was_asked(h.t) { vt.asked_by(mut h.t, child.job(h.c)) }
     let answers = vt.take_replies(mut h.t)
     send(mut h, answers)
-    n > 0
 }
 
 // ---- the window
@@ -857,6 +896,7 @@ fn bottom(mut h: Hollow) {
 }
 
 fn wheel(mut h: Hollow, m: horizon.PointerScroll) {
+    forget_dead(mut h)
     let told = mouse_free(h) && vt.wheel_is_told(h.t, h.modifiers)
     var rows = m.notches_y * NOTCH
     if rows == 0 {
@@ -916,6 +956,21 @@ fn mouse_free(h: Hollow) -> bool {
     !h.selects && !h.q.open && !h.finds
 }
 
+// A program that was killed has taken nothing back. What it asked for ends before anyone else is told of it.
+fn forget_dead(mut h: Hollow) {
+    if h.waits_for_more { return }
+    var last = 0
+    for what in 0..vt.ASKED {
+        let job = vt.owner(h.t, what)
+        if job == 0 || job == last { continue }
+        last = job
+        if child.is_gone(job) {
+            vt.disown(mut h.t, job)
+            note(mut h)
+        }
+    }
+}
+
 // What the terminal has to tell the program of the mouse, if there is anything.
 fn tell_mouse(mut h: Hollow) {
     let b = vt.take_replies(mut h.t)
@@ -943,7 +998,11 @@ fn point(mut h: Hollow, x: int, y: int) {
     if h.fit.rows > 0 {
         let free = mouse_free(h)
         vt.mouse_moved(mut h.t, row_there(h), col_there(h), h.modifiers, free)
-        tell_mouse(mut h)
+        let b = vt.take_replies(mut h.t)
+        if b.len > 0 {
+            forget_dead(mut h)
+            if vt.mouse(h.t).mode != 0 { send(mut h, b) }
+        }
     }
     if h.selects { select_there(mut h) }
 }
@@ -971,6 +1030,7 @@ fn step_on(mut h: Hollow) {
 
 fn button(mut h: Hollow, m: horizon.PointerButton) {
     if m.down { say_no_more(mut h) }
+    if m.down { forget_dead(mut h) }
     let marks = vt.has_marks(h.t)
     if (!m.down || mouse_free(h)) &&
         vt.mouse_button(mut h.t, row_there(h), col_there(h), m.button, m.down, m.modifiers) {
@@ -1435,6 +1495,7 @@ fn pressed(mut h: Hollow, m: horizon.KeyboardKey) {
     if h.paste.id != 0 && m.press == keys.PRESSED && held == keys.CTRL && m.symbol == SMALL_C {
         stop_paste(mut h)
     }
+    forget_dead(mut h)
     let on = vt.modes(h.t)
     let key = keys.Key {
         number: m.key,
@@ -1462,6 +1523,7 @@ fn focus(mut h: Hollow, gained: bool) {
     look_focused(mut h, gained)
     // Whatever was held is let go elsewhere.
     if !gained { (mut h.taken).reset() }
+    forget_dead(mut h)
     let on = vt.modes(h.t)
     if on.focus { send(mut h, keys.focus(gained)) }
 }
@@ -1606,7 +1668,7 @@ fn rest(mut h: Hollow) {
     if h.over { return }
     let now = time.monotonic_ns()
     // A copy that is not at its end and need not wait for the server has only given way to the rest.
-    let busy = h.searches || h.copies && !horizon.wants_write(h.k)
+    let busy = h.searches || h.waits_for_more || h.copies && !horizon.wants_write(h.k)
     // A window that is pulled larger and smaller keeps its memory. Hollow does not wake for this: what is over goes when something comes.
     if h.since >= 0 && now - h.since > SETTLED {
         paint.trim(mut h.canvas)
@@ -1645,6 +1707,9 @@ fn turn(mut h: Hollow) {
     if h.readable {
         h.readable = false
         let _some = hear(mut h)
+        type_out(mut h)
+    } else if h.waits_for_more {
+        hear_last_words(mut h)
         type_out(mut h)
     }
     still_runs(mut h)
@@ -1826,6 +1891,8 @@ fn show(
         q: ask.none(),
         accent: BLUE_DARK,
         tells: false,
+        last_words: List[byte](),
+        waits_for_more: false,
         modifiers: 0,
         crumbs: 0,
         out: List[byte](),
