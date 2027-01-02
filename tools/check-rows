@@ -1315,16 +1315,18 @@ def window(server, keep, editor, ready, quiet, failures):
         say("window.mouse.editor.drag", now[0] == "ha", f"{now}; {said}")
         shutil.rmtree(at, ignore_errors=True)
     if editor and asked("window.dead.editor"):
-        # The editor is killed and can take nothing back. After that the shell gets what is typed, and neither a click nor Ctrl+U as text.
+        # The editor is killed and can take nothing back. After that the shell gets what is typed, and neither a click nor Ctrl+U as text, and
+        # has its own screen.
         at = place()
         for x in ("home/tmp", "home/c", "home/s", "home/k"):
             (at / x).mkdir()
         shutil.copy(here / "notes.txt", at / "home" / "notes.txt")
         (at / "home" / "y").write_text("(sleep 4; kill -9 $$; : > dead) &\nexec \"$Y\" notes.txt\n")
-        (at / "home" / "r").write_text("until [ -e dead ]; do sleep 0.05; done; printf '\\033]2;ready\\007'; read -r x\n"
+        (at / "home" / "r").write_text("until [ -e dead ]; do sleep 0.05; done; printf '\\033]2;ready\\007\\033[?1049$p\\033[?1004$p'; read -r x\n"
                                        "printf '\\033]2;got %s\\007' \"$(printf %s \"$x\" | tr '\\033' '^')\"\n")
-        (at / "steps").write_text(laid(["limit 20000", "wait windows 1", "type sh y\\n", "pause 6000", "type . ./r\\n", "wait title ready",
-                                        "point 66 56", "click left", "type abc", "key ctrl+u", "type q\\n", "wait title got q", ""]))
+        (at / "steps").write_text(laid(["limit 20000", "wait windows 1", "type sh y; . ./r\\n", "wait title ready",
+                                        "point 66 56", "click left", "type abc", "key ctrl+u", "type q\\n", "wait title got q",
+                                        "type . ./r\\n", "wait title ready", "pause 200", "type q\\n", "wait title got ^[?1049;2$y^[?1004;2$yq", ""]))
         more = {"Y": str(editor.resolve()), "TMPDIR": f"{at}/home/tmp",
                 **{f"XDG_{x}_HOME": f"{at}/home/{y}" for x, y in (("CONFIG", "c"), ("STATE", "s"), ("CACHE", "k"))}}
         said = scene_of(server, at, at / "home", {**variables(at), **more}, [program])
