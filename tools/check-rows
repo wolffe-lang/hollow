@@ -42,6 +42,7 @@ import fcntl
 import hashlib
 import json
 import os
+import pty
 import re
 import runpy
 import shlex
@@ -1010,7 +1011,7 @@ def window(server, keep, editor, ready, quiet, failures):
         steps = ["limit 20000", "wait windows 1", "wait title shells 1", "down ctrl", "down shift", "down n", "pause 1500", "up n", "up shift",
                  "up ctrl", "wait windows 2", "wait title shells 2", "pause 300", "wait windows 2", "say held", "pause 1500", "close",
                  "wait windows 1", "pause 700", "say ended", "pause 1500", "key ctrl+shift+n", "wait windows 2", "wait title shells 3", "say first.ends", "wait exit 0", "pause 700",
-                 "wait windows 1", "say alone", "pause 1500", "close", "wait windows 0", ""]
+                 "wait windows 1", "say alone", "pause 1500", "type x\\n", "wait windows 0", ""]
         (at / "steps").write_text(laid(steps))
         host = subprocess.Popen([str(server), "--scenario", str(at / "steps"), str(at / "server"), "--", "hollow", "--history", "3", "-e",
                                  "/bin/sh", str(shell), "first"], cwd=at / "home", stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
@@ -1033,14 +1034,16 @@ def window(server, keep, editor, ready, quiet, failures):
                 (at / "gone").touch()
             if line == "held\n" and len(now) > 1:
                 pids = [int(x) for x in (now[0][1], now[1][1])]
-                seen["held"] = len(now), [os.getsid(x) for x in pids], state(now[1][1]), now
+                seen["held"] = len(now), [(os.getsid(x), os.getpgid(x)) for x in pids], state(now[1][1]), now
             elif line in ("ended\n", "alone\n"):
                 seen[line.strip()] = len(now), [state(x[1]) for x in now]
         host.wait()
         clock.cancel()
-        count, sessions, second, now = seen.get("held", (0, [0, 0], ("", []), []))
+        count, where, second, now = seen.get("held", (0, [(0, 0), (1, 0)], ("", []), []))
         got = f"{seen}; exit {host.returncode} {''.join(said)}"
-        say("window.new.opens", count == 2 and now[0][1] != now[1][1] and sessions[1] == int(now[1][1]) != sessions[0], got)
+        # The display server asks for a window's session to know which program it is of. Signals go to a group, and that is its own.
+        say("window.new.opens", count == 2 and now[0][1] != now[1][1] and where[0][0] == where[1][0]
+            and where[1][1] == int(now[1][1]) != where[0][1], got)
         say("window.new.with.the.history", second[1][1:] == ["--history", "3"], got)
         say("window.new.there", count > 1 and now[0][2] == now[1][2] == str(at / "home"), got)
         say("window.new.inherits.nothing", count > 1 and now[0][3] == now[1][3], got)
@@ -1048,6 +1051,65 @@ def window(server, keep, editor, ready, quiet, failures):
         say("window.new.ends", ended[0] == 2 and ended[1][0][0] != "" and ended[1][1][0] == "", got)
         alone_ = seen.get("alone", (0, []))
         say("window.new.survives", host.returncode == 0 and alone_[0] == 3 and alone_[1][0][0] == "" and alone_[1][2][0] != "", got)
+        shutil.rmtree(at, ignore_errors=True)
+
+    if asked("window.new.beside.a.terminal", "window.new.signals"):
+        # hollow started from a terminal: that is the terminal of the session, and so of the other windows too. What is sent to one window's
+        # group leaves the first alone; Ctrl+C there, and then the end of the terminal itself, end the first and not the third.
+        at = place()
+        shell = at / "shell"
+        shell.write_text("#!/bin/sh\necho $PPID >> ../shells\nprintf '\\033]2;shells %d\\007' $(wc -l < ../shells)\nread -r x\n")
+        shell.chmod(0o755)
+        (at / "steps").write_text("\n".join([
+            "limit 20000", "wait windows 1", "wait title shells 1", "key ctrl+shift+n", "wait title shells 2", "say one", "wait windows 1", "pause 500",
+            "key ctrl+shift+n", "wait title shells 3", "say two", "wait windows 1", "pause 500", "say three", "pause 1000", "wait windows 1",
+            "type x\\n", "wait windows 0", ""]))
+        host = subprocess.Popen([str(server), "--scenario", str(at / "steps"), str(at / "server")], cwd=at / "home", env=variables(at),
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        until((at / "server" / "display-1").exists)
+        first, outer = pty.fork()
+        if first == 0:
+            # Whoever runs the rows in the background has these ignored, and a program keeps that.
+            for x in (signal.SIGINT, signal.SIGQUIT, signal.SIGHUP):
+                signal.signal(x, signal.SIG_DFL)
+            os.chdir(at / "home")
+            os.execve(program, [str(program)], {**variables(at), "SHELL": str(shell), "HORIZON_SOCKET": str(at / "server" / "display-1")})
+        clock = threading.Timer(60, host.kill)
+        clock.start()
+        alive, said, ended = {}, [], []
+
+        def first_ended():
+            # It is this program's own, so once it has ended it is there until it is asked for.
+            if not ended:
+                ended.extend(x for x in [os.waitpid(first, os.WNOHANG)] if x[0])
+            return bool(ended)
+        for line in host.stdout:
+            said.append(line)
+            now = [int(x) for x in (at / "shells").read_text().split()] if (at / "shells").exists() else []
+            if line == "one\n":
+                if os.getpgid(now[1]) != os.getpgid(0):
+                    os.killpg(os.getpgid(now[1]), signal.SIGTERM)
+                until(lambda: not lives(now[1]))
+                time.sleep(0.3)
+                alive["one"] = [not first_ended(), lives(now[1])]
+            elif line == "two\n":
+                if not first_ended():
+                    os.write(outer, b"\x03")
+                until(first_ended)
+                alive["two"] = ended and ended[0][1], [lives(x) for x in now[1:]]
+            elif line == "three\n":
+                os.close(outer)
+                time.sleep(0.5)
+                alive["three"] = [lives(x) for x in now]
+        host.wait()
+        clock.cancel()
+        got = f"{alive}; exit {host.returncode} {''.join(said)}"
+        say("window.new.signals", alive.get("one") == [True, False], got)
+        say("window.new.beside.a.terminal", host.returncode == 0 and alive.get("two") == (signal.SIGINT, [False, True])
+            and alive.get("three") == [False, False, True], got)
+        if not first_ended():
+            os.kill(first, signal.SIGKILL)
+            os.waitpid(first, 0)
         shutil.rmtree(at, ignore_errors=True)
 
     if asked("window.where.*"):
