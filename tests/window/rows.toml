@@ -338,3 +338,240 @@ click left
 type q
 wait title heard ^[<0;5;3M^[<0;5;3m
 '''
+
+# What a program asked for and did not take back, since it was killed. The shell is at its prompt again, j is what was killed, and r says
+# in the title what the shell reads. The mouse is hollow's again.
+[[row]]
+name = "window.dead.mouse.click"
+run = ["-e", "/bin/sh", "-c", '''
+cat > j <<'E'
+printf '\033[?1000h\033[?1006h\033]2;on\007'; sleep 0.5; kill -9 $$
+E
+cat > r <<'E'
+printf '\033]2;ready\007'; read -r x; printf '\033]2;got %s\007' "$(printf %s "$x" | tr '\033' '^')"
+E
+exec /bin/sh -i''']
+steps = '''
+wait windows 1
+type sh j\n
+wait title on
+pause 1500
+type . ./r\n
+wait title ready
+point 39 80
+click left
+type q\n
+wait title got q
+'''
+
+[[row]]
+name = "window.dead.mouse.motion"
+run = ["-e", "/bin/sh", "-c", '''
+cat > j <<'E'
+printf '\033[?1003h\033[?1006h\033]2;on\007'; sleep 0.5; kill -9 $$
+E
+cat > r <<'E'
+printf '\033]2;ready\007'; read -r x; printf '\033]2;got %s\007' "$(printf %s "$x" | tr '\033' '^')"
+E
+exec /bin/sh -i''']
+steps = '''
+wait windows 1
+type sh j\n
+wait title on
+pause 1500
+type . ./r\n
+wait title ready
+point 39 80
+pause 100
+move 8 0
+pause 100
+type q\n
+wait title got q
+'''
+
+[[row]]
+name = "window.dead.mouse.wheel"
+run = ["-e", "/bin/sh", "-c", '''
+cat > j <<'E'
+printf '\033[?1000h\033[?1006h\033]2;on\007'; sleep 0.5; kill -9 $$
+E
+cat > r <<'E'
+printf '\033]2;ready\007'; read -r x; printf '\033]2;got %s\007' "$(printf %s "$x" | tr '\033' '^')"
+E
+exec /bin/sh -i''']
+steps = '''
+wait windows 1
+type sh j\n
+wait title on
+pause 1500
+type . ./r\n
+wait title ready
+point 39 80
+wheel 1
+type q\n
+wait title got q
+'''
+
+[[row]]
+name = "window.dead.mouse.in.another.shell"
+run = ["-e", "/bin/sh", "-c", '''
+cat > j <<'E'
+printf '\033[?1000h\033[?1006h\033]2;on\007'; sleep 0.5; kill -9 $$
+E
+cat > r <<'E'
+printf '\033]2;ready\007'; read -r x; printf '\033]2;got %s\007' "$(printf %s "$x" | tr '\033' '^')"
+E
+exec /bin/sh -i''']
+steps = '''
+wait windows 1
+type sh -i\n
+pause 300
+type sh j\n
+wait title on
+pause 1500
+type . ./r\n
+wait title ready
+point 39 80
+click left
+type q\n
+wait title got q
+'''
+
+# The forms of the keys too: with them Ctrl+U would be text, and would not take the line back.
+[[row]]
+name = "window.dead.keys"
+run = ["-e", "/bin/sh", "-c", '''
+cat > j <<'E'
+printf '\033[>5u\033]2;on\007'; sleep 0.5; kill -9 $$
+E
+cat > r <<'E'
+printf '\033]2;ready\007'; read -r x; printf '\033]2;got %s\007' "$(printf %s "$x" | tr '\033' '^')"
+E
+exec /bin/sh -i''']
+steps = '''
+wait windows 1
+type sh j\n
+wait title on
+pause 1500
+type . ./r\n
+wait title ready
+type abc
+key ctrl+u
+type q\n
+wait title got q
+'''
+
+# A limit: a program that asks on behalf of the shell and ends loses what it asked for.
+[[row]]
+name = "window.dead.helper"
+run = ["-e", "/bin/sh", "-c", '''
+cat > j <<'E'
+printf '\033[?1000h\033[?1006h\033]2;on\007'; sleep 0.5; exit 0
+E
+cat > r <<'E'
+printf '\033]2;ready\007'; read -r x; printf '\033]2;got %s\007' "$(printf %s "$x" | tr '\033' '^')"
+E
+exec /bin/sh -i''']
+steps = '''
+wait windows 1
+type sh j\n
+wait title on
+pause 1500
+type . ./r\n
+wait title ready
+point 39 80
+click left
+type q\n
+wait title got q
+'''
+
+# A limit: behind a program that still runs, as ssh does, nobody sees that another one died. This is so today; a row that changes says so.
+[[row]]
+name = "window.dead.far"
+run = ["-e", "/bin/sh", "-c", '''
+cat > j <<'E'
+printf '\033[?1000h\033[?1006h\033]2;on\007'; sleep 0.5; kill -9 $$
+E
+printf 'sh j; . ./r\n' > f
+cat > r <<'E'
+printf '\033]2;ready\007'; read -r x; printf '\033]2;got %s\007' "$(printf %s "$x" | tr '\033' '^')"
+E
+exec /bin/sh -i''']
+steps = '''
+wait windows 1
+type sh f\n
+wait title ready
+point 39 80
+click left
+type q\n
+wait title got ^[<0;5;3M^[<0;5;3mq
+'''
+
+# A limit: a program that is only stopped may go on, and keeps what it asked for.
+[[row]]
+name = "window.stopped.mouse"
+run = ["-e", "/bin/sh", "-c", '''
+cat > j <<'E'
+printf '\033[?1000h\033[?1006h\033]2;on\007'; sleep 0.5; kill -STOP $$
+E
+cat > r <<'E'
+printf '\033]2;ready\007'; read -r x; printf '\033]2;got %s\007' "$(printf %s "$x" | tr '\033' '^')"
+E
+exec /bin/sh -i''']
+steps = '''
+wait windows 1
+type sh j\n
+wait title on
+pause 1500
+type . ./r\n
+wait title ready
+point 39 80
+click left
+type q\n
+wait title got ^[<0;5;3M^[<0;5;3mq
+'''
+
+# What the shell itself asks for is its own.
+[[row]]
+name = "window.own.mouse"
+run = ["-e", "/bin/sh", "-c", '''
+cat > s <<'E'
+printf '\033[?1000h\033[?1006h'
+E
+cat > r <<'E'
+printf '\033]2;ready\007'; read -r x; printf '\033]2;got %s\007' "$(printf %s "$x" | tr '\033' '^')"
+E
+exec /bin/sh -i''']
+steps = '''
+wait windows 1
+type . ./s\n
+pause 300
+type . ./r\n
+wait title ready
+point 39 80
+click left
+type q\n
+wait title got ^[<0;5;3M^[<0;5;3mq
+'''
+
+[[row]]
+name = "window.own.keys"
+run = ["-e", "/bin/sh", "-c", '''
+cat > s <<'E'
+printf '\033[>5u'
+E
+cat > r <<'E'
+printf '\033]2;ready\007'; read -r x; printf '\033]2;got %s\007' "$(printf %s "$x" | tr '\033' '^')"
+E
+exec /bin/sh -i''']
+steps = '''
+wait windows 1
+type . ./s\n
+pause 300
+type . ./r\n
+wait title ready
+type abc
+key ctrl+u
+type q\n
+wait title got abc^[[117;5uq
+'''
