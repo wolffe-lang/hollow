@@ -165,14 +165,15 @@ fn open_terminal() -> term.Pty ! {io} {
 }
 
 // In the forked child: take the terminal, put the signals back, and exec.
-/// Start `argv` as if nobody had: in a session of its own, with this process's variables and directory, and with
-/// nothing to read from or write to. When it ends, `ended` clears it away.
+/// Start `argv` beside this process: with its variables and directory, and with nothing to read from or write to. It stays in the
+/// session, by which the display server knows what program a window is of, and has a group of its own, so that no signal to this
+/// process's group reaches it. When it ends, `ended` clears it away.
 pub fn apart(argv: List[str]) -> () ! StartErrors {
     let nothing = fs.open_append("/dev/null") else |_| { return io }
     var c = process.from_argv(argv)
     process.set_stdout(mut c, nothing)
     process.set_stderr(mut c, nothing)
-    let _child = process.start_session(c, 0) else |e| {
+    let _child = process.start_job(c, 0, 0) else |e| {
         fs.close(take nothing) else |_| {}
         match e {
             not_found => { return not_found },

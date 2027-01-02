@@ -1641,12 +1641,20 @@ family = "window"
 red = ["window.new.with.the.history"]
 
 [[plant]]
-name = "open another window in the session of this one"
+name = "open another window in a session of its own"
 file = "child/child.lu"
 within = "pub fn apart("
-edits = [["process.start_session(c, 0)", "process.start(c)"]]
+edits = [["process.start_job(c, 0, 0)", "process.start_session(c, 0)"]]
 family = "window"
 red = ["window.new.opens"]
+
+[[plant]]
+name = "open another window in the group of this one"
+file = "child/child.lu"
+within = "pub fn apart("
+edits = [["process.start_job(c, 0, 0)", "process.start_job(c, -1, 0)"]]
+family = "window"
+red = ["window.new.opens", "window.new.signals", "window.new.beside.a.terminal"]
 
 # The rows of the strip open another window to take the keyboard, and close it. No window is left for those that come after.
 [[plant]]
