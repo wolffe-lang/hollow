@@ -45,6 +45,7 @@ pub struct Vt {
     reach: List[int],
     marks: Marks,
     mouse: Mouse,
+    owners: Owners,
     search: Search,
     // The line that lies over a row of the view, or -1.
     cover: List[Cell],
@@ -180,6 +181,7 @@ pub fn new(rows: int, cols: int, theme: Theme) -> Vt {
         reach: numbers_of(2 * rows, 0),
         marks: no_marks(),
         mouse: no_mouse(),
+        owners: no_owners(),
         search: no_search(),
         cover: List[Cell](),
         cover_row: -1,
