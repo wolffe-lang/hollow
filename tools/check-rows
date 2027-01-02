@@ -1314,6 +1314,22 @@ def window(server, keep, editor, ready, quiet, failures):
         say("window.mouse.editor.click", now[2] == was[2].replace("fam", "faXm"), f"{now}; {said}")
         say("window.mouse.editor.drag", now[0] == "ha", f"{now}; {said}")
         shutil.rmtree(at, ignore_errors=True)
+    if editor and asked("window.dead.editor"):
+        # The editor is killed and can take nothing back. After that the shell gets what is typed, and neither a click nor Ctrl+U as text.
+        at = place()
+        for x in ("home/tmp", "home/c", "home/s", "home/k"):
+            (at / x).mkdir()
+        shutil.copy(here / "notes.txt", at / "home" / "notes.txt")
+        (at / "home" / "y").write_text("(sleep 4; kill -9 $$; : > dead) &\nexec \"$Y\" notes.txt\n")
+        (at / "home" / "r").write_text("until [ -e dead ]; do sleep 0.05; done; printf '\\033]2;ready\\007'; read -r x\n"
+                                       "printf '\\033]2;got %s\\007' \"$(printf %s \"$x\" | tr '\\033' '^')\"\n")
+        (at / "steps").write_text(laid(["limit 20000", "wait windows 1", "type sh y\\n", "pause 6000", "type . ./r\\n", "wait title ready",
+                                        "point 66 56", "click left", "type abc", "key ctrl+u", "type q\\n", "wait title got q", ""]))
+        more = {"Y": str(editor.resolve()), "TMPDIR": f"{at}/home/tmp",
+                **{f"XDG_{x}_HOME": f"{at}/home/{y}" for x, y in (("CONFIG", "c"), ("STATE", "s"), ("CACHE", "k"))}}
+        said = scene_of(server, at, at / "home", {**variables(at), **more}, [program])
+        say("window.dead.editor", said.startswith("exit 0 "), said)
+        shutil.rmtree(at, ignore_errors=True)
     if not editor and not WANTED:
         print("NOTE the editor itself was not run in the window: it needs --editor PATH")
 
