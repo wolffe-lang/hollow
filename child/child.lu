@@ -232,6 +232,16 @@ pub fn job(c: Child) -> int {
     if front <= 0 || leads(c, front) then 0 else front
 }
 
+/// Whether nothing of this group is there any more. One that is only stopped is there.
+pub fn is_gone(group: int) -> bool {
+    var gone = false
+    signal.send_group(process.Group { id: group }, 0) else |e| match e {
+        not_found => { gone = true },
+        _ => {},
+    }
+    gone
+}
+
 /// What the process that leads this group is called, or nothing where the system has no cheap way to say.
 pub fn job_name(group: int) -> str {
     text_of("/proc/{group}/comm").trim()
