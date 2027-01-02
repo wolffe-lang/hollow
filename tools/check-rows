@@ -1296,7 +1296,25 @@ def window(server, keep, editor, ready, quiet, failures):
         say("window.editor.saves", (at / "work" / "notes.txt").read_bytes() == (here / "saved").read_bytes(),
             "the saved file is not tests/session/saved")
         shutil.rmtree(at, ignore_errors=True)
-    elif not editor and not WANTED:
+    if editor and asked("window.mouse.editor.*"):
+        # The mouse in the editor itself. A click on the m of family puts the cursor there, so what is typed next lands before the m. Then
+        # a drag from the first letter of alpha to its h selects what lies between, and ctrl+x cuts it. The saved file shows both.
+        at = place()
+        for x in ("work", "home/tmp", "home/c", "home/s", "home/k"):
+            (at / x).mkdir()
+        shutil.copy(here / "notes.txt", at / "work" / "notes.txt")
+        (at / "steps").write_text(laid(["limit 20000", "wait windows 1", "resize 640 384", "wait size 640 384", "pause 3000",
+                                        "point 66 56", "click left", "pause 300", "key i", "type X", "key escape", "pause 900",
+                                        "point 50 24", "press left", "point 58 24", "pause 100", "point 74 24", "pause 100", "release left",
+                                        "pause 300", "key ctrl+x", "key escape", "type :w\\n", "pause 900", "type :q\\n", "wait exit 0", ""]))
+        more = {"TMPDIR": f"{at}/home/tmp", **{f"XDG_{x}_HOME": f"{at}/home/{y}" for x, y in (("CONFIG", "c"), ("STATE", "s"), ("CACHE", "k"))}}
+        script = "until [ \"$(stty size)\" = '24 80' ]; do sleep 0.05; done; exec \"$0\" notes.txt"
+        said = scene_of(server, at, at / "work", {**variables(at), **more}, [program, "-e", "/bin/sh", "-c", script, editor.resolve()])
+        was, now = ((x / "notes.txt").read_text().split("\n") for x in (here, at / "work"))
+        say("window.mouse.editor.click", now[2] == was[2].replace("fam", "faXm"), f"{now}; {said}")
+        say("window.mouse.editor.drag", now[0] == "ha", f"{now}; {said}")
+        shutil.rmtree(at, ignore_errors=True)
+    if not editor and not WANTED:
         print("NOTE the editor itself was not run in the window: it needs --editor PATH")
 
     def alone(*args, env=None):

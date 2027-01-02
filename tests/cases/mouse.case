@@ -1,0 +1,617 @@
+# What a program is told of the mouse: Mouse Tracking in XTerm Control Sequences. Places in the steps are from 0, in the reports from 1.
+
+case mouse.nobody.asked
+hold 1 2 left
+let 1 2 left
+move 1 3
+towards 1 3 1
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+not told hold
+not told let
+not told towards
+end
+
+case mouse.press.and.release
+covers MODE ?1000
+covers MODE ?1006
+in \e[?1000h\e[?1006h
+hold 1 2 left
+let 1 2 left
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+modes mouse=1000 sgr
+reply \e[<0;3;2M\e[<0;3;2m
+end
+
+case mouse.buttons
+in \e[?1000h\e[?1006h
+hold 0 0 middle
+let 0 0 middle
+hold 0 0 right
+let 0 0 right
+hold 0 0 back
+let 0 0 back
+hold 0 0 forward
+let 0 0 forward
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+modes mouse=1000 sgr
+reply \e[<1;1;1M\e[<1;1;1m\e[<2;1;1M\e[<2;1;1m\e[<128;1;1M\e[<128;1;1m\e[<129;1;1M\e[<129;1;1m
+end
+
+case mouse.modifiers
+in \e[?1000h\e[?1006h
+hold 0 0 left ctrl
+let 0 0 left alt
+hold 0 0 left ctrl alt super
+let 0 0 left
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+modes mouse=1000 sgr
+reply \e[<16;1;1M\e[<8;1;1m\e[<24;1;1M\e[<0;1;1m
+end
+
+# 32 is added to each number, and a release does not say of which button.
+case mouse.bytes
+covers MODE ?1000
+in \e[?1000h
+hold 1 2 left
+let 1 2 left
+hold 1 2 right ctrl
+let 1 2 right ctrl
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+modes mouse=1000
+reply \e[M\s#"\e[M##"\e[M2#"\e[M3#"
+end
+
+# 128 and 32 are A0.
+case mouse.bytes.side.buttons
+in \e[?1000h
+hold 0 0 back
+let 0 0 back
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+modes mouse=1000
+reply \e[M\xA0!!\e[M#!!
+end
+
+case mouse.bytes.wheel
+in \e[?1000h
+away 0 0 1
+towards 0 0 1
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+modes mouse=1000
+reply \e[M`!!\e[Ma!!
+end
+
+# The largest numbers there are: 129 and 24, then also 4 and 32, and 32 for the form.
+case mouse.bytes.highest
+in \e[?1002h
+hold 0 0 forward ctrl alt
+move 0 1 shift ctrl alt
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+modes mouse=1002
+reply \e[M\xB9!!\e[M\xDD"!
+end
+
+# 223 is the last place that fits into a byte. Nothing is said of one beyond it.
+case mouse.bytes.far
+size 1 224
+in \e[?1000h
+hold 0 222 left
+let 0 223 left
+want
+|                                                                                                                                                                                                                                |
+cursor 1 1
+modes mouse=1000
+reply \e[M\s\xFF!
+end
+
+case mouse.far
+size 1 224
+in \e[?1000h\e[?1006h
+hold 0 223 left
+want
+|                                                                                                                                                                                                                                |
+cursor 1 1
+modes mouse=1000 sgr
+reply \e[<0;224;1M
+end
+
+case mouse.form.off
+covers MODE ?1006
+in \e[?1000h\e[?1006h
+in \e[?1006l
+hold 0 0 left
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+modes mouse=1000
+reply \e[M\s!!
+end
+
+case mouse.wheel
+in \e[?1000h\e[?1006h
+away 1 2 1
+towards 1 2 3
+towards 1 2 1 ctrl alt
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+modes mouse=1000 sgr
+reply \e[<64;3;2M\e[<65;3;2M\e[<65;3;2M\e[<65;3;2M\e[<89;3;2M
+end
+
+case mouse.clicks.only
+covers MODE ?1000
+in \e[?1000h\e[?1006h
+move 0 1
+hold 0 1 left
+move 0 2
+let 0 2 left
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+modes mouse=1000 sgr
+reply \e[<0;2;1M\e[<0;3;1m
+end
+
+# Only another cell is told, and only while a button is down.
+case mouse.drag
+covers MODE ?1002
+in \e[?1002h\e[?1006h
+move 0 1
+hold 0 1 left
+move 0 1
+move 0 2
+move 0 2
+move 1 2 alt
+let 1 2 left
+move 3 3
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+modes mouse=1002 sgr
+reply \e[<0;2;1M\e[<32;3;1M\e[<40;3;2M\e[<0;3;2m
+end
+
+case mouse.drag.bytes
+covers MODE ?1002
+in \e[?1002h
+hold 0 1 left
+move 0 2
+let 0 2 left
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+modes mouse=1002
+reply \e[M\s"!\e[M@#!\e[M##!
+end
+
+case mouse.drag.lowest.button
+in \e[?1002h\e[?1006h
+hold 0 0 right
+hold 0 0 middle
+move 0 1
+let 0 1 middle
+move 0 2
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+modes mouse=1002 sgr
+reply \e[<2;1;1M\e[<1;1;1M\e[<33;2;1M\e[<1;2;1m\e[<34;3;1M
+end
+
+case mouse.motion
+covers MODE ?1003
+in \e[?1003h\e[?1006h
+move 0 1
+move 0 1
+move 0 2 ctrl
+hold 0 2 left
+move 0 3
+let 0 3 left
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+modes mouse=1003 sgr
+reply \e[<35;2;1M\e[<51;3;1M\e[<0;3;1M\e[<32;4;1M\e[<0;4;1m
+end
+
+# What hollow uses itself is not told, and neither is the place again when it is over.
+case mouse.motion.elsewhere
+in \e[?1003h\e[?1006h
+busy 0 1
+move 0 1
+move 0 2 shift
+move 0 3
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+modes mouse=1003 sgr
+reply \e[<35;4;1M
+end
+
+case mouse.oldest
+covers MODE ?9
+in \e[?9h
+hold 1 2 right ctrl
+move 1 3
+let 1 3 right
+away 1 3 1
+hold 1 3 back
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+modes mouse=9
+reply \e[M"#"
+not told away
+not told hold
+end
+
+case mouse.oldest.with.the.newer.form
+covers MODE ?9
+in \e[?9h\e[?1006h
+hold 1 2 middle
+let 1 2 middle
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+modes mouse=9 sgr
+reply \e[<1;3;2M
+end
+
+case mouse.last.mode.counts
+covers MODE ?1000
+covers MODE ?1003
+in \e[?1000h\e[?1006h\e[?1003h
+in \e[?1000l
+move 0 1
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+modes mouse=1003 sgr
+reply \e[<35;2;1M
+end
+
+case mouse.off
+in \e[?1000h\e[?1006h
+in \e[?1000l
+hold 0 0 left
+let 0 0 left
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+modes sgr
+not told hold
+not told let
+end
+
+# Who got the press gets the release, or nobody does.
+case mouse.off.while.held
+in \e[?1002h\e[?1006h
+hold 0 0 left
+in \e[?1002l
+move 0 1
+let 0 1 left
+hold 0 1 left
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+modes sgr
+reply \e[<0;1;1M
+not told hold
+end
+
+# yew does this when it opens a menu.
+case mouse.another.mode.while.held
+in \e[?1002h\e[?1006h
+hold 0 0 left
+in \e[?1002l\e[?1003h
+move 0 1
+let 0 1 left
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+modes mouse=1003 sgr
+reply \e[<0;1;1M\e[<32;2;1M\e[<0;2;1m
+end
+
+case mouse.asked.while.held
+hold 0 0 left
+in \e[?1002h\e[?1006h
+move 0 1
+let 0 1 left
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+modes mouse=1002 sgr
+not told hold
+not told let
+end
+
+case mouse.shift
+in \e[?1003h\e[?1006h
+hold 0 0 left shift
+let 0 0 left shift
+towards 0 0 1 shift alt
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+modes mouse=1003 sgr
+not told hold
+not told let
+not told towards
+end
+
+case mouse.shift.let.go.meanwhile
+in \e[?1002h\e[?1006h
+hold 0 0 left
+move 0 1 shift
+let 0 1 left shift
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+modes mouse=1002 sgr
+reply \e[<0;1;1M\e[<36;2;1M\e[<4;2;1m
+end
+
+case mouse.shift.asked.for
+covers CSI >s
+in \e[?1003h\e[?1006h
+in \e[>1s
+hold 0 0 left shift
+let 0 0 left shift
+towards 0 0 1 shift
+move 0 1 shift
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+modes mouse=1003 sgr shift
+reply \e[<4;1;1M\e[<4;1;1m\e[<69;1;1M\e[<39;2;1M
+end
+
+# The way back to hollow's own selection that no program can take.
+case mouse.shift.and.ctrl
+in \e[?1003h\e[?1006h
+in \e[>1s
+hold 0 0 left shift ctrl
+let 0 0 left
+away 0 0 1 shift ctrl
+move 0 1 shift ctrl
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+modes mouse=1003 sgr shift
+not told hold
+not told let
+not told away
+end
+
+case mouse.shift.given.back
+covers CSI >s
+in \e[?1000h\e[?1006h
+in \e[>1s\e[>0s
+hold 0 0 left shift
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+modes mouse=1000 sgr
+not told hold
+end
+
+case mouse.shift.usual
+covers CSI >s
+in \e[?1000h\e[?1006h
+in \e[>1s\e[>s
+hold 0 0 left shift
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+modes mouse=1000 sgr
+not told hold
+end
+
+case mouse.shift.disallowed
+covers CSI >s
+in \e[?1000h\e[?1006h
+in \e[>2s\e[>3s
+hold 0 0 left shift
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+modes mouse=1000 sgr
+not told hold
+end
+
+# What is seen is not the program's screen.
+case mouse.view.above
+in \e[?1003h\e[?1006h
+in 1\r\n2\r\n3\r\n4\r\n5
+up 1
+hold 0 0 left
+towards 0 0 1
+move 0 1
+want
+|1         |
+|2         |
+|3         |
+|4         |
+cursor 4 2
+above 1
+modes mouse=1003 sgr
+not told hold
+not told towards
+end
+
+case mouse.press.ends.the.selection
+in word
+words 0 1
+release
+in \e[?1000h\e[?1006h
+hold 1 0 left
+want
+|word      |
+|          |
+|          |
+|          |
+cursor 1 5
+modes mouse=1000 sgr
+reply \e[<0;1;2M
+end
+
+case mouse.soft.reset
+covers CSI !p
+in \e[?1003h\e[?1006h
+in \e[>1s\e[!p
+hold 0 0 left
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+not told hold
+end
+
+case mouse.full.reset
+covers ESC c
+in \e[?1003h\e[?1006h
+in \e[>1s\ec
+hold 0 0 left
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+not told hold
+end
+
+case mouse.modes.are.told
+covers CSI ?$p
+in \e[?1000h\e[?1002h\e[?1006h\e[?9$p\e[?1000$p\e[?1002$p\e[?1003$p\e[?1006$p
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+modes mouse=1002 sgr
+reply \e[?9;2$y\e[?1000;2$y\e[?1002;1$y\e[?1003;2$y\e[?1006;1$y
+end
+
+case mouse.refused.modes
+in \e[?1000h\e[?1006h\e[?1001h\e[?1005h\e[?1015h\e[?1016h\e[?1001$p\e[?1005$p\e[?1015$p\e[?1016$p
+hold 0 0 left
+want
+|          |
+|          |
+|          |
+|          |
+cursor 1 1
+modes mouse=1000 sgr
+reply \e[?1001;0$y\e[?1005;0$y\e[?1015;0$y\e[?1016;0$y\e[<0;1;1M
+end

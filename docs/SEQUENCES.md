@@ -18,13 +18,28 @@ a choice.
 | Character sets | `ESC ( B`, `ESC ( 0`, `ESC ) B`, `ESC ) 0`. Any other set reads as ASCII |
 | Attributes | `CSI ... m` with 0 to 5, 7, 8, 9, 21 to 25, 27, 28, 29, 53, 55, and `4:0` to `4:5` |
 | Colours | `CSI ... m` with 30 to 37, 39, 40 to 47, 49, 90 to 97, 100 to 107; 38, 48 and 58 (underline) followed by `;5;n`, `;2;r;g;b`, `:5:n`, `:2:r:g:b` or `:2::r:g:b`; 59 |
-| Modes | `CSI 4 h`; `CSI ? n h` with 1, 5, 6, 7, 25, 47, 66, 1004, 1047, 1048, 1049, 2004, 2026; `l` turns them off. `ESC =`, `ESC >` |
+| Modes | `CSI 4 h`; `CSI ? n h` with 1, 5, 6, 7, 9, 25, 47, 66, 1000, 1002, 1003, 1004, 1006, 1047, 1048, 1049, 2004, 2026; `l` turns them off. `ESC =`, `ESC >` |
+| Shift with the mouse | `CSI > 1 s` asks for it, `CSI > 0 s` gives it back |
 | Cursor shape | `CSI n SP q`, 0 to 6. The blinking shapes are shown steady |
 | Keyboard | `CSI ? u`, `CSI > flags u`, `CSI < n u`, `CSI = flags ; how u`, with flags 1, 2, 4 and 8 |
 | Reset | `ESC c`, `CSI ! p`; test pattern `ESC # 8` |
 | Title | `OSC 0` and `OSC 2` |
 | Directory | `OSC 7` with `file://HOST/PATH`, which only says where another window begins, if the host is this one |
 | Colours of the window | `OSC 4`, `10`, `11`, `12` with `#rrggbb` or `rgb:r/g/b`; back with `OSC 104`, `110`, `111`, `112` |
+
+## The mouse
+
+| Mode | What a program is told |
+|---|---|
+| 9 | presses of the left, middle and right button, without what is held |
+| 1000 | presses, releases and the wheel |
+| 1002 | also that the mouse came to another cell while a button is down |
+| 1003 | also that it did with none down |
+| 1006 | all this as `CSI < button ; column ; row M`, with `m` for a release. Without it as `CSI M` and three bytes, which reach to column and row 223 |
+
+Of the first four the last one set counts. Buttons are 0, 1 and 2 for left, middle and right, 64 and 65 for the wheel, 128 and 129 for back
+and forward; a motion adds 32, Shift 4, Alt 8 and Ctrl 16. A notch is one report; of a touchpad, as much as moves hollow's own view as
+far. `CSI ! p` and `ESC c` end these modes. The end of a program does not, since a terminal is not told whose they were.
 
 ## Questions
 
@@ -44,7 +59,8 @@ No answer contains text that a program chose.
 ## In the terminfo entry, and without effect
 
 Printing (`CSI i`, `CSI 4 i`, `CSI 5 i`), memory lock (`ESC l`, `ESC m`), eight-bit input (mode 1034), 132 columns (mode 3), and a
-program setting the clipboard (`OSC 52`). Reports of the mouse come later. A blinking cursor (mode 12) is accepted and stays steady.
+program setting the clipboard (`OSC 52`). Of the mouse, highlighting (mode 1001), the forms 1005, 1015 and 1016, and arrow keys
+for the wheel (mode 1007). A blinking cursor (mode 12) is accepted and stays steady.
 
 ## Bounds
 

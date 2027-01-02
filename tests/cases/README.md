@@ -31,10 +31,21 @@ After `want` comes the whole state in one fixed form, and **anything not written
 | `cursor ROW COL` | always. Then `wrap` (the next character wraps), `hidden`, `shape N` |
 | `above N` | when the view shows N rows that left the screen. `up N` and `down N` move it |
 | `marked ROW:FROM-TO ...` | when something is selected, and `text ...`, what one would get |
-| `modes ...` | when any is not at its start: `alt appcursor keypad reverse origin nowrap insert focus paste sync keys=N` |
+| `modes ...` | when any is not at its start: `alt appcursor keypad reverse origin nowrap insert focus paste sync mouse=N sgr shift keys=N` |
 | `title ...` | when one was set |
 | `place ...` | when a directory on the host `here` was named |
 | `colour NAME #rrggbb` | when a program changed one: `fg`, `bg`, `cursor` or a number |
 | `reply ...` | when hollow answered |
+
+These lines are the mouse over a cell, for the program. Row and column are from 0; then a button (`left`, `right`, `middle`, `back`,
+`forward`) or how many notches, and what is held of `shift`, `ctrl`, `alt` and `super`:
+
+| Line | What happens |
+|---|---|
+| `hold 1 2 left ctrl`, `let 1 2 left` | a button goes down, and up |
+| `move 1 3 alt` | the mouse comes to a cell. `busy 1 3` the same while it selects text or is over a line of hollow's own |
+| `away 1 2 1`, `towards 1 2 3` | the wheel turns away from the user, or towards them |
+
+What the program is told is in `reply`. Of a button or a turn of the wheel that it does not get, the state ends with `not told hold`.
 
 Each case is run whole, one byte at a time, and cut in two at every place. The result must be the same.

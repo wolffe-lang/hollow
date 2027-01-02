@@ -244,6 +244,8 @@ struct Hollow {
     accent: int,
     // Whether hollow says something at the foot, until the next key.
     tells: bool,
+    // The modifiers that are held, for what comes without them.
+    modifiers: int,
     // What a touchpad scrolled and was less than a row, in 256ths of a pixel.
     crumbs: int,
     out: List[byte],
@@ -855,16 +857,23 @@ fn bottom(mut h: Hollow) {
 }
 
 fn wheel(mut h: Hollow, m: horizon.PointerScroll) {
-    if m.notches_y != 0 {
-        scroll(mut h, -m.notches_y * NOTCH)
+    let told = mouse_free(h) && vt.wheel_is_told(h.t, h.modifiers)
+    var rows = m.notches_y * NOTCH
+    if rows == 0 {
+        h.crumbs += m.y
+        let row = cell_high(h) * 256
+        // The program is told of whole notches only.
+        let least = if told then NOTCH else 1
+        rows = h.crumbs / (row * least) * least
+        if rows == 0 { return }
+        h.crumbs -= rows * row
+    }
+    if !told {
+        scroll(mut h, -rows)
         return
     }
-    h.crumbs += m.y
-    let row = cell_high(h) * 256
-    let rows = h.crumbs / row
-    if rows == 0 { return }
-    h.crumbs -= rows * row
-    scroll(mut h, -rows)
+    let _told = vt.mouse_wheel(mut h.t, row_there(h), col_there(h), rows / NOTCH, h.modifiers)
+    tell_mouse(mut h)
 }
 
 // The four keys that move the view, on the main screen only. A program that has the whole window
@@ -896,6 +905,23 @@ fn row_there(h: Hollow) -> int {
     if row >= h.fit.rows then h.fit.rows - 1 else row
 }
 
+// The column of cells under it.
+fn col_there(h: Hollow) -> int {
+    let col = if h.mouse_x < h.fit.left then 0 else (h.mouse_x - h.fit.left) / cell_wide(h)
+    if col >= h.fit.cols then h.fit.cols - 1 else col
+}
+
+// Whether the mouse may be the program's: it is not while hollow selects, or has a line of its own over the program's.
+fn mouse_free(h: Hollow) -> bool {
+    !h.selects && !h.q.open && !h.finds
+}
+
+// What the terminal has to tell the program of the mouse, if there is anything.
+fn tell_mouse(mut h: Hollow) {
+    let b = vt.take_replies(mut h.t)
+    if b.len > 0 { send(mut h, b) }
+}
+
 // How many halves of cells there are left of it.
 fn half_there(h: Hollow) -> int {
     let half = if h.mouse_x < h.fit.left then 0 else (h.mouse_x - h.fit.left) * 2 / cell_wide(h)
@@ -914,6 +940,11 @@ fn below(h: Hollow) -> bool {
 fn point(mut h: Hollow, x: int, y: int) {
     h.mouse_x = x / 256
     h.mouse_y = if y < 0 then (y - 255) / 256 else y / 256
+    if h.fit.rows > 0 {
+        let free = mouse_free(h)
+        vt.mouse_moved(mut h.t, row_there(h), col_there(h), h.modifiers, free)
+        tell_mouse(mut h)
+    }
     if h.selects { select_there(mut h) }
 }
 
@@ -940,6 +971,13 @@ fn step_on(mut h: Hollow) {
 
 fn button(mut h: Hollow, m: horizon.PointerButton) {
     if m.down { say_no_more(mut h) }
+    let marks = vt.has_marks(h.t)
+    if (!m.down || mouse_free(h)) &&
+        vt.mouse_button(mut h.t, row_there(h), col_there(h), m.button, m.down, m.modifiers) {
+        tell_mouse(mut h)
+        if marks && m.down { note(mut h) }
+        return
+    }
     if m.button != horizon.BUTTON_LEFT { return }
     if h.q.open {
         let which = answer_under(h)
@@ -969,7 +1007,9 @@ fn button(mut h: Hollow, m: horizon.PointerButton) {
     h.where_clicked = cell
     h.selects = true
     vt.arrange(mut h.t)
-    if m.modifiers & keys.SHIFT + keys.CTRL + keys.ALT + keys.SUPER == keys.SHIFT {
+    // For a program with the mouse, Shift was the way to get here.
+    if m.modifiers & keys.SHIFT + keys.CTRL + keys.ALT + keys.SUPER == keys.SHIFT &&
+        vt.mouse(h.t).mode == 0 {
         vt.extend(mut h.t, row, half)
     } else {
         vt.press(mut h.t, row, half, h.clicks)
@@ -1483,9 +1523,15 @@ fn heed(mut h: Hollow, e: horizon.Event) {
         if m.why == horizon.ENDED_WHY_NO_MEMORY {
             say(mut h, "not all of it was pasted: the machine is short of memory", NOT_PASTED)
         }
+    } else if e.kind == horizon.KEYBOARD_MODIFIERS {
+        let m = horizon.as_keyboard_modifiers(e) else return
+        h.modifiers = m.modifiers
     } else if e.kind == horizon.KEYBOARD_ENTER {
+        let m = horizon.as_keyboard_enter(e) else return
+        h.modifiers = m.modifiers
         focus(mut h, true)
     } else if e.kind == horizon.KEYBOARD_LEAVE {
+        h.modifiers = 0
         focus(mut h, false)
     } else if e.kind == horizon.DESK_LOOK {
         let m = horizon.as_desk_look(e) else return
@@ -1780,6 +1826,7 @@ fn show(
         q: ask.none(),
         accent: BLUE_DARK,
         tells: false,
+        modifiers: 0,
         crumbs: 0,
         out: List[byte](),
         sent: 0,

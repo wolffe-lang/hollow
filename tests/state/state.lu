@@ -47,6 +47,8 @@ fn letter(i: int) -> str {
 /// Bytes as the case files write them.
 pub fn written(b: List[byte]) -> str {
     let digits = "0123456789ABCDEF"
+    // The oldest reports of the mouse hold bytes that are no text.
+    let is_text = b.len == 0 || (str_from_utf8(copy b) else "") != ""
     var out = List[byte]()
     for x in b {
         let c = x as int
@@ -63,7 +65,7 @@ pub fn written(b: List[byte]) -> str {
         }
         if short != "" {
             for y in short.bytes() { (mut out).push(y) }
-        } else if c < 32 || c == 127 {
+        } else if c < 32 || c == 127 || c > 127 && !is_text {
             for y in ("\\x" + digits[c / 16..c / 16 + 1] + digits[c % 16..c % 16 + 1]).bytes() {
                 (mut out).push(y)
             }
@@ -142,6 +144,10 @@ pub fn lines(mut t: vt.Vt, replies: List[byte]) -> str {
     if m.focus { on = on + " focus" }
     if m.paste { on = on + " paste" }
     if m.sync { on = on + " sync" }
+    let mouse = vt.mouse(t)
+    if mouse.mode != 0 { on = on + " mouse={mouse.mode}" }
+    if mouse.sgr { on = on + " sgr" }
+    if mouse.shift { on = on + " shift" }
     if m.keys != 0 { on = on + " keys={m.keys}" }
     if on != "" { out = out + "modes" + on + "\n" }
     let title = vt.title(t)

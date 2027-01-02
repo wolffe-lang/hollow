@@ -227,3 +227,114 @@ run = ["-e", "/bin/sh", "-c", "stty raw -echo; yes x | head -n 15000 | sed 's/x/
 steps = '''
 wait title done
 '''
+
+# The mouse, for a program that asks for it. It says in the title all that it was sent up to a q. The cells begin at 3 40 and are 8 by 16,
+# so 39 80 is in the fifth column of the third row.
+[[row]]
+name = "window.mouse.click"
+run = ["-e", "/bin/sh", "-c", "stty raw -echo; printf '\\033[?1000h\\033[?1006h\\033]2;ready\\007'; k=; while c=$(dd bs=1 count=1 2>/dev/null); [ \"$c\" != q ]; do k=\"$k$c\"; done; printf '\\033]2;heard %s\\007' \"$(printf %s \"$k\" | tr '\\033' '^')\"; sleep 9"]
+steps = '''
+wait title ready
+point 39 80
+click left
+down ctrl
+click right
+up ctrl
+type q
+wait title heard ^[<0;5;3M^[<0;5;3m^[<18;5;3M^[<18;5;3m
+'''
+
+[[row]]
+name = "window.mouse.drag"
+run = ["-e", "/bin/sh", "-c", "stty raw -echo; printf '\\033[?1002h\\033[?1006h\\033]2;ready\\007'; k=; while c=$(dd bs=1 count=1 2>/dev/null); [ \"$c\" != q ]; do k=\"$k$c\"; done; printf '\\033]2;heard %s\\007' \"$(printf %s \"$k\" | tr '\\033' '^')\"; sleep 9"]
+steps = '''
+wait title ready
+point 39 80
+press left
+move 1 0
+pause 100
+move 8 0
+pause 100
+move 0 16
+pause 100
+release left
+move 8 0
+pause 100
+type q
+wait title heard ^[<0;5;3M^[<32;6;3M^[<32;6;4M^[<0;6;4m
+'''
+
+# A motion does not say what is held. The keyboard did. Where the mouse is at first is told too if the program asks before the window hears of
+# it, so the program waits for a key.
+[[row]]
+name = "window.mouse.motion"
+run = ["-e", "/bin/sh", "-c", "read x; stty raw -echo; printf '\\033[?1003h\\033[?1006h\\033]2;ready\\007'; k=; while c=$(dd bs=1 count=1 2>/dev/null); [ \"$c\" != q ]; do k=\"$k$c\"; done; printf '\\033]2;heard %s\\007' \"$(printf %s \"$k\" | tr '\\033' '^')\"; sleep 9"]
+steps = '''
+wait windows 1
+point 200 200
+type \n
+wait title ready
+point 39 80
+pause 100
+down ctrl
+move 8 0
+pause 100
+up ctrl
+move 8 0
+pause 100
+type q
+wait title heard ^[<35;5;3M^[<51;6;3M^[<35;7;3M
+'''
+
+[[row]]
+name = "window.mouse.wheel"
+run = ["-e", "/bin/sh", "-c", "stty raw -echo; printf '\\033[?1000h\\033[?1006h\\033]2;ready\\007'; k=; while c=$(dd bs=1 count=1 2>/dev/null); [ \"$c\" != q ]; do k=\"$k$c\"; done; printf '\\033]2;heard %s\\007' \"$(printf %s \"$k\" | tr '\\033' '^')\"; sleep 9"]
+steps = '''
+wait title ready
+point 39 80
+wheel 2
+wheel -1
+down alt
+wheel -1
+up alt
+type q
+wait title heard ^[<64;5;3M^[<64;5;3M^[<65;5;3M^[<73;5;3M
+'''
+
+# The program hears neither of the press nor of the way to the release, though Shift is let go before.
+[[row]]
+name = "window.mouse.shift.selects"
+run = ["-e", "/bin/sh", "-c", "read x; stty raw -echo; printf '\\033[Hsome words\\033[?1003h\\033[?1006h\\033]2;ready\\007'; k=; while c=$(dd bs=1 count=1 2>/dev/null); [ \"$c\" != q ]; do k=\"$k$c\"; done; printf '\\033]2;heard %s\\007' \"$(printf %s \"$k\" | tr '\\033' '^')\"; sleep 9"]
+steps = '''
+wait windows 1
+point 200 200
+type \n
+wait title ready
+point 4 41
+pause 100
+down shift
+press left
+up shift
+move 32 0
+pause 100
+release left
+key ctrl+shift+c
+wait clipboard some
+type q
+wait title heard ^[<35;1;1M
+'''
+
+[[row]]
+name = "window.mouse.not.while.finding"
+run = ["-e", "/bin/sh", "-c", "stty raw -echo; printf '\\033[?1000h\\033[?1006h\\033]2;ready\\007'; k=; while c=$(dd bs=1 count=1 2>/dev/null); [ \"$c\" != q ]; do k=\"$k$c\"; done; printf '\\033]2;heard %s\\007' \"$(printf %s \"$k\" | tr '\\033' '^')\"; sleep 9"]
+steps = '''
+wait title ready
+key ctrl+shift+f
+point 39 80
+click left
+wheel 1
+key escape
+click left
+type q
+wait title heard ^[<0;5;3M^[<0;5;3m
+'''

@@ -82,10 +82,12 @@ fn private_mode(mut t: Vt, mode: int, on: bool) {
             t.wrap = on
             if !on { t.waiting = false }
         },
+        9 | 1000 | 1002 | 1003 => mouse_mode(mut t, mode, on),
         25 => { t.visible = on },
         47 => show_screen(mut t, on),
         66 => { t.keypad = on },
         1004 => { t.focus = on },
+        1006 => { t.mouse.sgr = on },
         1047 => {
             if !on && t.alternate { wipe_all(mut t) }
             show_screen(mut t, on)
@@ -115,7 +117,26 @@ fn private_mode(mut t: Vt, mode: int, on: bool) {
 fn mode_state(t: Vt, mode: int, private: bool) -> int {
     if !private { return if mode != 4 then 0 else if t.insert then 1 else 2 }
     if mode == 12 { return 4 }
-    let known: List[int] = [1, 5, 6, 7, 25, 47, 66, 1004, 1047, 1048, 1049, 2004, 2026]
+    let known: List[int] = [
+        1,
+        5,
+        6,
+        7,
+        9,
+        25,
+        47,
+        66,
+        1000,
+        1002,
+        1003,
+        1004,
+        1006,
+        1047,
+        1048,
+        1049,
+        2004,
+        2026,
+    ]
     var listed = false
     for m in known { if m == mode { listed = true } }
     if !listed { return 0 }
@@ -124,9 +145,11 @@ fn mode_state(t: Vt, mode: int, private: bool) -> int {
         5 => t.reverse,
         6 => t.origin,
         7 => t.wrap,
+        9 | 1000 | 1002 | 1003 => t.mouse.mode == mode,
         25 => t.visible,
         66 => t.keypad,
         1004 => t.focus,
+        1006 => t.mouse.sgr,
         1048 => true,
         2004 => t.paste,
         2026 => t.sync,
@@ -181,6 +204,7 @@ fn soft_reset(mut t: Vt) {
     t.focus = false
     t.paste = false
     t.sync = false
+    forget_mouse(mut t)
     t.visible = true
     t.shape = 0
     t.pen_text = 0

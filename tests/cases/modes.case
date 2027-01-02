@@ -343,7 +343,7 @@ end
 
 case modes.ignored
 covers MODE ?12
-in \e[?3h\e[?12h\e[?1000h\e[?1002h\e[?1003h\e[?1006h\e[?1034h\e[?9999h\e[20h\e[2ha
+in \e[?3h\e[?12h\e[?1001h\e[?1005h\e[?1007h\e[?1015h\e[?1016h\e[?1034h\e[?9999h\e[20h\e[2ha
 want
 |a         |
 |          |
